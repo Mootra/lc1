@@ -98,3 +98,9 @@ FrameLoop 负责 swapchain 同步，各 pass 负责其余 GPU 访问。具体范
 
 修改 CPU 数据可先运行相关 CPU 测试；修改渲染、资源绑定或同步还需运行相关 GPU 目标并检查 validation
 与 synchronization validation。命令见[构建指南](../BUILD.zh-cn.md)，CPU 测试成功不能替代 GPU 验证。
+
+## Fence 等待诊断
+
+frame-slot fence 最多等待 5 秒；acquire 的 1 秒上限保持不变。等待超时只说明 fence 未在上限内完成，不直接判定 deadlock 或 GPU hang。
+失败诊断包含 Vulkan result、slot、实际等待毫秒数、timeout、该 slot 成功返回的 submit 次数、最后的 image index 和距 submit 返回的时间。首次 submit 前 image 无意义、age 为 -1；submit 返回不等于 GPU 完成。
+成功但耗时至少 100 ms 的 fence wait 写 warning。debug 日志分别记录 reset/submit 开始与 submit 返回，包括 slot、submission、image，开始记录还包含 extent；配合 validation 与 driver 日志排查。不会为日志增加 GPU 等待或改变同步顺序。

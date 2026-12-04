@@ -3,6 +3,7 @@
 #include "lc1/vk/resources/image-barrier.hpp"
 #include <chrono>
 #include <cstdio>
+#include <spdlog/spdlog.h>
 
 #include "lc1/vk/core/common.hpp"
 #include "lc1/vk/core/device.hpp"
@@ -75,6 +76,9 @@ template <typename FrameResource> class FrameLoop {
         vk::raii::Fence in_flight; // Signaled when available
 
         FrameResource gpu_resource; // Reused only after this slot's fence completes.
+        std::uint64_t submissions = 0;
+        std::uint32_t last_image = 0; // Meaningful only after a successful submit.
+        std::chrono::steady_clock::time_point submitted_at{};
     };
 
     // Non-owning, non-null: the constructor takes a reference; Device must outlive this loop.
@@ -95,7 +99,7 @@ namespace {
 
 // Bounded timeouts, not UINT64_MAX: an unbounded wait makes a deadlock
 // indistinguishable from a slow frame or a hung GPU, and leaves no way out.
-constexpr uint64_t fence_timeout_ns = 1'000'000'000ULL;   // 1s
+constexpr uint64_t fence_timeout_ns = 5'000'000'000ULL;   // 5s
 constexpr uint64_t acquire_timeout_ns = 1'000'000'000ULL; // 1s
 
 } // namespace
@@ -153,15 +157,26 @@ FrameResult FrameLoop<GpuResource>::draw_frame(Swapchain &swapchain, RecordCallb
         // here, not a failure.
         vk::Result const wait_result =
             device.waitForFences(*frame.in_flight, vk::True, fence_timeout_ns);
-        if (wait_result == vk::Result::eTimeout) {
-            throw Error(
-                "fence wait timed out on slot {} -- deadlock or GPU hang. The usual cause is "
-                "vkResetFences on a path that never reaches vkQueueSubmit.",
-                frame_index_);
-        }
+        auto const waited = ProbeClock::now();
+        double const wait_ms =
+            std::chrono::duration<double, std::milli>(waited - probe_start).count();
+        double const submit_age_ms =
+            frame.submissions == 0
+                ? -1.0
+                : std::chrono::duration<double, std::milli>(waited - frame.submitted_at).count();
         if (wait_result != vk::Result::eSuccess) {
-            throw Error("vkWaitForFences failed: {}", result_string(wait_result));
+            throw Error("frame fence wait failed: result={} slot={} wait_ms={:.2f} timeout_ms={} "
+                        "successful_submits={} last_image={} submit_age_ms={:.2f}; "
+                        "timeout alone does not establish a GPU hang (image/age unavailable before "
+                        "first submit)",
+                        result_string(wait_result), frame_index_, wait_ms,
+                        fence_timeout_ns / 1'000'000, frame.submissions, frame.last_image,
+                        submit_age_ms);
         }
+        if (wait_ms >= 100.0)
+            spdlog::warn("[frame] slow fence wait: slot={} wait_ms={:.2f} successful_submits={} "
+                         "last_image={} submit_age_ms={:.2f}",
+                         frame_index_, wait_ms, frame.submissions, frame.last_image, submit_age_ms);
 
         // On a non-success result the driver left the index unwritten, so
         // .value must not be read before .result has been checked.
@@ -261,6 +276,9 @@ FrameResult FrameLoop<GpuResource>::draw_frame(Swapchain &swapchain, RecordCallb
         // Reset only after recording succeeds, immediately before submitting.
         // An early return or a throwing callback must not leave an unsignaled
         // fence with no submission to signal it.
+        spdlog::debug("[frame] reset/submit begin: slot={} submission={} image={} extent={}x{}",
+                      frame_index_, frame.submissions + 1, image_index, swapchain.extent().width,
+                      swapchain.extent().height);
         device.resetFences(*frame.in_flight);
         queue.submit2(vk::SubmitInfo2{}
                           .setWaitSemaphoreInfos(wait_info)
@@ -269,6 +287,11 @@ FrameResult FrameLoop<GpuResource>::draw_frame(Swapchain &swapchain, RecordCallb
                       *frame.in_flight);
 
         auto const probe_submit = ProbeClock::now();
+        frame.submitted_at = probe_submit;
+        frame.last_image = image_index;
+        ++frame.submissions;
+        spdlog::debug("[frame] submit returned: slot={} submission={} image={}", frame_index_,
+                      frame.submissions, image_index);
 
         // Never present without the submit above: the wait semaphore must
         // reference a signal operation that was actually submitted.
