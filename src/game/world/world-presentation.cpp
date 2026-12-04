@@ -161,7 +161,8 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
       asset_root_(asset_root),
       font_{device, text::GlyphAtlas{asset_root / font_file,
                                      {.codepoints = font_codepoints(world, dialogs)}}},
-      white_{device, Image::load_from_file(asset_root / "textures/prototype-white.png")},
+      white_{device, Image::load_from_file(asset_root / "textures/prototype-white.png"),
+             TextureColorSpace::Srgb},
       continent_view_{device, white_, continent},
       showcase_{device, continent.spawn() + demo::showcase_offset(continent.identity())},
       helmet_model_(device, make_helmet_model()), output_(output), audio_(continent, asset_root)
@@ -278,7 +279,7 @@ void WorldPresentation::sync_character_models()
             model->state.update_animation(animation->seconds);
         }
         else if (idle_animation) {
-            model->state.play_animation(*idle_animation);
+            model->state.play_animation(*idle_animation, true);
             auto const &clip = resources.model.definition().animations()[*idle_animation];
             model->state.update_animation(static_cast<float>(i % 11) * clip.duration() / 11.0F);
         }
@@ -702,7 +703,7 @@ void WorldPresentation::update(float delta_seconds, WorldPresentationInput const
         if (!action_playing) {
             if (locomotion &&
                 (!playback || !playback->looping || playback->animation != *locomotion))
-                pose.play_animation(*locomotion);
+                pose.play_animation(*locomotion, true);
             else if (!locomotion && playback)
                 pose.reset_pose();
         }

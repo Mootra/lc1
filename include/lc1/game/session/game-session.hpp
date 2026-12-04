@@ -33,7 +33,7 @@ class GameSession {
     // Resolves actions once, submits value input and presents the latest completed tick.
     // Applies cursor capture directly through the borrowed Window after UI actions.
     void update(float delta_seconds, InputState const &input_state,
-                std::uint64_t character_preview_texture = 0);
+                std::uint64_t character_preview_texture);
 
     // Called when no drawable frame exists, so stale held controls cannot keep moving.
     void release_controls();

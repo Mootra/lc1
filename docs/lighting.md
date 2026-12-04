@@ -51,6 +51,7 @@ pipeline、pipeline layout 或 descriptor set layout/pool。ImGui 按显式约�
 并在该采样点插值 UV 保持完整 sample shading；实现及验证见 [shader object](shader-objects.md)。
 
 已采样底色、metallic-roughness 和 emissive；MR 的 G 是粗糙度，B 是金属度，分别乘 factor。
+`GpuTexture` 上传时必须显式指定 `TextureColorSpace`，由调用方根据贴图用途选择 Srgb 或 Linear。
 底色和 emissive 使用 `TextureColorSpace::Srgb`，MR 使用 `Linear`，错误的色彩空间在绘制前验证时报错。
 缺少上述贴图时绑定白色替代纹理，因此常量 factor 同样有效。
 normal 贴图已接入，必须使用 `TextureColorSpace::Linear`；`normal_scale` 缩放切线空间 XY 分量。

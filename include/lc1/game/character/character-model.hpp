@@ -15,8 +15,7 @@ class RemielMotion {
     explicit RemielMotion(scene::ModelDefinition const &model);
     void restore(scene::ModelState &pose);
     void update(scene::ModelState &pose, glm::mat4 const &world, float delta_seconds, bool idle,
-                bool dead, bool pointing = false, glm::vec3 point_direction = {0, 0, -1},
-                float prone_amount = 0);
+                bool dead, bool pointing, glm::vec3 point_direction, float prone_amount);
 
   private:
     struct Spring {
@@ -40,7 +39,7 @@ class RemielMotion {
 };
 
 // Remiel lower-body vertical stretch; call on the current unmodified animation pose.
-void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_amount = 0);
+void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_amount);
 // CPU-only placeholder content, shared by the game and rendering tests.
 scene::ModelDefinition::Source make_character_model(CharacterBody const &body);
 scene::ModelDefinition::Source make_flashlight_model();

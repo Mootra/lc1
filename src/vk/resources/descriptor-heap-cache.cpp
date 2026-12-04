@@ -23,7 +23,9 @@ HeapIndex find_or_allocate(std::map<Key, HeapIndex> &entries, Key key, Allocate 
 
 HeapIndex DescriptorHeapCache::image(GpuImage const &image)
 {
-    return find_or_allocate(images_, *image.view(), [&] { return heap_->allocate_image(image); });
+    return find_or_allocate(images_, *image.view(), [&] {
+        return heap_->allocate_image(image, vk::ImageLayout::eShaderReadOnlyOptimal);
+    });
 }
 
 HeapIndex DescriptorHeapCache::buffer(GpuBuffer const &buffer)

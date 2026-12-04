@@ -318,7 +318,8 @@ void ambient_scheduling_and_patrol(std::filesystem::path const &path)
             {&world.player, &world.captive, &world.leader, &world.worker, &world.passerby}),
         std::array{&world.player},
         std::vector<lc1::Waypoint>{{.position = world.continent.spawn()},
-                                   {.position = {4.0F, 0.0F, 0.0F}}}};
+                                   {.position = {4.0F, 0.0F, 0.0F}}},
+        0.5F};
     world.captive.set_controller(&patrol_controller);
     auto const original = world.captive.position();
     auto const talking = world.captive.controller()->decide(0.1F);

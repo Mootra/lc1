@@ -18,11 +18,10 @@ enum class TextureColorSpace { Srgb, Linear };
 class GpuTexture {
   public:
     // Upload completes before returning; the CPU pixels need not outlive this call.
-    GpuTexture(Device const &device, Image const &pixels,
-               TextureColorSpace color_space = TextureColorSpace::Srgb);
+    GpuTexture(Device const &device, Image const &pixels, TextureColorSpace color_space);
     // Tightly packed RGBA8; also used for procedural and fallback textures.
     GpuTexture(Device const &device, vk::Extent2D extent, std::span<std::uint8_t const> pixels,
-               TextureColorSpace color_space = TextureColorSpace::Srgb);
+               TextureColorSpace color_space);
 
     GpuTexture(GpuTexture const &) = delete;
     GpuTexture(GpuTexture &&) = default;

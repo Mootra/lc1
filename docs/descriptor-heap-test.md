@@ -30,6 +30,9 @@ layer。测试始终启用 validation 和 synchronization validation；不支持
 
 ## 验证内容
 
+`DescriptorHeap` 与 `ResourceHeap` 的调用方必须显式传入所有 capacity；不需要 AS descriptor 时传入 `0`。
+分配或重写 image descriptor 时必须显式传入 image layout。
+
 测试直接使用项目的 `lc1::DescriptorHeap`：
 
 - `allocate_buffer` 分配两份 uniform buffer 描述符，保存三角形顶点和颜色系数。

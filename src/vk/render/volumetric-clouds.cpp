@@ -127,7 +127,7 @@ void draw_fullscreen(CommandBuffer &cmd, GpuImage const &target, GraphicsShaders
     rendering.setColorAttachments(attachment);
     commands.beginRendering(rendering);
     shaders.bind_to_command_buffer(cmd);
-    set_graphics_state(commands);
+    set_graphics_state(commands, {});
     commands.setViewportWithCount(vk::Viewport{.x = 0.0F,
                                                .y = 0.0F,
                                                .width = static_cast<float>(target.extent().width),
@@ -251,9 +251,11 @@ void VolumetricCloudRenderer::record_march(CommandBuffer &cmd, FrameResources &r
     auto &heap = *resources.descriptor_heap;
     auto const depth_index = resources.image_index(resources.cloud_depth_index, scene_depth);
     if (!resources.cloud_noise_index)
-        resources.cloud_noise_index = heap.allocate_image(*shape_noise_);
+        resources.cloud_noise_index =
+            heap.allocate_image(*shape_noise_, vk::ImageLayout::eShaderReadOnlyOptimal);
     if (!resources.cloud_detail_index)
-        resources.cloud_detail_index = heap.allocate_image(*detail_noise_);
+        resources.cloud_detail_index =
+            heap.allocate_image(*detail_noise_, vk::ImageLayout::eShaderReadOnlyOptimal);
     if (!resources.cloud_noise_sampler)
         // Repeat addressing is what makes the single shape tile an endless sky: the
         // world position runs far beyond one tile and must wrap, never clamp.

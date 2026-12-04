@@ -64,7 +64,7 @@ std::unique_ptr<AiCharacterController> make_example_controller(Continent const &
              {.position = spawn + glm::vec3{1.58F, 0, 4.03F}, .wait_seconds = 2.92F},
              {.position = spawn + glm::vec3{-2.96F, 0, -3.41F}, .wait_seconds = 1.61F}};
     return std::make_unique<DemoAiCharacterController>(dialogs, std::move(characters), targets,
-                                                       std::move(route));
+                                                       std::move(route), 0.5F);
 }
 
 std::vector<Waypoint> ambient_route(Continent const &continent, std::string_view name)

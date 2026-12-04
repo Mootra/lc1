@@ -332,3 +332,7 @@ Application owns GraphicsSettings, presets, persistence and the Graphics setting
 reports whether its Settings menu is open. Application applies changes before frame submission;
 Renderer receives concrete settings and snapshots them for the render graph. Settings persist across
 GameSession replacement and do not enter gameplay saves. See [RenderGraph](render-graph.md#graphics-settings).
+
+接口参数中，资源路径、GPU 配置和每次调用的行为选择应由调用方显式提供。
+默认值可以用于可选输入缺省、单位变换、标准配置以及调用位置捕获；成员初始化继续保证对象具有确定的初始状态。
+`GameWorld` 和 `GameSimulation` 必须接收 asset root，不隐式依赖工作目录下的 `runtime/assets`。

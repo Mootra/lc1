@@ -463,7 +463,7 @@ void companion_orders()
             "orders cannot re-enable a discarded patrol");
     lc1::DemoAiCharacterController member_ai{
         dialogs, characters, std::array{&leader},
-        std::vector<lc1::Waypoint>{{.position = {-8, 0, 0}}, {.position = {-12, 0, 0}}}};
+        std::vector<lc1::Waypoint>{{.position = {-8, 0, 0}}, {.position = {-12, 0, 0}}}, 0.5F};
     member.set_controller(&member_ai);
     auto *const member_controller = member.controller();
     party.command(leader, member, lc1::CompanionOrder::Follow);
@@ -586,7 +586,8 @@ void recruitment_dialog()
     }
     other.restore_roster(&stranger, {&outsider, &reordered_recruit}, {&captive});
     lc1::DemoAiCharacterController npc_ai{dialogs, character_lookup({&player}), std::array{&player},
-                                          std::vector<lc1::Waypoint>{{.position = world.spawn()}}};
+                                          std::vector<lc1::Waypoint>{{.position = world.spawn()}},
+                                          0.5F};
     npc.set_controller(&npc_ai);
 
     // Exercise authored transitions and reordered choices before changing party state.
@@ -741,7 +742,7 @@ void jumping()
     apply_character_intent(character, 0.01F, world, {});
     check(!character.on_ground() && character.position().y > 0.0F, "jump leaves the ground");
     float const airborne_height = character.position().y;
-    character.walk(0.01F, world, {1, 0, 0}, false);
+    character.walk(0.01F, world, {1, 0, 0}, false, true);
     check(near(character.position().y, airborne_height), "walking preserves jump height");
     check(character.position().x > world.spawn().x, "walking works while airborne");
     character.move(world, {10, 0, 0});
@@ -834,24 +835,24 @@ void pose_and_movement()
 
     lc1::Character walker{world, {.position = world.spawn()}, {}};
     walker.set_look_angles(0, 89);
-    walker.walk(0.1F, world, walker.look_direction(), false);
+    walker.walk(0.1F, world, walker.look_direction(), false, true);
     check(near(walker.position(), world.spawn() + glm::vec3{0, 0, -walker.walk_speed() * 0.1F} *
                                                       std::cos(glm::radians(89.0F))),
           "walk discards vertical direction and preserves analog magnitude");
-    walker.walk(0.1F, world, {0, 0, -1}, true);
+    walker.walk(0.1F, world, {0, 0, -1}, true, true);
     check(near(walker.position().y, 0), "running cannot make the ground character fly");
 
     lc1::Character configured{world,
                               {.position = {0, 0, 0}},
                               {.level = 10, .base_walk_speed = 8, .run_speed_bonus = 6},
                               {.eye_height = 1.2F}};
-    configured.walk(0.1F, world, {0, 0, -0.5F}, false);
+    configured.walk(0.1F, world, {0, 0, -0.5F}, false, true);
     float const expected_walk_speed = 8.0F + std::log(2.0F);
     check(near(configured.position(), {0, 0, -expected_walk_speed * 0.05F}) &&
               near(configured.eye_position().y, 1.2F),
           "configured base walking speed retains agility and body eye height");
     auto const walking_position = configured.position();
-    configured.walk(0.1F, world, {0, 0, -1}, true);
+    configured.walk(0.1F, world, {0, 0, -1}, true, true);
     check(near(configured.position(),
                walking_position + glm::vec3{0, 0, -(expected_walk_speed + 6.0F) * 0.1F}),
           "running adds the configured bonus to walking speed");
@@ -866,7 +867,8 @@ void pose_and_movement()
 
     auto const before = character.position();
     rejects([&] { character.move(world, {0, 1, 0}); }, "ground move rejects vertical displacement");
-    rejects([&] { character.walk(-1, world, {1, 0, 0}, false); }, "negative time is rejected");
+    rejects([&] { character.walk(-1, world, {1, 0, 0}, false, true); },
+            "negative time is rejected");
     rejects([&] { character.set_look_angles(std::numeric_limits<float>::quiet_NaN(), 0); },
             "non-finite look input is rejected");
     check(near(character.position(), before), "invalid input leaves position unchanged");
@@ -921,7 +923,7 @@ void height_and_support()
     check(airborne.on_ground() && near(airborne.position().y, 0.0F),
           "an airborne character falls and lands on the sampled ground");
     for (int frame = 0; frame < 30; ++frame) {
-        walker.walk(0.1F, world, {1.0F, 0.0F, 0.0F}, false);
+        walker.walk(0.1F, world, {1.0F, 0.0F, 0.0F}, false, true);
         apply_character_intent(walker, 0.1F, world, {});
     }
     check(walker.position().y > 2.0F && walker.on_ground(),
@@ -929,7 +931,7 @@ void height_and_support()
     float const uphill_height = walker.position().y;
 
     for (int frame = 0; frame < 30; ++frame) {
-        walker.walk(0.1F, world, {-1.0F, 0.0F, 0.0F}, false);
+        walker.walk(0.1F, world, {-1.0F, 0.0F, 0.0F}, false, true);
         apply_character_intent(walker, 0.1F, world, {});
     }
     check(walker.position().y < uphill_height && walker.on_ground(),
@@ -1215,7 +1217,8 @@ void controller_intent_boundary()
     lc1::DemoAiCharacterController controller{
         dialogs, character_lookup({&player}), std::array{&player},
         std::vector<lc1::Waypoint>{{.position = world.spawn()},
-                                   {.position = world.spawn() + glm::vec3{4, 0, 0}}}};
+                                   {.position = world.spawn() + glm::vec3{4, 0, 0}}},
+        0.5F};
     player.move(world, {1, 0, 0});
     auto const before = npc.position();
     controller.possess(npc);
@@ -1238,7 +1241,8 @@ void patrol_swing_requests()
     lc1::DemoAiCharacterController moving{
         dialogs, character_lookup({&player}), std::array{&player},
         std::vector<lc1::Waypoint>{{.position = world.spawn()},
-                                   {.position = world.spawn() + glm::vec3{4, 0, 0}}}};
+                                   {.position = world.spawn() + glm::vec3{4, 0, 0}}},
+        0.5F};
     moving.possess(npc);
     check(moving.decide(0.1F).swing_weapon, "a nearby player requests a swing");
     check(moving.decide(0.1F).swing_weapon,
@@ -1249,13 +1253,14 @@ void patrol_swing_requests()
     check(moving.decide(0.1F).swing_weapon, "reentering range requests a new swing");
     lc1::DemoAiCharacterController stationary{
         dialogs, character_lookup({&player}), std::array{&player},
-        std::vector<lc1::Waypoint>{{.position = world.spawn(), .wait_seconds = 2}}};
+        std::vector<lc1::Waypoint>{{.position = world.spawn(), .wait_seconds = 2}}, 0.5F};
     stationary.possess(npc);
     check(stationary.decide(0.1F).swing_weapon, "single waypoint patrols can request a swing");
     lc1::DemoAiCharacterController waiting{
         dialogs, character_lookup({&player}), std::array{&player},
         std::vector<lc1::Waypoint>{{.position = world.spawn()},
-                                   {.position = world.spawn(), .wait_seconds = 2}}};
+                                   {.position = world.spawn(), .wait_seconds = 2}},
+        0.5F};
     waiting.possess(npc);
     check(waiting.decide(0.1F).swing_weapon, "arriving at a waypoint does not suppress a swing");
     player.move(world, {4, 0, 0});
@@ -1287,7 +1292,7 @@ void concrete_ai_behaviors()
 
     auto const path = std::vector<lc1::Waypoint>{{.position = npc.position()},
                                                  {.position = npc.position() + glm::vec3{4, 0, 0}}};
-    lc1::PatrolAiCharacterController patrol{dialogs, lookup, path};
+    lc1::PatrolAiCharacterController patrol{dialogs, lookup, path, 0.5F};
     npc.set_controller(&patrol);
     intent = patrol.decide(0.1F);
     check(intent.move != glm::vec2{} && !intent.swing_weapon && patrol.patrolling(),
@@ -1300,13 +1305,13 @@ void concrete_ai_behaviors()
               patrol.decide(0.1F).move == glm::vec2{},
           "clearing an order stays idle rather than restoring a discarded patrol");
 
-    lc1::DemoAiCharacterController demo{dialogs, lookup, std::array{&leader}, path};
+    lc1::DemoAiCharacterController demo{dialogs, lookup, std::array{&leader}, path, 0.5F};
     npc.set_controller(&demo);
     check(demo.decide(0.1F).swing_weapon, "demo attacks use explicit targets");
     demo.forget_action_target(leader);
     check(!demo.decide(0.1F).swing_weapon,
           "removing the last demo target does not fall back to attacking the leader");
-    lc1::DemoAiCharacterController recruited{dialogs, lookup, std::array{&leader}, path};
+    lc1::DemoAiCharacterController recruited{dialogs, lookup, std::array{&leader}, path, 0.5F};
     npc.set_controller(&recruited);
     party.command(leader, npc, lc1::CompanionOrder::Follow);
     check(!recruited.decide(0.1F).swing_weapon && !recruited.patrolling(),
@@ -1348,12 +1353,12 @@ void model_node_transforms()
     auto const draws = instance.mesh_placements();
     check(draws.size() == 1 && draws[0].mesh == 0, "import root expands its mesh child");
     auto const &matrix = draws[0].model_matrix;
-    check(near(glm::vec3{matrix * glm::vec4{model.vertices()[0].position, 1}}, {1, 2, 3}) &&
-              near(glm::vec3{matrix * glm::vec4{model.vertices()[1].position, 1}}, {3, 2, 3}) &&
-              near(glm::vec3{matrix * glm::vec4{model.vertices()[2].position, 1}}, {1, 2, 0}),
+    check(near(glm::vec3{matrix * glm::vec4{model.vertices(0)[0].position, 1}}, {1, 2, 3}) &&
+              near(glm::vec3{matrix * glm::vec4{model.vertices(0)[1].position, 1}}, {3, 2, 3}) &&
+              near(glm::vec3{matrix * glm::vec4{model.vertices(0)[2].position, 1}}, {1, 2, 0}),
           "import root applies unit, axis and origin correction once through the hierarchy");
-    check(std::ranges::equal(model.vertices(), vertices) &&
-              std::ranges::equal(model.indices(), indices),
+    check(std::ranges::equal(model.vertices(0), vertices) &&
+              std::ranges::equal(model.indices(0), indices),
           "node transforms preserve authored positions, normals, tangents, UVs and winding");
     lc1::scene::ModelState mirrored{model.definition()};
     mirrored.set_local_transform(0, {.rotation = rotation, .scale = {-2, 3, 4}});
@@ -1511,10 +1516,10 @@ void remiel_secondary_motion()
         lc1::scene::ModelState pose{model};
         lc1::RemielMotion motion{model};
         auto world = glm::scale(glm::mat4{1}, glm::vec3{scale});
-        motion.update(pose, world, dt, false, false);
+        motion.update(pose, world, dt, false, false, false, {0, 0, -1}, 0);
         world[3].x = scale * 0.01F;
         motion.restore(pose);
-        motion.update(pose, world, dt, false, false);
+        motion.update(pose, world, dt, false, false, false, {0, 0, -1}, 0);
         auto const displaced = pose.local_transforms()[1].translation.x;
         check(displaced < 1, "chest initially lags behind body movement");
         check(pose.local_transforms()[3].translation.x < 0,
@@ -1522,7 +1527,7 @@ void remiel_secondary_motion()
         bool overshot = false;
         for (int i = 0; i < static_cast<int>(5 / dt); ++i) {
             motion.restore(pose);
-            motion.update(pose, world, dt, false, false);
+            motion.update(pose, world, dt, false, false, false, {0, 0, -1}, 0);
             auto const x = pose.local_transforms()[1].translation.x;
             overshot = overshot || x > 1.0001F;
             check(std::abs(x - 1) <= 0.7501F, "secondary motion stays within its local bound");
@@ -1531,12 +1536,12 @@ void remiel_secondary_motion()
               "underdamped motion rebounds and settles at rest");
         auto const before = pose.local_transforms()[1].translation;
         motion.restore(pose);
-        motion.update(pose, world, 0, false, false);
+        motion.update(pose, world, 0, false, false, false, {0, 0, -1}, 0);
         check(near(before, pose.local_transforms()[1].translation),
               "zero delta preserves the pose");
         world[3].x += scale * 100;
         motion.restore(pose);
-        motion.update(pose, world, dt, false, false);
+        motion.update(pose, world, dt, false, false, false, {0, 0, -1}, 0);
         check(near(pose.local_transforms()[1].translation.x, 1), "teleports reset spring inertia");
         return displaced;
     };
@@ -1557,7 +1562,7 @@ void leg_height_proportions()
          {.name = "Head", .parent_index = 1, .transform = {.translation = {0, 5, 0}}}}};
     lc1::scene::ModelState pose{model};
     lc1::scene::ModelState const other{model};
-    lc1::apply_remiel_leg_height(pose, 2);
+    lc1::apply_remiel_leg_height(pose, 2, 0);
     auto const matrices = pose.model_matrices();
     check(near(glm::vec3{matrices[3][3]}, {0, 0, 0}) &&
               near(glm::vec3{matrices[1][3]}, {0, 40, 0}) &&

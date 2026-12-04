@@ -181,9 +181,9 @@ void files_and_animation(Fixture &fixture)
         source.scenes[0].nodes = {static_cast<int>(source.nodes.size())};
         source.nodes.push_back(std::move(correction));
         auto model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source, binary));
-        check(model.mesh_count() == 1 && model.indices().size() == 3, "triangle geometry");
-        check(near(model.vertices()[1].position, {1, 0, 0}), "strided positions");
-        check(near(model.vertices()[1].normal, {0, 0, 1}), "strided normals with accessor offset");
+        check(model.mesh_count() == 1 && model.indices(0).size() == 3, "triangle geometry");
+        check(near(model.vertices(0)[1].position, {1, 0, 0}), "strided positions");
+        check(near(model.vertices(0)[1].normal, {0, 0, 1}), "strided normals with accessor offset");
         auto definition = std::move(model).definition();
         lc1::scene::ModelState instance{definition};
         auto const child = definition.find_node("child");
@@ -209,7 +209,7 @@ void geometry_variants(Fixture &fixture)
     auto const model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source));
     check(model.mesh_count() == 2 && model.definition().draw_count() == 4,
           "shared multi-primitive meshes");
-    check(near(model.vertices()[0].normal, {0, 0, 1}), "generated normals");
+    check(near(model.vertices(0)[0].normal, {0, 0, 1}), "generated normals");
     lc1::scene::ModelState instance{model.definition()};
     check(near(glm::vec3{instance.node_world_matrix(*model.definition().find_node("child"))[3]},
                {4, 3, 0}),
@@ -253,8 +253,9 @@ void attribute_encodings(Fixture &fixture)
         source.meshes[0].primitives[0].attributes["COLOR_0"] = 5;
         auto const model =
             lc1::scene::ModelDefinition::load_from_file(fixture.write(source, false, false));
-        check(model.indices()[2] == 2, "unsigned index encodings and external buffer");
-        check(near(model.vertices()[0].color, {1, 128.0F / 255.0F, 0}), "normalized vertex colors");
+        check(model.indices(0)[2] == 2, "unsigned index encodings and external buffer");
+        check(near(model.vertices(0)[0].color, {1, 128.0F / 255.0F, 0}),
+              "normalized vertex colors");
     }
 }
 

@@ -87,7 +87,10 @@ void polymorphic_weapon_use()
 
     class CustomWeapon final : public lc1::Weapon {
       public:
-        CustomWeapon() : Weapon(1001, {.attack = 10, .range = 1.5F}) {}
+        CustomWeapon()
+            : Weapon(1001, {.attack = 10, .range = 1.5F}, {}, lc1::WeaponAction::MeleeAttack)
+        {
+        }
 
         void use(lc1::Character &user) const override { user.take_damage(2); }
     } weapon;

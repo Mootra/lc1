@@ -9,7 +9,7 @@ namespace lc1 {
 class PatrolAiCharacterController : public AiCharacterController {
   public:
     PatrolAiCharacterController(DialogSystem const &dialogs, CharacterLookup characters,
-                                std::vector<Waypoint> path, float arrival_radius = 0.5F,
+                                std::vector<Waypoint> path, float arrival_radius,
                                 std::optional<glm::vec3> resume_near = std::nullopt);
     bool patrolling() const override;
 

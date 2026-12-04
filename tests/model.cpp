@@ -103,7 +103,7 @@ void invalid_models()
                                                     std::vector<lc1::scene::ModelNode>{}};
     check(lc1::scene::ModelState{empty.definition()}.model_matrices().empty(),
           "empty model has an empty pose");
-    rejects([&] { empty.vertices(); });
+    rejects([&] { empty.vertices(0); });
 }
 
 void shared_meshes()
@@ -133,7 +133,7 @@ void single_mesh_compatibility()
               model.definition().nodes()[0].mesh_index == 0,
           "legacy geometry creates one mesh and an identity root");
     lc1::scene::ModelState const instance{model.definition()};
-    auto const point = instance.model_matrices()[0] * glm::vec4{model.vertices()[0].position, 1};
+    auto const point = instance.model_matrices()[0] * glm::vec4{model.vertices(0)[0].position, 1};
     check(near(glm::vec3{point}, {1, 0, 0}),
           "single-mesh construction preserves geometry under its identity root");
 }

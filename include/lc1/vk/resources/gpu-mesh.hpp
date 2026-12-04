@@ -65,7 +65,7 @@ class GpuMesh {
     // Each mesh must come from the deformable constructor and occur once in this batch.
     // Current frame slot must be idle. Staging and geometry survive GPU execution.
     static void update_vertices(Device const &device, vk::raii::CommandBuffer const &commands,
-                                std::span<MeshDeformation const> updates, bool ray_queries = true);
+                                std::span<MeshDeformation const> updates, bool ray_queries);
     // Lazy static BLAS: record before its first ray consumer on the same queue.
     void ensure_acceleration_structure(Device const &device,
                                        vk::raii::CommandBuffer const &commands) const;

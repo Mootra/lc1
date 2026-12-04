@@ -123,7 +123,7 @@ FrameResources Renderer::make_frame_resources(std::uint32_t object_capacity) con
     auto heap = std::make_unique<DescriptorHeap>(
         *device_, 5ULL * object_capacity + 5,
         5ULL * object_capacity + 15 + std::tuple_size_v<decltype(FrameResources::ddgi_images)>,
-        3ULL * object_capacity + 7);
+        3ULL * object_capacity + 7, 0);
     FrameResources result{RayQueryScene{*device_, object_capacity},
                           std::move(heap),
                           make_buffer(sizeof(CameraData)),
@@ -355,9 +355,11 @@ void Renderer::prepare_materials(FrameResources &resources, std::span<DrawItem c
             auto const [image, new_image] = frame_images.try_emplace(&texture);
             if (new_image) {
                 if (indices.image)
-                    heap.write_image(*indices.image, texture.image());
+                    heap.write_image(*indices.image, texture.image(),
+                                     vk::ImageLayout::eShaderReadOnlyOptimal);
                 else
-                    indices.image = heap.allocate_image(texture.image());
+                    indices.image = heap.allocate_image(texture.image(),
+                                                        vk::ImageLayout::eShaderReadOnlyOptimal);
                 image->second = *indices.image;
             }
             auto const [sampler, new_sampler] = frame_samplers.try_emplace(textures[slot].sampler);

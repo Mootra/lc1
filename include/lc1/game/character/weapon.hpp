@@ -23,8 +23,8 @@ struct WeaponProperty {
 // Copyable definition data for save/presentation snapshots; no runtime behavior.
 class WeaponDefinition {
   public:
-    WeaponDefinition(std::uint32_t keyid, WeaponProperty property, ModelConfig model_config = {},
-                     WeaponAction action = WeaponAction::MeleeAttack);
+    WeaponDefinition(std::uint32_t keyid, WeaponProperty property, ModelConfig model_config,
+                     WeaponAction action);
 
     std::uint32_t keyid() const;
 

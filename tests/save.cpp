@@ -162,7 +162,7 @@ void multiple_player_bindings()
     check(save.players().size() == 2 && save.player(lc1::PlayerId{17}) == 1 &&
               save.player(lc1::PlayerId{29}) == 100024,
           "player identity is independent of character identity");
-    lc1::GameWorld world{save, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{save, "dialogs/catalog.yaml", "runtime/assets"};
     lc1::Save::write(scratch.directory(), world.snapshot());
     lc1::Save restored{scratch.directory()};
     check(restored.players().size() == 2 && restored.player(lc1::PlayerId{29}) == 100024,
@@ -175,7 +175,8 @@ void multiple_player_bindings()
                   "players: [{keyid: 17, character: 1}, {keyid: 29, character: 1}]\nexample: 2\n");
     check_rejected_in(scratch, "character 1 has multiple players");
     scratch.write("session.yaml", "players: []\nexample: 2\n");
-    lc1::GameWorld npc_world{lc1::Save{scratch.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld npc_world{lc1::Save{scratch.directory()}, "dialogs/catalog.yaml",
+                             "runtime/assets"};
     npc_world.update(0.1F, {});
     check(npc_world.players().empty() && lc1::capture_world(npc_world).players.empty(),
           "world simulation and snapshots support no connected local player");
@@ -209,7 +210,7 @@ void ambient_patrol_bindings()
         "session.yaml",
         "players: []\nexample: 0\nambient_patrols: [{character: 100025, route: village_square}]\n");
 
-    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml"};
+    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     glm::vec3 const start{-3, 0, 34};
     auto const idle = world.character(lookalike).position();
     check(world.character(walker).position() == start && idle != start,
@@ -390,7 +391,7 @@ void saved_files_remain_editable()
 {
     ScratchSave scratch{"editable-records"};
     lc1::Save const authored{seed_directory()};
-    lc1::GameWorld world{authored, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{authored, "dialogs/catalog.yaml", "runtime/assets"};
     lc1::Save::write(scratch.directory(), world.snapshot());
     check(rfl::yaml::write(authored.data()) ==
               rfl::yaml::write(lc1::Save{scratch.directory()}.data()),
@@ -623,7 +624,7 @@ void character_levels()
         check_rejected_in(slot, std::format("invalid character level {}: minimum is 1", level));
         slot.patch("characters.yaml", field, "level: 1");
     }
-    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml"};
+    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto const &player = world.player(PlayerId{1});
     check(player.level().value() == 1, "loading preserves the fixture character level");
     auto data = world.snapshot();
@@ -670,7 +671,8 @@ void model_configuration_round_trip()
               restored.weapons().at(data.weapons.front().keyid).model.value() == *weapon,
           "model hierarchy, animations and material survive save round trip");
     lc1::GameWorld const world{restored,
-                               root.parent_path().parent_path() / "runtime/dialogs/catalog.yaml"};
+                               root.parent_path().parent_path() / "runtime/dialogs/catalog.yaml",
+                               "runtime/assets"};
     auto const snapshot = world.snapshot();
     check(world.characters().front()->jump_height() == 2 &&
               snapshot.characters.front().jump_height.value() == 2,

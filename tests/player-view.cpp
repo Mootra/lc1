@@ -332,7 +332,7 @@ void animated_eye_mount()
     auto const clips = model.definition().animations();
     auto const nod = std::ranges::find(clips, "Nod", &lc1::scene::AnimationClip::name);
     check(nod != clips.end(), "character has the nod animation");
-    instance.play_animation(static_cast<std::size_t>(nod - clips.begin()));
+    instance.play_animation(static_cast<std::size_t>(nod - clips.begin()), true);
     instance.update_animation(0.3F);
     auto const animated_eye = eye_position();
     check(animated_eye.y < player.eye_position().y && animated_eye.z < player.eye_position().z,

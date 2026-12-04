@@ -86,7 +86,7 @@ Scene scene;
 auto *model = scene.add_model({.asset = &asset, .material = &material});
 model->state.world_transform = world;
 if (auto idle = model->state.definition().find_animation("Idle"))
-    model->state.play_animation(*idle);
+    model->state.play_animation(*idle, true);
 ```
 
 `ModelDefinition::Source` 是导入和预处理时的临时数据，与加载入口一起声明在 `scene/model-definition.hpp`。
@@ -111,7 +111,7 @@ CPU 测试可直接使用 `ModelDefinition::Source` / `ModelDefinition` / `Model
 最终绘制矩阵为 `Model 世界矩阵 × 节点模型空间矩阵`，Scene 在绘制展开与挂点查询时使用同一份已提交变换。
 
 OBJ、程序化顶点/索引构造生成一个引用网格 0 的单位根节点，多网格构造保留调用者提供的节点变换。
-`vertices` 和 `indices` 接受网格索引，默认索引为 0；GPU 上传由 `GpuModel` 负责。
+`vertices` 和 `indices` 必须显式传入网格索引；GPU 上传由 `GpuModel` 负责。
 单独上传几何时使用 `GpuMesh{device, model.vertices(index), model.indices(index)}`，
 需要完整模型资源时使用 GpuModel。GPU 模型和材质继续由表现层持有，Scene 只借用它们。
 单网格资产可通过 `GpuModel{GpuMesh{...}}` 接管已上传网格；已有网格数组与定义可一起转交构造，构造时检查节点网格索引。
@@ -123,7 +123,7 @@ OBJ、程序化顶点/索引构造生成一个引用网格 0 的单位根节点�
 构造模型时校验目标、严格递增的非负有限时间、值类型、关键帧数量和数值；
 同一片段不能重复写同一节点的同一属性。CUBICSPLINE 和动画混合尚未实现；骨骼蒙皮见下文。
 
-`ModelState::play_animation()` 从默认姿态开始播放指定片段；播放索引、秒数和循环标记
+`ModelState::play_animation()` 必须显式指定是否循环，从默认姿态开始播放指定片段；播放索引、秒数和循环标记
 保存在独立的 `AnimationPlayback` 中。片段时长为所有通道最后关键帧时间的最大值，通道范围外保持首/末值；
 循环按整个片段时长取模，单次播放在末尾保持，零时长片段保持唯一关键帧。
 更新要求有限且非负的时间，零时间仍可重新采样；`reset_pose()` 停止播放并恢复默认姿态。

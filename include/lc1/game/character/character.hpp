@@ -127,7 +127,7 @@ class Character {
 
     void move(Continent const &continent, glm::vec3 displacement);
     void walk(float delta_seconds, Continent const &continent, glm::vec3 direction, bool running,
-              bool face_movement = true);
+              bool face_movement);
 
     // Right-handed degrees about +Y. Zero faces -Z, independently of asset correction.
     float body_yaw() const;

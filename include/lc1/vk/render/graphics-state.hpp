@@ -24,6 +24,6 @@ struct GraphicsState {
 // Establishes the pass's fixed-function state, including after an ImGui pipeline
 // bind. The caller sets viewport/scissor WITH counts and per-draw front face.
 // Empty input is a full-screen pass; mesh/position inputs use back-face culling.
-void set_graphics_state(vk::raii::CommandBuffer const &commands, GraphicsState state = {});
+void set_graphics_state(vk::raii::CommandBuffer const &commands, GraphicsState state);
 
 } // namespace lc1

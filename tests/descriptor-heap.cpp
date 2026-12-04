@@ -83,7 +83,7 @@ void run(lc1::Device const &device)
                         lc1::GpuTexture{device, {1, 1}, texels[1], lc1::TextureColorSpace::Linear}};
     // Allocate every descriptor through the production allocator. The caller does
     // not know heap offsets, reserved ranges, strides, or descriptor encoding.
-    lc1::DescriptorHeap heap{device, 2, 2, 2};
+    lc1::DescriptorHeap heap{device, 2, 2, 2, 0};
     lc1::DescriptorHeapCache cache{heap};
 
     struct PushData {
@@ -133,11 +133,14 @@ void run(lc1::Device const &device)
         throw lc1::Error("heap allocation unexpectedly succeeded beyond capacity");
     };
     expect_full([&] { heap.allocate_buffer(data[0]); });
-    expect_full([&] { heap.allocate_image(textures[0].image()); });
+    expect_full(
+        [&] { heap.allocate_image(textures[0].image(), vk::ImageLayout::eShaderReadOnlyOptimal); });
     expect_full([&] { heap.allocate_sampler(); });
-    lc1::DescriptorHeap empty{device, 0, 0, 0};
+    lc1::DescriptorHeap empty{device, 0, 0, 0, 0};
     expect_full([&] { empty.allocate_buffer(data[0]); });
-    expect_full([&] { empty.allocate_image(textures[0].image()); });
+    expect_full([&] {
+        empty.allocate_image(textures[0].image(), vk::ImageLayout::eShaderReadOnlyOptimal);
+    });
     expect_full([&] { empty.allocate_sampler(); });
 
     lc1::GpuImage output{device,
@@ -183,7 +186,7 @@ void run(lc1::Device const &device)
         commands.beginRendering(vk::RenderingInfo{.renderArea = {.extent = extent}, .layerCount = 1}
                                     .setColorAttachments(color));
         shaders.bind_to_command_buffer(command_buffer);
-        lc1::set_graphics_state(commands);
+        lc1::set_graphics_state(commands, {});
         commands.setViewportWithCount(vk::Viewport{.width = 256, .height = 256, .maxDepth = 1});
         commands.setScissorWithCount(vk::Rect2D{.extent = extent});
         for (auto const &draw : draws) {
@@ -264,7 +267,7 @@ void sample_shading_test(lc1::Device const &device)
 {
     lc1::GraphicsShaders shaders{device, "shaders/descriptor-heap-test.spv", "sampleVert",
                                  "sampleFrag"};
-    lc1::DescriptorHeap heap{device, 0, 0, 0};
+    lc1::DescriptorHeap heap{device, 0, 0, 0, 0};
     constexpr vk::Extent2D size{8, 8};
     auto const supported =
         device.raii_physical()

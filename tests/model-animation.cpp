@@ -69,7 +69,7 @@ void linear_and_independent_playback()
     ModelState first{model.definition()};
     ModelState second{model.definition()};
     first.play_animation(0, false);
-    second.play_animation(0);
+    second.play_animation(0, true);
     first.update_animation(1);
     check(near(first.local_transforms()[0].translation, {0, 0, 0}),
           "hold the first key before its time");
@@ -110,7 +110,7 @@ void steps_and_rotations()
     channel.values = std::vector<glm::vec3>{{0, 0, 0}, {2, 0, 0}, {4, 0, 0}};
     ModelDefinition::Source const model = animated_model({.channels = {channel}});
     ModelState instance{model.definition()};
-    instance.play_animation(0);
+    instance.play_animation(0, true);
     instance.update_animation(0.5F);
     check(near(instance.local_transforms()[0].translation, {0, 0, 0}),
           "step interpolation holds the left key");
@@ -128,7 +128,7 @@ void steps_and_rotations()
                        .times = {0, 1},
                        .values = std::vector<glm::quat>{rotation * 2.0F, -rotation * 3.0F}}}});
     ModelState turn{antipodal.definition()};
-    turn.play_animation(0);
+    turn.play_animation(0, true);
     turn.update_animation(0.5F);
     check(near(turn.local_transforms()[0].rotation * glm::vec3{0, 0, -1},
                rotation * glm::vec3{0, 0, -1}),
@@ -139,7 +139,7 @@ void steps_and_rotations()
     ModelDefinition::Source const single =
         animated_model({.channels = {{.times = {0}, .values = std::vector<glm::vec3>{{1, 2, 3}}}}});
     ModelState hold{single.definition()};
-    hold.play_animation(0);
+    hold.play_animation(0, true);
     hold.update_animation(100);
     check(hold.playback()->time == 0 && near(hold.local_transforms()[0].translation, {1, 2, 3}),
           "zero-duration clips hold a single key");
@@ -195,9 +195,9 @@ void invalid_data_and_atomic_updates()
 
     ModelDefinition::Source const model = animated_model({.channels = {translation()}});
     ModelState instance{model.definition()};
-    instance.play_animation(0);
+    instance.play_animation(0, true);
     instance.update_animation(0.5F);
-    rejects([&] { instance.play_animation(1); });
+    rejects([&] { instance.play_animation(1, true); });
     rejects([&] { instance.update_animation(-1); });
     rejects([&] { instance.update_animation(std::numeric_limits<float>::quiet_NaN()); });
     check(instance.playback()->time == 0.5 &&
@@ -209,7 +209,7 @@ void invalid_data_and_atomic_updates()
     channel.values = std::vector<glm::vec3>{{1, 1, 1}, {-1, 1, 1}};
     ModelDefinition::Source const crossing = animated_model({.channels = {channel}});
     ModelState scale{crossing.definition()};
-    scale.play_animation(0);
+    scale.play_animation(0, true);
     rejects([&] { scale.update_animation(0.5F); });
     check(scale.playback()->time == 0 && near(scale.local_transforms()[0].scale, {1, 1, 1}),
           "an interpolated singular scale cannot partially commit the pose or time");
@@ -223,7 +223,7 @@ void definition_outlives_geometry()
     }();
     ModelState first{definition};
     ModelState second{definition};
-    first.play_animation(0);
+    first.play_animation(0, true);
     first.update_animation(1);
     check(first.mesh_placements().size() == 2,
           "runtime definition expands meshes after the CPU model has been destroyed");
@@ -245,7 +245,7 @@ void mesh_expansion_and_character_content()
          {.parent_index = 0, .transform = {.translation = {0, 0, 3}}, .mesh_index = 1}},
         {{.channels = {translation()}}}};
     ModelState instance{model.definition()};
-    instance.play_animation(0);
+    instance.play_animation(0, true);
     instance.update_animation(1);
     instance.world_transform = glm::translate(glm::mat4{1}, glm::vec3{10, 0, 0});
     auto const meshes = instance.mesh_placements();
@@ -283,7 +283,7 @@ void mesh_expansion_and_character_content()
         }
     check(std::abs(bottom) < 1e-5F && std::abs(top - body.height) < 1e-5F,
           "articulated default pose retains the collision body's dimensions and foot origin");
-    character_instance.play_animation(0);
+    character_instance.play_animation(0, true);
     character_instance.update_animation(1);
     check(
         !near(character_instance.local_transforms()[1].rotation * glm::vec3{0, 0, -1}, {0, 0, -1}),
@@ -295,14 +295,14 @@ void flashlight_content()
     lc1::ModelConfig config;
     config.path = "builtin:flashlight";
     auto const model = lc1::load_configured_model(config, "/nonexistent", lc1::CharacterBody{});
-    check(!model.vertices().empty(), "flashlight geometry needs no external asset");
-    for (auto const &vertex : model.vertices())
+    check(!model.vertices(0).empty(), "flashlight geometry needs no external asset");
+    for (auto const &vertex : model.vertices(0))
         check(std::isfinite(vertex.position.x) && std::isfinite(vertex.position.y) &&
                   std::isfinite(vertex.position.z) &&
                   std::abs(glm::length(vertex.normal) - 1.0F) < 0.001F,
               "flashlight vertices have finite positions and unit normals");
-    auto const vertices = model.vertices();
-    auto const indices = model.indices();
+    auto const vertices = model.vertices(0);
+    auto const indices = model.indices(0);
     for (std::size_t i = 0; i < indices.size(); i += 3) {
         auto const &a = vertices[indices[i]];
         auto const &b = vertices[indices[i + 1]];
@@ -414,7 +414,7 @@ void imported_player_and_weapon()
     textured_config.material.value().normal_texture = std::string{"normal.png"};
     auto const textured = lc1::load_configured_model(textured_config, root, body);
     check(std::ranges::all_of(
-              textured.vertices(),
+              textured.vertices(0),
               [](auto const &vertex) { return glm::length(glm::vec3{vertex.tangent}) > 0.9F; }),
           "configured normal texture generates tangents before GPU upload");
 

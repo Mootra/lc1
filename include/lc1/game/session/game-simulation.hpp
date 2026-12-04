@@ -25,7 +25,7 @@ class GameSimulation {
     static constexpr float step_seconds = 1.0F / tick_rate;
 
     explicit GameSimulation(Save const &save, std::filesystem::path const &dialog_catalog,
-                            std::filesystem::path const &asset_root = "runtime/assets");
+                            std::filesystem::path const &asset_root);
 
     GameSimulation(GameSimulation const &) = delete;
     GameSimulation &operator=(GameSimulation const &) = delete;

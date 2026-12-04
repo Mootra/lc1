@@ -205,7 +205,8 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
 
     // A ground plane below the horizon: rays that hit it must never march the layer.
     lc1::GpuTexture texture{
-        device, lc1::Image::load_from_file("runtime/assets/textures/prototype-white.png")};
+        device, lc1::Image::load_from_file("runtime/assets/textures/prototype-white.png"),
+        lc1::TextureColorSpace::Srgb};
     auto material =
         lc1::MaterialInfo{.parameters = {.metallic_factor = 0.0F, .roughness_factor = 0.8F},
                           .base_color = {.texture = &texture}};

@@ -16,7 +16,7 @@ extended dynamic state 扩展或无关 feature。
 `render/GraphicsShaders` 只拥有一个顶点阶段和可选片元阶段。它以 `bindShadersEXT`
 绑定 shader，显式解除未使用的 tessellation/geometry 阶段；深度通道也解除 fragment。
 当前设备没有启用 mesh/task shader。阶段接口由现有 Slang 入口约定匹配，shader 创建时
-设置实际的 `nextStage`。它不持有固定功能状态、pipeline 或 layout。
+显式传入实际的 `nextStage`，最后一个阶段传入空 flags。它不持有固定功能状态、pipeline 或 layout。
 
 与旧 shader module 不同，shader object 是绘制时直接使用的可执行资源：各 pass 保存它们，
 直到全部 GPU 使用结束后才能销毁。Device 仍须比 shader 长寿；应用退出的 GPU 等待不变。

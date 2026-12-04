@@ -44,9 +44,9 @@ void FrameResources::upload_uniforms(FrameScene const &scene)
 HeapIndex FrameResources::image_index(std::optional<HeapIndex> &slot, GpuImage const &image)
 {
     if (slot)
-        descriptor_heap->write_image(*slot, image);
+        descriptor_heap->write_image(*slot, image, vk::ImageLayout::eShaderReadOnlyOptimal);
     else
-        slot = descriptor_heap->allocate_image(image);
+        slot = descriptor_heap->allocate_image(image, vk::ImageLayout::eShaderReadOnlyOptimal);
     return *slot;
 }
 

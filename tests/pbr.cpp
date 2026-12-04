@@ -869,7 +869,8 @@ void normal_map_tests(lc1::Device const &device, vk::SampleCountFlagBits samples
         device, {.width = 1, .height = 1}, tilt_pixel, lc1::TextureColorSpace::Linear};
     lc1::GpuTexture flat{
         device, {.width = 1, .height = 1}, flat_pixel, lc1::TextureColorSpace::Linear};
-    lc1::GpuTexture wrong_space{device, {.width = 1, .height = 1}, tilt_pixel};
+    lc1::GpuTexture wrong_space{
+        device, {.width = 1, .height = 1}, tilt_pixel, lc1::TextureColorSpace::Srgb};
     lc1::MaterialInfo info;
     info.parameters = {.base_color_factor = {0.45F, 0.3F, 0.18F, 1},
                        .metallic_factor = 0,
@@ -1057,7 +1058,7 @@ void xinyuehu_test(lc1::Device const &device)
 {
     lc1::Save const data{std::filesystem::path{__FILE__}.parent_path().parent_path() /
                          "runtime/saves/01"};
-    lc1::GameWorld world{data, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{data, "runtime/dialogs/catalog.yaml", "runtime/assets"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,
                                         "runtime/assets",
@@ -1122,7 +1123,7 @@ void giantess_test(lc1::Device const &device)
 {
     lc1::Save const data{std::filesystem::path{__FILE__}.parent_path().parent_path() /
                          "runtime/saves/01"};
-    lc1::GameWorld world{data, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{data, "runtime/dialogs/catalog.yaml", "runtime/assets"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,
                                         "runtime/assets",
@@ -1272,10 +1273,10 @@ void giantess_test(lc1::Device const &device)
     }
     {
         auto const clip = *model->state.definition().find_animation("Idle");
-        model->state.play_animation(clip);
+        model->state.play_animation(clip, true);
         lc1::RemielMotion motion{model->state.definition()};
         auto world_transform = model->state.world_transform;
-        motion.update(model->state, world_transform, 1.0F / 60, false, false);
+        motion.update(model->state, world_transform, 1.0F / 60, false, false, false, {0, 0, -1}, 0);
         auto const joint = *model->state.definition().find_node("左胸");
         auto const rest = model->state.local_transforms()[joint].translation;
         auto const still = capture(device, renderer, frame, camera, isolated,
@@ -1284,7 +1285,7 @@ void giantess_test(lc1::Device const &device)
         // soft tissue deformation from camera and whole-character movement.
         world_transform[3].y += 0.06F;
         motion.restore(model->state);
-        motion.update(model->state, world_transform, 1.0F / 60, false, false);
+        motion.update(model->state, world_transform, 1.0F / 60, false, false, false, {0, 0, -1}, 0);
         check(glm::length(model->state.local_transforms()[joint].translation - rest) > 0.01F,
               "real Remiel weighted joint responds to acceleration");
         auto const displaced = capture(device, renderer, frame, camera, isolated,
@@ -1298,7 +1299,7 @@ void giantess_test(lc1::Device const &device)
         check(changed > 20, "real Remiel secondary motion reaches rendered skin and shadows");
         save_capture(displaced, "artifacts/remiel-secondary-motion.ppm");
         motion.restore(model->state);
-        motion.update(model->state, world_transform, 0, false, false, true);
+        motion.update(model->state, world_transform, 0, false, false, true, {0, 0, -1}, 0);
         auto const finger = *model->state.definition().find_node("右中指２");
         check(std::abs(model->state.local_transforms()[finger].rotation.z) > 0.5F,
               "point gesture independently curls the middle finger");
@@ -1317,7 +1318,7 @@ void giantess_test(lc1::Device const &device)
                                       {.width = 960, .height = 720}, presentation.output());
         save_capture(pointing, "artifacts/remiel-pointing.ppm");
         motion.restore(model->state);
-        motion.update(model->state, world_transform, 0, false, false, false);
+        motion.update(model->state, world_transform, 0, false, false, false, {0, 0, -1}, 0);
         check(std::abs(model->state.local_transforms()[finger].rotation.z) < 0.01F,
               "releasing pointing restores unanimated finger joints");
 
@@ -1353,11 +1354,11 @@ void giantess_test(lc1::Device const &device)
         save_capture(start, std::format("artifacts/giantess-{}-start.ppm", name).c_str());
         save_capture(animated, std::format("artifacts/giantess-{}.ppm", name).c_str());
     }
-    model->state.play_animation(*model->state.definition().find_animation("Idle"));
+    model->state.play_animation(*model->state.definition().find_animation("Idle"), true);
     isolated.update_animations(0);
     auto const original = capture(device, renderer, frame, camera, isolated,
                                   {.width = 960, .height = 720}, presentation.output());
-    lc1::apply_remiel_leg_height(model->state, 1.75F);
+    lc1::apply_remiel_leg_height(model->state, 1.75F, 0);
     model->state.world_transform *= glm::scale(glm::mat4{1}, glm::vec3{1.25F});
     auto const stretched = capture(device, renderer, frame, camera, isolated,
                                    {.width = 960, .height = 720}, presentation.output());
@@ -1365,8 +1366,8 @@ void giantess_test(lc1::Device const &device)
           "live proportions visibly resize the skinned character");
     save_capture(original, "artifacts/giantess-proportions-original.ppm");
     save_capture(stretched, "artifacts/giantess-proportions-stretched.ppm");
-    auto giant_preview = presentation.character_preview(lc1::CharacterId{10}, -20);
-    auto player_preview = presentation.character_preview(lc1::CharacterId{1}, -20);
+    auto giant_preview = presentation.character_preview(lc1::CharacterId{10}, -20, 1);
+    auto player_preview = presentation.character_preview(lc1::CharacterId{1}, -20, 1);
     auto const capacity = static_cast<std::uint32_t>(
         std::max(giant_preview.scene.draw_count(), player_preview.scene.draw_count()));
     std::array preview_frames{renderer.make_frame_resources(capacity),
@@ -1377,7 +1378,7 @@ void giantess_test(lc1::Device const &device)
                   "preview regression transfers control");
             state = lc1::capture_world(world);
             presentation.update(0, {.first_person = true});
-            auto portrait = presentation.character_preview(target, -20);
+            auto portrait = presentation.character_preview(target, -20, 1);
             for (auto &slot : preview_frames) {
                 double milliseconds = 0;
                 auto const image = capture(device, renderer, slot, portrait.camera, portrait.scene,
@@ -1422,9 +1423,11 @@ void player_models_test(lc1::Device const &device)
     auto render = [&] {
         return capture(device, renderer, frame, camera, scene, {.width = 800, .height = 600});
     };
-    player->state.play_animation(*barrel.definition().find_animation(*character.idle_animation));
+    player->state.play_animation(*barrel.definition().find_animation(*character.idle_animation),
+                                 true);
     auto const rest = render();
-    player->state.play_animation(*barrel.definition().find_animation(*character.move_animation));
+    player->state.play_animation(*barrel.definition().find_animation(*character.move_animation),
+                                 true);
     player->state.update_animation(0.35F);
     auto const running = render();
     check(rest.output != running.output, "skinned run visibly changes the imported body");
@@ -1433,7 +1436,8 @@ void player_models_test(lc1::Device const &device)
     auto const other_slot =
         capture(device, renderer, second_frame, camera, scene, {.width = 800, .height = 600});
     check(running.output == other_slot.output, "frame slots render the same skinned pose");
-    player->state.play_animation(*barrel.definition().find_animation(*character.idle_animation));
+    player->state.play_animation(*barrel.definition().find_animation(*character.idle_animation),
+                                 true);
     weapon->state.play_animation(0, false);
     scene.update_animations(0.28F);
     auto const swing = render();
@@ -1449,7 +1453,7 @@ void player_models_test(lc1::Device const &device)
     save_capture(swing, "artifacts/player-weapon-swing.ppm");
 
     // Exercise production YAML -> world snapshot -> presentation-owned models.
-    lc1::GameWorld initial{data, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld initial{data, "runtime/dialogs/catalog.yaml", "runtime/assets"};
     auto snapshot = initial.snapshot();
     snapshot.session.players.push_back({73, 3});
     auto &material = snapshot.weapons.front().model.value().material.value();
@@ -1457,7 +1461,7 @@ void player_models_test(lc1::Device const &device)
     material.emissive_texture = material.base_color_texture.value();
     auto const slot = std::filesystem::path{"artifacts/player-models-save"};
     lc1::Save::write(slot, snapshot);
-    lc1::GameWorld world{lc1::Save{slot}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{slot}, "runtime/dialogs/catalog.yaml", "runtime/assets"};
     auto state = lc1::capture_world(world);
     {
         lc1::WorldPresentation presentation{
@@ -1578,7 +1582,8 @@ void player_models_test(lc1::Device const &device)
             lc1::DemoAiCharacterController ai{
                 world.dialogs(),
                 [&world](lc1::CharacterId id) -> lc1::Character & { return world.character(id); },
-                std::array{bearer}, std::vector<lc1::Waypoint>{{.position = bearer->position()}}};
+                std::array{bearer}, std::vector<lc1::Waypoint>{{.position = bearer->position()}},
+                0.5F};
             ai.possess(*bearer);
             for (int frame = 0; frame < 10; ++frame) {
                 auto const request = ai.decide(0.02F);
@@ -1796,14 +1801,15 @@ void particle_render_test(lc1::Device const &device, vk::SampleCountFlagBits sam
 void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &loader,
                             lc1::Instance const &instance, lc1::Window const &window)
 {
-    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
+                         "runtime/assets"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
     presentation.update(0.1F, {.first_person = true});
     auto const id = state.players.at(lc1::PlayerId{1}).character_id;
     lc1::PlayerView player_view{world.continent(), state.character(id).pose.position()};
-    auto preview = presentation.character_preview(id, -20);
+    auto preview = presentation.character_preview(id, -20, 1);
     auto &preview_scene = preview.scene;
     check(std::ranges::none_of(preview_scene.draws(),
                                [](auto const &draw) { return draw.view_index_count.has_value(); }),
@@ -1817,7 +1823,7 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
     auto camera = preview.camera;
 
     for (auto const *resource : lc1::game::resources) {
-        auto item = presentation.item_preview(resource->keyid, -20);
+        auto item = presentation.item_preview(resource->keyid, -20, 1);
         auto item_frame =
             renderer.make_frame_resources(static_cast<std::uint32_t>(item.scene.draw_count()));
         auto const image = capture(device, renderer, item_frame, item.camera, item.scene,
@@ -1913,7 +1919,8 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
 
 void first_person_test(lc1::Device const &device)
 {
-    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
+                         "runtime/assets"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
@@ -1984,7 +1991,8 @@ void first_person_test(lc1::Device const &device)
 
 void torch_test(lc1::Device const &device)
 {
-    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
+                         "runtime/assets"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
@@ -2112,7 +2120,8 @@ void village_test(lc1::Device const &device)
 {
     auto const save_template =
         std::filesystem::path{__FILE__}.parent_path().parent_path() / "runtime/saves/01";
-    lc1::GameWorld world{lc1::Save{save_template}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save_template}, "runtime/dialogs/catalog.yaml",
+                         "runtime/assets"};
     auto state = lc1::capture_world(world);
     auto &player = state.characters.front();
     player.pose.world_transform.position = {-5, 0, 103};
@@ -2279,7 +2288,7 @@ void showcase_test(lc1::Device const &device)
                                                     1.8F),
           "showcase pedestal has no static collision");
     std::array<std::uint8_t, 4> const pixel{255, 255, 255, 255};
-    lc1::GpuTexture white{device, {.width = 1, .height = 1}, pixel};
+    lc1::GpuTexture white{device, {.width = 1, .height = 1}, pixel, lc1::TextureColorSpace::Srgb};
     lc1::ContinentView terrain{device, white, continent};
     lc1::demo::PbrShowcase scene{device, continent.spawn()};
     // Panel lettering is world text; the same view is captured with and without it.

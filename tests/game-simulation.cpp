@@ -71,7 +71,7 @@ std::shared_ptr<lc1::WorldSnapshot const> wait_for(lc1::GameSimulation const &si
 
 void presentation_interpolation()
 {
-    lc1::GameWorld world{lc1::Save{"saves/01"}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"saves/01"}, "dialogs/catalog.yaml", "runtime/assets"};
     auto previous = lc1::capture_world(world);
     for (auto &character : previous.characters) {
         character.pose.world_transform.position = {0, 0, 0};
@@ -133,7 +133,7 @@ void fixed_rate_and_messages()
 {
     TestSaveSlot slot;
     lc1::Save save{slot.directory};
-    lc1::GameSimulation simulation{save, "dialogs/catalog.yaml"};
+    lc1::GameSimulation simulation{save, "dialogs/catalog.yaml", "runtime/assets"};
     auto connection = simulation.connect(lc1::PlayerId{1});
     auto const initial = simulation.snapshot();
     auto const initial_position = initial->player(lc1::PlayerId{1}).pose.position();
@@ -147,7 +147,7 @@ void fixed_rate_and_messages()
     check(moving->players.at(lc1::PlayerId{1}).input_sequence == started.sequence &&
               moving->players.at(lc1::PlayerId{1}).input_tick == started.tick,
           "published state acknowledges the input sequence and its simulation tick");
-    lc1::GameWorld reference{save, "dialogs/catalog.yaml"};
+    lc1::GameWorld reference{save, "dialogs/catalog.yaml", "runtime/assets"};
     lc1::PlayerControls controls;
     lc1::PlayerCharacterController player_controller{controls};
     reference.player(lc1::PlayerId{1}).set_controller(&player_controller);
@@ -185,7 +185,8 @@ void fixed_rate_and_messages()
 void one_shot_inputs()
 {
     TestSaveSlot slot;
-    lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+    lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml",
+                                   "runtime/assets"};
     auto connection = simulation.connect(lc1::PlayerId{1});
     lc1::PlayerControls input;
     input.view.keyboard_enabled = true;
@@ -240,7 +241,8 @@ void independent_players()
     auto data = lc1::Save{slot.directory}.data();
     data.session.players = {{17, 1}, {29, 100024}};
     lc1::Save::write(slot.directory, data);
-    lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+    lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml",
+                                   "runtime/assets"};
     auto first = simulation.connect(lc1::PlayerId{17});
     auto second = simulation.connect(lc1::PlayerId{29});
     bool rejected = false;
@@ -293,7 +295,8 @@ void independent_players()
 void control_transfer_requests_are_consumed_once()
 {
     TestSaveSlot checkpoint;
-    lc1::GameSimulation simulation{lc1::Save{checkpoint.directory}, "dialogs/catalog.yaml"};
+    lc1::GameSimulation simulation{lc1::Save{checkpoint.directory}, "dialogs/catalog.yaml",
+                                   "runtime/assets"};
     auto connection = simulation.connect(lc1::PlayerId{1});
     auto const original = simulation.snapshot()->players.at(lc1::PlayerId{1}).character_id;
     auto const second = lc1::CharacterId{2};
@@ -343,7 +346,7 @@ void equipment_and_tool_messages()
         if (state.keyid == id)
             state.bag = {{game::flashlight.keyid, 1}, {game::iron_helmet.keyid, 1}};
     Save::write(slot.directory, data);
-    GameSimulation simulation{Save{slot.directory}, "dialogs/catalog.yaml"};
+    GameSimulation simulation{Save{slot.directory}, "dialogs/catalog.yaml", "runtime/assets"};
     auto connection = simulation.connect(PlayerId{1});
     auto const before = simulation.snapshot();
     connection.submit({}, EquipmentRequest{CharacterId{id}, game::iron_helmet.keyid, true});
@@ -383,7 +386,8 @@ void failure_and_shutdown()
 {
     TestSaveSlot slot;
     {
-        lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+        lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml",
+                                       "runtime/assets"};
         auto connection = simulation.connect(lc1::PlayerId{1});
         lc1::PlayerControls invalid;
         invalid.view.keyboard_enabled = true;
@@ -411,7 +415,8 @@ void failure_and_shutdown()
     }
     // Exercise cancellation both while sleeping and immediately after construction.
     for (int i = 0; i < 5; ++i) {
-        lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+        lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml",
+                                       "runtime/assets"};
     }
 }
 } // namespace

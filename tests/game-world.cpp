@@ -131,7 +131,8 @@ lc1::Character const &find(lc1::GameWorld const &world, std::uint32_t id)
 void crouch_checkpoint()
 {
     TestSaveSlot checkpoint;
-    lc1::GameWorld world{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml",
+                         "runtime/assets"};
     update_world(world, 0.2F, {.player_intent = {.crouch = true}});
     auto const &player = world.player(lc1::PlayerId{1});
     check(player.crouch_amount() > 0, "player intent reaches crouch state");
@@ -139,7 +140,8 @@ void crouch_checkpoint()
     check(state.player(lc1::PlayerId{1}).crouch_amount == player.crouch_amount(),
           "snapshot publishes the animation's simulation-owned crouch progress");
     lc1::Save::write(checkpoint.directory(), world.snapshot());
-    lc1::GameWorld restored{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld restored{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml",
+                            "runtime/assets"};
     auto const &loaded = restored.player(lc1::PlayerId{1});
     check(loaded.crouch_amount() == player.crouch_amount() && loaded.height() == player.height() &&
               loaded.body().height == player.body().height,
@@ -149,7 +151,8 @@ void crouch_checkpoint()
 void debug_flight_input()
 {
     TestSaveSlot checkpoint;
-    lc1::GameWorld world{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml",
+                         "runtime/assets"};
     auto const id = lc1::PlayerId{1};
     world.update(0, {{id, {.toggle_debug_flight = true, .flight_vertical = 1}}});
     world.update(0.1F, {});
@@ -163,7 +166,8 @@ void debug_flight_input()
 void proportions_checkpoint()
 {
     TestSaveSlot checkpoint;
-    lc1::GameWorld world{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml",
+                         "runtime/assets"};
     auto &character = world.player(lc1::PlayerId{1});
     auto const body = character.body();
     auto const position = character.position();
@@ -184,7 +188,8 @@ void proportions_checkpoint()
     check(character.standing_body().height == standing.height,
           "proportion changes are absolute and do not compound on subsequent ticks");
     lc1::Save::write(checkpoint.directory(), world.snapshot());
-    lc1::GameWorld restored{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld restored{lc1::Save{checkpoint.directory()}, "dialogs/catalog.yaml",
+                            "runtime/assets"};
     check(restored.player(lc1::PlayerId{1}).proportions() == proportions &&
               restored.player(lc1::PlayerId{1}).body().height == body.height &&
               restored.player(lc1::PlayerId{1}).standing_body().height == standing.height,
@@ -196,7 +201,7 @@ void inventory_equipment_and_flashlight()
     using namespace lc1;
     using namespace lc1::game;
     TestSaveSlot save;
-    GameWorld world{Save{save.directory()}, "dialogs/catalog.yaml"};
+    GameWorld world{Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto &player = world.player(PlayerId{1});
     auto &bag = player.bag();
     check(dynamic_cast<MeleeWeapon const *>(world.weapons().at(sword.keyid).get()) &&
@@ -226,7 +231,7 @@ void inventory_equipment_and_flashlight()
           "a later tick without commands cannot replay the equip request");
     request(iron_helmet.keyid, true, player.id());
     Save::write(save.directory(), world.snapshot());
-    GameWorld restored{Save{save.directory()}, "dialogs/catalog.yaml"};
+    GameWorld restored{Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(restored.player(PlayerId{1}).equipment().at(EquipmentType::Head)->keyid() ==
               iron_helmet.keyid,
           "equipped crafted helmet survives save assembly");
@@ -268,7 +273,7 @@ void inventory_equipment_and_flashlight()
     world.update(0, {});
     check(player.flashlight_on(), "held tick does not repeatedly toggle the light");
     Save::write(save.directory(), world.snapshot());
-    GameWorld lit{Save{save.directory()}, "dialogs/catalog.yaml"};
+    GameWorld lit{Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(lit.player(PlayerId{1}).flashlight_on() &&
               capture_world(lit).player(PlayerId{1}).flashlight_on,
           "save restores equipped flashlight and its switch");
@@ -287,7 +292,7 @@ void inventory_equipment_and_flashlight()
     world.update(0, {{PlayerId{1}, {.swing_weapon = true}}});
     check(player.attack_sequence() == torch_attacks, "using a torch never starts melee combat");
     Save::write(save.directory(), world.snapshot());
-    GameWorld restored_torch{Save{save.directory()}, "dialogs/catalog.yaml"};
+    GameWorld restored_torch{Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(restored_torch.player(PlayerId{1}).main_hand()->action() == WeaponAction::Torch,
           "equipped torch survives save loading");
     request(torch.keyid, false, player.id());
@@ -310,7 +315,7 @@ void melee_damage_and_save()
         *std::ranges::find(data.characters, 100025U, &lc1::SerializedCharacter::keyid);
     target_state.z = 63;
     lc1::Save::write(save.directory(), data);
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto &target = world.character(lc1::CharacterId{100025});
     float const maximum = target.max_health();
     update_world(world, 0, {.player_intent = {.swing_weapon = true}});
@@ -327,13 +332,13 @@ void melee_damage_and_save()
     check(!world.dialogs().can_start(world.player(lc1::PlayerId{1}), target),
           "hit stun prevents conversations");
     lc1::Save::write(save.directory(), world.snapshot());
-    lc1::GameWorld injured{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld injured{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(injured.character(target.id()).health() == maximum - 10,
           "save round trip preserves partial damage");
     target.take_damage(maximum);
     world.update(0.7F, {});
     lc1::Save::write(save.directory(), world.snapshot());
-    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto const dead = lc1::capture_world(restored).character(target.id());
     check(dead.dead && dead.health == 0 && dead.reaction_time == 0.6F,
           "loading a dead character restores the final fallen pose");
@@ -352,7 +357,7 @@ void melee_damage_and_save()
         std::ofstream output{path};
         output << legacy;
     }
-    lc1::GameWorld old_save{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld old_save{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(old_save.character(target.id()).health() == maximum, "old saves default to full health");
     data = world.snapshot();
     auto &state =
@@ -384,7 +389,7 @@ void independent_interactions()
         }
     }
     lc1::Save::write(save.directory(), data);
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     lc1::PlayerId const first{17};
     lc1::PlayerId const second{29};
     world.player(first).bag().add(lc1::game::wood, 1);
@@ -424,7 +429,7 @@ void independent_interactions()
 void snapshot_lifetime()
 {
     auto const snapshot = [] {
-        lc1::GameWorld world{lc1::Save{"saves/01"}, "dialogs/catalog.yaml"};
+        lc1::GameWorld world{lc1::Save{"saves/01"}, "dialogs/catalog.yaml", "runtime/assets"};
         auto before = lc1::capture_world(world);
         auto next = lc1::capture_world(world);
         check(before.definitions == next.definitions &&
@@ -469,7 +474,7 @@ void dynamic_npc_roster()
 {
     using namespace lc1;
     TestSaveSlot save;
-    GameWorld world{Save{save.directory()}, "dialogs/catalog.yaml"};
+    GameWorld world{Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto const &player = world.player(PlayerId{1});
     auto config = copy_character_init(player);
     config.keyid = 123456;
@@ -485,7 +490,7 @@ void dynamic_npc_roster()
     check(spawned.character(id).name == "New NPC" && world.parties().at(party_id).has_member(id),
           "spawn registers both the NPC and its party membership");
     Save::write(save.directory(), world.snapshot());
-    GameWorld restored{Save{save.directory()}, "dialogs/catalog.yaml"};
+    GameWorld restored{Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(restored.character(id).name() == "New NPC", "spawn persists through a save");
     check(!world.remove_npc(player.id()) && world.remove_npc(id) && !world.remove_npc(id),
           "only the existing non-leader NPC can be removed");
@@ -530,7 +535,7 @@ void player_party_membership()
     auto data = lc1::Save{save.directory()}.data();
     data.session.players = {{17, 1}, {29, 100025}};
     lc1::Save::write(save.directory(), data);
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto &leader = world.player(lc1::PlayerId{17});
     auto &member = world.player(lc1::PlayerId{29});
     auto *controller = member.controller();
@@ -589,7 +594,7 @@ void player_party_membership()
     world.update(0.1F, {{lc1::PlayerId{29}, controls}});
     check(member.position().x > before.x, "recruited players continue consuming their own input");
     lc1::Save::write(save.directory(), world.snapshot());
-    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(restored.player(lc1::PlayerId{17}).party() ==
                   restored.player(lc1::PlayerId{29}).party() &&
               !restored.player(lc1::PlayerId{29}).ai_controller(),
@@ -607,7 +612,7 @@ void world_and_save()
 {
     TestSaveSlot save;
     // Save is destroyed immediately after construction. The world retains no borrow to it.
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(world.characters().size() == 7, "headless world builds the entire fixture");
     check(std::ranges::is_sorted(world.characters(), {},
                                  [](auto const *character) { return character->id().value; }),
@@ -649,7 +654,7 @@ void world_and_save()
     world.player(lc1::PlayerId{1}).set_body_yaw(40);
     world.player(lc1::PlayerId{1}).set_look_angles(20, 10);
     lc1::Save::write(save.directory(), world.snapshot());
-    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(restored.player(lc1::PlayerId{1}).bag().quantity_of(lc1::game::wood.keyid) == 3 &&
               restored.player(lc1::PlayerId{1}).bag().total_weight() == 3000 &&
               restored.player(lc1::PlayerId{1}).bag().max_weight() == 16000,
@@ -681,7 +686,7 @@ void world_and_save()
 void reload_world()
 {
     TestSaveSlot save;
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto const initial_position = world.player(lc1::PlayerId{1}).position();
     TestInteraction interact{.interact = true};
     update_world(world, 0, interact);
@@ -734,7 +739,7 @@ void reload_world()
 void scenario_inventory()
 {
     lc1::Save const seed{"saves/01"};
-    lc1::GameWorld world{seed, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{seed, "dialogs/catalog.yaml", "runtime/assets"};
     auto &bag = world.player(lc1::PlayerId{1}).bag();
     auto const initial_weight = bag.total_weight();
     check(!bag.quantities().empty(), "scenario provides supplies for the checkpoint test");
@@ -748,7 +753,7 @@ void scenario_inventory()
     TestSaveSlot checkpoint;
     lc1::Save::write(checkpoint.directory(), world.snapshot());
     lc1::Save const saved{checkpoint.directory()};
-    lc1::GameWorld restored{saved, "dialogs/catalog.yaml"};
+    lc1::GameWorld restored{saved, "dialogs/catalog.yaml", "runtime/assets"};
     check(restored.player(lc1::PlayerId{1}).bag().quantity_of(supply->keyid) ==
                   initial_quantity - 1 &&
               restored.player(lc1::PlayerId{1}).bag().total_weight() ==
@@ -789,7 +794,7 @@ void village_residents()
         data.characters.back().patrol_route = route;
     }
     lc1::Save::write(slot.directory(), data);
-    lc1::GameWorld world{lc1::Save{slot.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{slot.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(world.character(lc1::CharacterId{10}).body().height == 12 &&
               world.character(lc1::CharacterId{10}).half_width() == 2,
           "authored giant body reaches gameplay collision dimensions");
@@ -827,7 +832,7 @@ void house_patrol_save()
         state.patrol = true;
     }
     lc1::Save::write(save.directory(), data);
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(find(world, example).position().y == 7.8F,
           "house patrol restores the saved floor without teleporting");
     bool descended = false;
@@ -848,7 +853,7 @@ void house_patrol_save()
 void world_applies_control()
 {
     TestSaveSlot save;
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto const before = world.player(lc1::PlayerId{1}).position();
     update_world(
         world, 0.5F,
@@ -893,7 +898,7 @@ void attack_animation_timing()
     model.attack_animation.value() = "Attack";
     record.model.value() = model;
     lc1::Save::write(save.directory(), data);
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(world.player(lc1::PlayerId{1}).attack_animation_duration() == 3,
           "world resolves the configured attack clip duration without graphics");
     lc1::PlayerControls controls;
@@ -913,7 +918,7 @@ void attack_animation_timing()
 void player_movement_and_save()
 {
     TestSaveSlot save;
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     auto const original = world.player(lc1::PlayerId{1}).id();
     auto const target = lc1::CharacterId{world.snapshot().session.example};
     world.update(0.4F, {{lc1::PlayerId{1}, {.crouch = true}}});
@@ -943,7 +948,7 @@ void player_movement_and_save()
     auto const stopped = lc1::capture_world(world).player(lc1::PlayerId{1});
     check(!stopped.running && !stopped.moving, "stopping returns to idle animation state");
     lc1::Save::write(save.directory(), world.snapshot());
-    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld restored{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     check(restored.player(lc1::PlayerId{1}).id() == target,
           "checkpoint restores transferred control");
     auto *controller = world.player(lc1::PlayerId{1}).controller();
@@ -956,7 +961,7 @@ void player_movement_and_save()
 void control_physics_camera_order()
 {
     TestSaveSlot save;
-    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
     lc1::PlayerView view{world.continent(), world.player(lc1::PlayerId{1}).position()};
     world.player(lc1::PlayerId{1}).set_body_yaw(25);
     world.player(lc1::PlayerId{1}).set_look_angles(10, 5);

@@ -129,7 +129,7 @@ void verify_pixels(lc1::Device const &device, lc1::GraphicsShaders const &shader
         vk::RenderingInfo{.renderArea = {.extent = extent}, .layerCount = 1}.setColorAttachments(
             color));
     shaders.bind_to_command_buffer(command_buffer);
-    lc1::set_graphics_state(commands);
+    lc1::set_graphics_state(commands, {});
     commands.setViewportWithCount(vk::Viewport{.width = static_cast<float>(extent.width),
                                                .height = static_cast<float>(extent.height),
                                                .maxDepth = 1});
@@ -183,7 +183,7 @@ void test_uniform(lc1::Device const &device)
     std::vector<lc1::GpuBuffer> buffers;
     buffers.reserve(buffer_count);
     // Nonzero image capacity exercises the buffer partition's offset as well.
-    lc1::DescriptorHeap heap{device, 0, 7, buffer_count};
+    lc1::DescriptorHeap heap{device, 0, 7, buffer_count, 0};
     std::vector<std::uint32_t> indices;
     for (std::uint32_t i = 0; i < buffer_count; ++i) {
         buffers.emplace_back(device, uniform_bytes,

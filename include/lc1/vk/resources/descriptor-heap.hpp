@@ -42,7 +42,7 @@ class ResourceHeap {
     ResourceHeap(Device const &device, vk::DeviceSize image_capacity,
                  vk::DeviceSize buffer_capacity,
                  vk::PhysicalDeviceDescriptorHeapPropertiesEXT descriptor_heap_properties,
-                 vk::DeviceSize acceleration_capacity = 0);
+                 vk::DeviceSize acceleration_capacity);
 
     ResourceHeap(ResourceHeap const &) = delete;
     ResourceHeap(ResourceHeap &&) = delete;
@@ -50,11 +50,9 @@ class ResourceHeap {
     ResourceHeap &operator=(ResourceHeap &&) = delete;
     ~ResourceHeap() = default;
 
-    HeapIndex allocate_image(GpuImage const &image,
-                             vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal);
+    HeapIndex allocate_image(GpuImage const &image, vk::ImageLayout layout);
     // The caller must wait for every GPU use of this slot before overwriting it.
-    void write_image(HeapIndex index, GpuImage const &image,
-                     vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal);
+    void write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout);
     HeapIndex allocate_buffer(GpuBuffer const &buffer);
     // Borrows a live address returned by getAccelerationStructureAddressKHR.
     HeapIndex allocate_acceleration_structure(vk::DeviceAddress address);
@@ -92,7 +90,7 @@ class DescriptorHeap {
   public:
     DescriptorHeap(Device const &device, vk::DeviceSize sampler_capacity,
                    vk::DeviceSize image_capacity, vk::DeviceSize buffer_capacity,
-                   vk::DeviceSize acceleration_capacity = 0);
+                   vk::DeviceSize acceleration_capacity);
 
     // Logs physical-device support, descriptor sizes/limits and this heap's allocation state.
     // Physical-device support does not imply that a feature was enabled on the logical device.
@@ -106,11 +104,9 @@ class DescriptorHeap {
     HeapIndex allocate_sampler(vk::SamplerCreateInfo const &info);
     // The caller must wait for every GPU use of this slot before overwriting it.
     void write_sampler(HeapIndex index, vk::SamplerCreateInfo const &info);
-    HeapIndex allocate_image(GpuImage const &image,
-                             vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal);
+    HeapIndex allocate_image(GpuImage const &image, vk::ImageLayout layout);
     // The caller must wait for every GPU use of this slot before overwriting it.
-    void write_image(HeapIndex index, GpuImage const &image,
-                     vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal);
+    void write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout);
     HeapIndex allocate_buffer(GpuBuffer const &buffer);
     // Borrows a live address returned by getAccelerationStructureAddressKHR.
     HeapIndex allocate_acceleration_structure(vk::DeviceAddress address);

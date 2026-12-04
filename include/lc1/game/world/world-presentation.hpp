@@ -73,8 +73,8 @@ class WorldPresentation {
     glm::mat4 observer_eye_transform() const;
     scene::Scene const &scene() const;
     // Shares GPU assets; returned poses include the selected character and current equipment.
-    CharacterPreview character_preview(CharacterId id, float yaw, float zoom = 1) const;
-    CharacterPreview item_preview(std::uint32_t resource, float yaw, float zoom = 1) const;
+    CharacterPreview character_preview(CharacterId id, float yaw, float zoom) const;
+    CharacterPreview item_preview(std::uint32_t resource, float yaw, float zoom) const;
     std::vector<WorldTextItem> world_labels(scene::FpsCamera const &camera) const;
 
     OutputSettings const &output() const;

@@ -56,7 +56,7 @@ void Renderer::record_bloom(CommandBuffer &commands, FrameResources &resources, 
         rendering.setColorAttachments(attachment);
         commands.raii().beginRendering(rendering);
         bloom_shaders_.bind_to_command_buffer(commands);
-        set_graphics_state(commands.raii());
+        set_graphics_state(commands.raii(), {});
         commands.raii().setViewportWithCount(
             vk::Viewport{.x = 0,
                          .y = 0,

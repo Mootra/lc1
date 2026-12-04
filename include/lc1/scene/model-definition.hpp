@@ -73,9 +73,9 @@ class ModelDefinition::Source {
     ModelDefinition definition() &&;
     ModelDefinition definition() const && = delete;
 
-    std::span<Vertex const> vertices(std::size_t mesh_index = 0) const;
+    std::span<Vertex const> vertices(std::size_t mesh_index) const;
 
-    std::span<std::uint32_t const> indices(std::size_t mesh_index = 0) const;
+    std::span<std::uint32_t const> indices(std::size_t mesh_index) const;
 
     std::span<SkinnedMesh const> skins() const;
     EmbeddedMaterials const &embedded_materials() const &;

@@ -640,7 +640,7 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
         MeshUploadBatch batch{commands, staging};
         for (auto const &entry : pending)
             models_.push_back(std::make_unique<scene::GpuModel>(
-                GpuMesh{device, entry.model.vertices(), entry.model.indices(), &batch}));
+                GpuMesh{device, entry.model.vertices(0), entry.model.indices(0), &batch}));
     });
     draws_.reserve(pending.size());
     for (std::size_t index = 0; index < pending.size(); ++index) {

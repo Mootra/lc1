@@ -158,25 +158,25 @@ void player_and_city()
     lc1::Continent const flat{flat_world()};
     lc1::Character straight{flat, {.position = flat.spawn()}, {}};
     lc1::Character diagonal{flat, {.position = flat.spawn()}, {}};
-    straight.walk(0.1F, flat, {1, 0, 0}, false);
-    diagonal.walk(0.1F, flat, {1, 0, 1}, false);
+    straight.walk(0.1F, flat, {1, 0, 0}, false, true);
+    diagonal.walk(0.1F, flat, {1, 0, 1}, false, true);
     check(near(glm::length(straight.position()), glm::length(diagonal.position())),
           "diagonal movement must not be faster");
     check(near(straight.position().y, 0) && near(straight.eye_position().y, 1.65F),
           "feet and camera remain at ground level");
     lc1::Character resumed{flat, {.position = flat.spawn()}, {}};
-    resumed.walk(1.0F, flat, {1, 0, 0}, false);
+    resumed.walk(1.0F, flat, {1, 0, 0}, false, true);
     check(near(resumed.position().x, resumed.walk_speed()),
           "walking consumes the full elapsed time");
 
     lc1::Continent const city = lc1::Continent::make_prototype();
     lc1::Character player{city, {.position = city.spawn()}, {}};
     for (int frame = 0; frame < 600; ++frame)
-        player.walk(1.0F / 60.0F, city, {0, 0, -1}, false);
+        player.walk(1.0F / 60.0F, city, {0, 0, -1}, false, true);
     check(player.position().z < -10.0F, "WASD walk crosses the actual city gate");
     check(near(player.eye_position().y, 1.65F), "entering city does not change camera height");
     for (int frame = 0; frame < 600; ++frame)
-        player.walk(1.0F / 60.0F, city, {0, 0, 1}, false);
+        player.walk(1.0F / 60.0F, city, {0, 0, 1}, false, true);
     check(near(player.position().z, city.spawn().z), "the gate also allows exiting the city");
     auto const wall = lc1::WorldCollision{city}.move({40, 0, 32}, {0, -100}, 0.3F, 1.8F);
     check(near(wall.z, 0.3F), "city wall blocks movement beside the gate");
@@ -184,7 +184,7 @@ void player_and_city()
     std::mt19937 random{29};
     std::uniform_real_distribution<float> direction{-1.0F, 1.0F};
     for (int step = 0; step < 4000; ++step) {
-        player.walk(0.1F, city, {direction(random), 0, direction(random)}, true);
+        player.walk(0.1F, city, {direction(random), 0, direction(random)}, true, true);
         check(lc1::WorldCollision{city}.can_stand(player.position(), player.half_width(),
                                                   player.height()),
               "movement must preserve the nonpenetration invariant");
@@ -207,7 +207,7 @@ void present_relief()
     check(approach.has_value(), "hill approach is walkable");
     lc1::Character walker{world, {.position = {70.0F, *approach, 32.0F}}, {}};
     for (int frame = 0; frame < 500; ++frame) {
-        walker.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false);
+        walker.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false, true);
         apply_character_intent(walker, 1.0F / 60.0F, world, {});
     }
     check(walker.on_ground() && walker.position().y > 2.0F,
@@ -232,7 +232,7 @@ void present_relief()
         slope_jumper.request_jump();
         for (int frame = 0; frame < 600; ++frame) {
             apply_character_intent(slope_jumper, 1.0F / 60.0F, world, {});
-            slope_jumper.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, running);
+            slope_jumper.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, running, true);
         }
         apply_character_intent(slope_jumper, 1.0F / 60.0F, world, {});
         auto const landed_ground =
@@ -266,7 +266,7 @@ void showcase_platform_jump()
             break;
         }
         if (character.position().z > 17.0F)
-            character.walk(1.0F / 60.0F, world, {0.0F, 0.0F, -1.0F}, false);
+            character.walk(1.0F / 60.0F, world, {0.0F, 0.0F, -1.0F}, false, true);
     }
     check(!reached_plinth && character.on_ground() && std::abs(character.position().y) < 0.01F &&
               character.position().z > 18.0F,
@@ -289,7 +289,7 @@ void showcase_platform_jump()
             break;
         }
         if (low_jumper.position().z > 17.0F)
-            low_jumper.walk(1.0F / 60.0F, low_world, {0.0F, 0.0F, -1.0F}, true);
+            low_jumper.walk(1.0F / 60.0F, low_world, {0.0F, 0.0F, -1.0F}, true, true);
     }
     check(reached_low_plinth, "a half-meter jump lands on a reachable walkable ledge");
 
@@ -300,7 +300,7 @@ void showcase_platform_jump()
           "showcase plinth landing stays within the platform footprint");
 
     // Moving on the plinth must not treat the solid block underneath as an invalid start.
-    descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false);
+    descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false, true);
     apply_character_intent(descending, 1.0F / 60.0F, world, {});
     check(descending.on_ground() && descending.position().y > 0.7F,
           "walking on a showcase plinth remains valid");
@@ -312,7 +312,7 @@ void showcase_platform_jump()
     bool reached_ground = false;
     for (int frame = 0; frame < 300; ++frame) {
         apply_character_intent(descending, 1.0F / 60.0F, world, {});
-        descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, true);
+        descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, true, true);
         if (descending.on_ground() && descending.position().y < 0.1F) {
             reached_ground = true;
             break;
@@ -372,7 +372,7 @@ void switchback_stairs()
     auto step_towards = [&](glm::vec3 direction, auto stop) {
         for (int frame = 0; frame < 1600; ++frame) {
             apply_character_intent(character, 1.0F / 60.0F, world, {});
-            character.walk(1.0F / 60.0F, world, direction, false);
+            character.walk(1.0F / 60.0F, world, direction, false, true);
             if (stop(character.position()))
                 break;
         }

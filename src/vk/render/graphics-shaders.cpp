@@ -14,7 +14,7 @@ GraphicsShaders::GraphicsShaders(Device const &device, std::filesystem::path con
 {
     if (!fragment_entry.empty())
         fragment_.emplace(ShaderObject::load_from_file(device, path, fragment_entry,
-                                                       vk::ShaderStageFlagBits::eFragment));
+                                                       vk::ShaderStageFlagBits::eFragment, {}));
 }
 
 void GraphicsShaders::bind_to_command_buffer(CommandBuffer &commands) const

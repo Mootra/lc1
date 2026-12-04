@@ -9,7 +9,7 @@ class DemoAiCharacterController final : public PatrolAiCharacterController {
   public:
     DemoAiCharacterController(DialogSystem const &dialogs, CharacterLookup characters,
                               std::span<Character *const> action_targets,
-                              std::vector<Waypoint> path, float arrival_radius = 0.5F,
+                              std::vector<Waypoint> path, float arrival_radius,
                               std::optional<glm::vec3> resume_near = std::nullopt);
     void forget_action_target(Character const &character);
 

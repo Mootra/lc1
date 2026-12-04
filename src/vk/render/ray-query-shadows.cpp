@@ -117,7 +117,7 @@ void RayQueryShadows::add_passes(RenderGraph &graph, FrameResources &resources, 
         [this, &resources, extent, scene](CommandBuffer &cmd,
                                           std::span<vk::AttachmentStoreOp const> stores) {
             cmd.bind_descriptor_heap(*resources.descriptor_heap);
-            record_visibility(cmd, resources, extent, scene->draws, stores[0], stores[1]);
+            record_visibility(cmd, resources, extent, scene->draws, stores[0], stores[1], true);
         });
     graph.add_pass("Temporal shadow resolve",
                    {"frame.inputs", "shadow.raw_visibility", "scene.surface", "shadow.history",
