@@ -199,6 +199,7 @@ add_library(lc1_engine STATIC
     src/vk/render/ray-query-shadows.cpp
     src/vk/render/particles.cpp
     src/vk/render/bloom.cpp
+    src/vk/render/descriptor-heap-capacity.cpp
     src/vk/render/renderer.cpp
     src/vk/render/temporal-shadows.cpp
     src/vk/render/text-pass.cpp
@@ -421,6 +422,10 @@ if(BUILD_TESTING)
     target_include_directories(lc1_error_tests PRIVATE "${PROJECT_SOURCE_DIR}/include")
     lc1_enable_warnings(lc1_error_tests)
     add_test(NAME error_diagnostics COMMAND lc1_error_tests)
+    add_executable(lc1_descriptor_heap_capacity_tests tests/descriptor-heap-capacity.cpp)
+    target_link_libraries(lc1_descriptor_heap_capacity_tests PRIVATE lc1_engine)
+    lc1_enable_warnings(lc1_descriptor_heap_capacity_tests)
+    add_test(NAME descriptor_heap_capacity COMMAND lc1_descriptor_heap_capacity_tests)
     add_executable(lc1_input_tests tests/input.cpp)
     target_link_libraries(lc1_input_tests PRIVATE lc1_engine)
     lc1_enable_warnings(lc1_input_tests)

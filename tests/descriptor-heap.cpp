@@ -1,6 +1,7 @@
 #include "lc1/vk/core/device.hpp"
 #include "lc1/vk/core/instance.hpp"
 #include "lc1/vk/core/loader.hpp"
+#include "lc1/vk/render/descriptor-heap-capacity.hpp"
 #include "lc1/vk/render/graphics-shaders.hpp"
 #include "lc1/vk/render/graphics-state.hpp"
 #include "lc1/vk/resources/command-buffer.hpp"
@@ -263,11 +264,13 @@ void run(lc1::Device const &device)
            "Image: artifacts/descriptor-heap.ppm\n";
 }
 
-void sample_shading_test(lc1::Device const &device)
+void sample_shading_test(lc1::Device const &device, lc1::FrameDescriptorHeapCapacities capacities)
 {
     lc1::GraphicsShaders shaders{device, "shaders/descriptor-heap-test.spv", "sampleVert",
                                  "sampleFrag"};
-    lc1::DescriptorHeap heap{device, 0, 0, 0, 0};
+    lc1::DescriptorHeap heap{device, capacities.samplers, capacities.images, capacities.buffers, 0};
+    if (capacities.samplers != 0)
+        heap.probe();
     constexpr vk::Extent2D size{8, 8};
     auto const supported =
         device.raii_physical()
@@ -380,7 +383,12 @@ int main()
         instance.setup_debug_messenger();
         auto device = make_device(instance);
         run(device);
-        sample_shading_test(device);
+        sample_shading_test(device, {0, 0, 0});
+        auto const properties = device.raii_physical()
+                                    .getProperties2<vk::PhysicalDeviceProperties2,
+                                                    vk::PhysicalDeviceDescriptorHeapPropertiesEXT>()
+                                    .get<vk::PhysicalDeviceDescriptorHeapPropertiesEXT>();
+        sample_shading_test(device, lc1::frame_descriptor_heap_capacities(properties, 2, 2));
     }
     catch (std::exception const &error) {
         std::cerr << error.what() << '\n';

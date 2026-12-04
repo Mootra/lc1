@@ -1,6 +1,7 @@
 #include "lc1/vk/render/renderer.hpp"
 #include "draw-validation.hpp"
 #include "frame-scene.hpp"
+#include "lc1/vk/render/descriptor-heap-capacity.hpp"
 #include "lc1/vk/render/graphics-state.hpp"
 #include "lc1/vk/render/render-graph.hpp"
 
@@ -114,16 +115,23 @@ FrameResources Renderer::make_frame_resources(std::uint32_t object_capacity) con
                          vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
                              vma::AllocationCreateFlagBits::eMapped};
     };
+    auto const heap_properties =
+        device_->raii_physical()
+            .getProperties2<vk::PhysicalDeviceProperties2,
+                            vk::PhysicalDeviceDescriptorHeapPropertiesEXT>()
+            .get<vk::PhysicalDeviceDescriptorHeapPropertiesEXT>();
     // Samplers: five material slots per draw plus the texture cache's default and
     // the text pass's clamped font sampler, DDGI and Bloom filters, and the cloud
     // layer's wrap-addressed shape sampler. Images also include HDR/shadow histories,
     // font atlas, DDGI, two Bloom images and the cloud pass's five slots.
     // Buffers: three per draw, the shared frame uniforms, the DDGI UBO
     // and the cloud parameters.
-    auto heap = std::make_unique<DescriptorHeap>(
-        *device_, 5ULL * object_capacity + 5,
+    auto const capacities = frame_descriptor_heap_capacities(
+        heap_properties,
         5ULL * object_capacity + 15 + std::tuple_size_v<decltype(FrameResources::ddgi_images)>,
-        3ULL * object_capacity + 7, 0);
+        3ULL * object_capacity + 7);
+    auto heap = std::make_unique<DescriptorHeap>(*device_, capacities.samplers, capacities.images,
+                                                 capacities.buffers, 0);
     FrameResources result{RayQueryScene{*device_, object_capacity},
                           std::move(heap),
                           make_buffer(sizeof(CameraData)),
