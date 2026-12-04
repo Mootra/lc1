@@ -17,7 +17,7 @@ try {
 catch (std::runtime_error const &error) {
     // What vk::raii::Context throws when the dlopen fails, i.e. no Vulkan
     // loader is installed.
-    fail("could not load the Vulkan loader: {}", error.what());
+    throw Error("could not load the Vulkan loader: {}", error.what());
 }
 
 VulkanLoader::~VulkanLoader()

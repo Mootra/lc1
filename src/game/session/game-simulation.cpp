@@ -63,7 +63,7 @@ GameSimulation::Connection GameSimulation::connect(PlayerId id)
 {
     // Player IDs are fixed; control transfers change only their character bindings.
     if (!inputs_.contains(id))
-        fail("unknown player {}", id.value);
+        throw Error("unknown player {}", id.value);
     return Connection{*this, id};
 }
 

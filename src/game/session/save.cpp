@@ -33,10 +33,10 @@ std::vector<Record> read_save_file_sequence(std::filesystem::path const &directo
     auto const path = directory / name;
     auto stream = std::ifstream{path};
     if (!stream)
-        fail("cannot open save file {}", path.string());
+        throw Error("cannot open save file {}", path.string());
     auto records = rfl::yaml::read<std::vector<Record>, rfl::NoOptionals>(stream);
     if (!records)
-        fail("cannot read save file {}: {}", path.string(), records.error().what());
+        throw Error("cannot read save file {}: {}", path.string(), records.error().what());
     return *records;
 }
 
@@ -46,10 +46,10 @@ Record read_save_file_single(std::filesystem::path const &directory, std::string
     auto const path = directory / name;
     auto stream = std::ifstream{path};
     if (!stream)
-        fail("cannot open save file {}", path.string());
+        throw Error("cannot open save file {}", path.string());
     auto records = rfl::yaml::read<Record, rfl::NoOptionals>(stream);
     if (!records)
-        fail("cannot read save file {}: {}", path.string(), records.error().what());
+        throw Error("cannot read save file {}: {}", path.string(), records.error().what());
     return *records;
 }
 
@@ -58,9 +58,9 @@ Record read_save_file_single(std::filesystem::path const &directory, std::string
 template <typename Map> void insert_unique(Map &map, auto const &record, std::string_view kind)
 {
     if (record.keyid == 0)
-        fail("{} keyid must be nonzero", kind);
+        throw Error("{} keyid must be nonzero", kind);
     if (!map.try_emplace(record.keyid, record).second)
-        fail("duplicate {} keyid {}", kind, record.keyid);
+        throw Error("duplicate {} keyid {}", kind, record.keyid);
 }
 
 template <typename Map> auto sorted_records(Map const &map)
@@ -103,12 +103,12 @@ void finish_save(std::filesystem::path const &directory)
             continue;
         std::filesystem::rename(staged, directory / name, error);
         if (error)
-            fail("cannot commit save file {} in {}: {}", name, path_utf8(directory),
-                 error.message());
+            throw Error("cannot commit save file {} in {}: {}", name, path_utf8(directory),
+                        error.message());
     }
     std::filesystem::remove(directory / ready_marker, error);
     if (error)
-        fail("cannot finish save in {}: {}", path_utf8(directory), error.message());
+        throw Error("cannot finish save in {}: {}", path_utf8(directory), error.message());
 }
 
 } // namespace
@@ -116,7 +116,8 @@ void finish_save(std::filesystem::path const &directory)
 std::filesystem::path Save::slot_directory(std::filesystem::path const &root, std::string_view name)
 {
     if (!valid_slot_name(name))
-        fail("invalid save name: use 1-128 bytes without path separators or reserved characters");
+        throw Error(
+            "invalid save name: use 1-128 bytes without path separators or reserved characters");
     return root / path_from_utf8(name);
 }
 
@@ -210,23 +211,23 @@ void Save::write(std::filesystem::path const &directory, SerializedWorld const &
     std::error_code error;
     std::filesystem::create_directories(directory, error);
     if (error)
-        fail("cannot create save directory {}: {}", path_utf8(directory), error.message());
+        throw Error("cannot create save directory {}: {}", path_utf8(directory), error.message());
     finish_save(directory);
     for (auto const name : save_files) {
         auto const path = directory / name;
         if (std::filesystem::exists(path) && !std::filesystem::is_regular_file(path))
-            fail("invalid save file {}", path_utf8(path));
+            throw Error("invalid save file {}", path_utf8(path));
     }
     auto const data = checked.data();
     auto stage = [&](std::string_view name, auto const &records) {
         auto const path = directory / std::format("{}.yaml.tmp", name);
         auto stream = std::ofstream{path, std::ios::binary | std::ios::trunc};
         if (!stream)
-            fail("cannot open save staging file {}", path_utf8(path));
+            throw Error("cannot open save staging file {}", path_utf8(path));
         rfl::yaml::write(records, stream);
         stream.close();
         if (!stream)
-            fail("cannot write save staging file {}", path_utf8(path));
+            throw Error("cannot write save staging file {}", path_utf8(path));
     };
     stage("factions", data.factions);
     stage("equipments", data.equipments);
@@ -238,7 +239,7 @@ void Save::write(std::filesystem::path const &directory, SerializedWorld const &
     // Only a complete staged set can be published. A load or retry finishes interrupted renames.
     std::filesystem::create_directory(directory / ready_marker, error);
     if (error)
-        fail("cannot publish save in {}: {}", path_utf8(directory), error.message());
+        throw Error("cannot publish save in {}: {}", path_utf8(directory), error.message());
     finish_save(directory);
     spdlog::info("[save] saved {} characters={} players={} elapsed_ms={}", path_utf8(directory),
                  data.characters.size(), data.session.players.size(),
@@ -311,14 +312,14 @@ void Save::read_session()
     for (auto const &binding : file.ambient_patrols.value()) {
         auto found = characters_.find(binding.character);
         if (found == characters_.end())
-            fail("ambient patrol refers to unknown character {}", binding.character);
+            throw Error("ambient patrol refers to unknown character {}", binding.character);
         if (!migrated.insert(binding.character).second)
-            fail("duplicate ambient patrol for character {}", binding.character);
+            throw Error("duplicate ambient patrol for character {}", binding.character);
         if (binding.route.empty())
-            fail("character {} has an empty ambient patrol route", binding.character);
+            throw Error("character {} has an empty ambient patrol route", binding.character);
         auto &route = found->second.patrol_route.value();
         if (!route.empty() && route != binding.route)
-            fail("character {} has conflicting patrol routes", binding.character);
+            throw Error("character {} has conflicting patrol routes", binding.character);
         route = binding.route;
     }
     spdlog::debug("[save] {}: {} player bindings, example {} loaded", path_utf8(directory_),
@@ -329,18 +330,18 @@ void Save::validate_references()
 {
     for (auto const &[id, equipment] : equipments_) {
         if (!game::find_resource(id))
-            fail("equipment {} refers to unknown resource", id);
+            throw Error("equipment {} refers to unknown resource", id);
         if (weapons_.contains(id))
-            fail("resource {} has both equipment and weapon definitions", id);
+            throw Error("resource {} has both equipment and weapon definitions", id);
         if (!std::isfinite(equipment.armor) || equipment.armor < 0)
-            fail("equipment {} has invalid armor", id);
+            throw Error("equipment {} has invalid armor", id);
     }
     for (auto const &[_, weapon] : weapons_) {
         if (!game::find_resource(weapon.keyid))
-            fail("weapon {} refers to unknown resource", weapon.keyid);
+            throw Error("weapon {} refers to unknown resource", weapon.keyid);
         if (!std::isfinite(weapon.attack) || weapon.attack < 0 || !std::isfinite(weapon.range) ||
             weapon.range <= 0)
-            fail("weapon {} has invalid attack or range", weapon.keyid);
+            throw Error("weapon {} has invalid attack or range", weapon.keyid);
         validate_model_config(weapon.model.value());
     }
     for (auto const &[_, character] : characters_)
@@ -352,10 +353,10 @@ void Save::validate_references()
     std::unordered_set<std::uint32_t> controlled_characters;
     for (auto const &binding : session_.players) {
         if (binding.keyid == 0 || !player_ids.insert(binding.keyid).second)
-            fail("player keyid must be nonzero and unique: {}", binding.keyid);
+            throw Error("player keyid must be nonzero and unique: {}", binding.keyid);
         character(binding.character, "player binding");
         if (!controlled_characters.insert(binding.character).second)
-            fail("character {} has multiple players", binding.character);
+            throw Error("character {} has multiple players", binding.character);
     }
     if (session_.example != 0) {
         character(session_.example, "session example");
@@ -363,7 +364,7 @@ void Save::validate_references()
     for (auto const &entry : parties_) {
         auto const &party = entry.second;
         if (!factions_.contains(party.faction))
-            fail("party {} refers to unknown faction {}", party.keyid, party.faction);
+            throw Error("party {} refers to unknown faction {}", party.keyid, party.faction);
         if (party.leader != 0)
             character(party.leader, std::format("party {} leader", party.keyid));
         for (auto const member : party.members)
@@ -375,21 +376,22 @@ void Save::validate_references()
     for (auto const &entry : characters_) {
         auto const &character_record = entry.second;
         if (!parties_.contains(character_record.party))
-            fail("character {} refers to unknown party {}", character_record.keyid,
-                 character_record.party);
+            throw Error("character {} refers to unknown party {}", character_record.keyid,
+                        character_record.party);
         for (auto const &slot : character_record.equipment)
             if (!equipments_.contains(slot.second))
-                fail("character {} refers to unknown equipment {}", character_record.keyid,
-                     slot.second);
+                throw Error("character {} refers to unknown equipment {}", character_record.keyid,
+                            slot.second);
         if (character_record.main_hand && !weapons_.contains(character_record.main_hand))
-            fail("character {} refers to unknown weapon {}", character_record.keyid,
-                 character_record.main_hand);
+            throw Error("character {} refers to unknown weapon {}", character_record.keyid,
+                        character_record.main_hand);
     }
     // Keep referential diagnostics above independent of membership checks below.
     for (auto const &[_, party] : parties_) {
         auto check_owner = [&](std::uint32_t id) {
             if (characters_.at(id).party != party.keyid)
-                fail("party {} lists character {} belonging to another party", party.keyid, id);
+                throw Error("party {} lists character {} belonging to another party", party.keyid,
+                            id);
         };
         if (party.leader != 0)
             check_owner(party.leader);
@@ -397,61 +399,62 @@ void Save::validate_references()
         for (auto id : party.members) {
             check_owner(id);
             if (id == party.leader)
-                fail("party {} leader {} must not appear in members", party.keyid, id);
+                throw Error("party {} leader {} must not appear in members", party.keyid, id);
             if (!members.insert(id).second)
-                fail("party {} has duplicate member {}", party.keyid, id);
+                throw Error("party {} has duplicate member {}", party.keyid, id);
         }
         std::unordered_set<std::uint32_t> captives;
         for (auto id : party.captives) {
             check_owner(id);
             if (!captives.insert(id).second)
-                fail("party {} has duplicate captive {}", party.keyid, id);
+                throw Error("party {} has duplicate captive {}", party.keyid, id);
             if (id == party.leader || members.contains(id))
-                fail("party {} character {} is both a companion and captive", party.keyid, id);
+                throw Error("party {} character {} is both a companion and captive", party.keyid,
+                            id);
         }
     }
     for (auto const &[id, record] : characters_) {
         auto const &party = parties_.at(record.party);
         if (party.leader != id && !std::ranges::contains(party.members, id) &&
             !std::ranges::contains(party.captives, id))
-            fail("character {} is not listed in its party {}", id, party.keyid);
+            throw Error("character {} is not listed in its party {}", id, party.keyid);
         for (auto const &[slot, id] : record.equipment)
             if (equipments_.at(id).type != slot)
-                fail("character {} equipment {} does not match its slot", record.keyid, id);
+                throw Error("character {} equipment {} does not match its slot", record.keyid, id);
     }
     for (auto const &[id, state] : characters_) {
         if (!state.level.allows_health_loss(state.health_lost.value()))
-            fail("character {} has invalid saved health", id);
+            throw Error("character {} has invalid saved health", id);
         game::Bag bag{state.bag_capacity};
         std::unordered_set<std::uint32_t> resources;
         for (auto const &stack : state.bag) {
             auto const *resource = game::find_resource(stack.keyid);
             if (!resource)
-                fail("character {} bag refers to unknown resource {}", id, stack.keyid);
+                throw Error("character {} bag refers to unknown resource {}", id, stack.keyid);
             if (stack.quantity == 0 || !resources.insert(stack.keyid).second)
-                fail("character {} bag contains a zero quantity or duplicate resource {}", id,
-                     stack.keyid);
+                throw Error("character {} bag contains a zero quantity or duplicate resource {}",
+                            id, stack.keyid);
             if (!bag.add(*resource, stack.quantity))
-                fail("character {} bag exceeds its capacity", id);
+                throw Error("character {} bag exceeds its capacity", id);
         }
         if (!std::isfinite(state.x) || !std::isfinite(state.y) || !std::isfinite(state.z) ||
             !std::isfinite(state.body_yaw) || !std::isfinite(state.look_yaw) ||
             !std::isfinite(state.look_pitch) || std::abs(state.look_yaw) > 85.0F ||
             std::abs(state.look_pitch) > 89.0F)
-            fail("character {} has invalid saved pose", id);
+            throw Error("character {} has invalid saved pose", id);
         if (state.patrol && id != session_.example && state.patrol_route.value().empty())
-            fail("character {} has no assigned patrol route", id);
+            throw Error("character {} has no assigned patrol route", id);
         if (state.patrol && controlled_characters.contains(id))
-            fail("player character {} cannot patrol", id);
+            throw Error("player character {} cannot patrol", id);
         if (state.companion_order != CompanionOrder::None &&
             state.companion_order != CompanionOrder::Follow &&
             state.companion_order != CompanionOrder::Wait)
-            fail("character {} has an invalid companion order", id);
+            throw Error("character {} has an invalid companion order", id);
         if (state.companion_order != CompanionOrder::None) {
             auto const &party = parties_.at(characters_.at(id).party);
             if (controlled_characters.contains(id) || state.patrol || party.leader == 0 ||
                 !std::ranges::contains(party.members, id))
-                fail("character {} has an ineligible companion order", id);
+                throw Error("character {} has an ineligible companion order", id);
         }
     }
 }
@@ -460,7 +463,7 @@ SerializedCharacter const &Save::character(std::uint32_t keyid, std::string_view
 {
     auto const record = characters_.find(keyid);
     if (record == characters_.end())
-        fail("{} refers to unknown character {}", what, keyid);
+        throw Error("{} refers to unknown character {}", what, keyid);
     return record->second;
 }
 
@@ -482,7 +485,7 @@ std::uint32_t Save::player(PlayerId id) const
 {
     auto const binding = std::ranges::find(session_.players, id.value, &SerializedPlayer::keyid);
     if (binding == session_.players.end())
-        fail("unknown player {}", id.value);
+        throw Error("unknown player {}", id.value);
     return binding->character;
 }
 

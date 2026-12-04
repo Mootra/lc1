@@ -25,14 +25,14 @@ GpuImage make_texture_image(Device const &device, vk::Extent2D extent,
     auto const limit = device.raii_physical().getProperties().limits.maxImageDimension2D;
     if (extent.width == 0 || extent.height == 0 || extent.width > limit || extent.height > limit ||
         pixels.size() != std::uint64_t{extent.width} * extent.height * 4)
-        fail("texture requires valid dimensions and tightly packed RGBA8 pixels");
+        throw Error("texture requires valid dimensions and tightly packed RGBA8 pixels");
     auto const format = color_space == TextureColorSpace::Srgb ? vk::Format::eR8G8B8A8Srgb
                                                                : vk::Format::eR8G8B8A8Unorm;
     constexpr auto required = vk::FormatFeatureFlagBits::eSampledImage |
                               vk::FormatFeatureFlagBits::eSampledImageFilterLinear;
     if ((device.raii_physical().getFormatProperties(format).optimalTilingFeatures & required) !=
         required)
-        fail("texture format {} does not support filtered sampling", vk::to_string(format));
+        throw Error("texture format {} does not support filtered sampling", vk::to_string(format));
     return {device,
             format,
             extent,

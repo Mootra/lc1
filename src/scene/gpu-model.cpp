@@ -65,7 +65,7 @@ GpuModel::GpuModel(std::vector<GpuMesh> meshes, ModelDefinition definition)
 {
     for (auto const &node : definition_.nodes())
         if (node.mesh_index && *node.mesh_index >= meshes_.size())
-            fail("GPU model mesh index is out of range");
+            throw Error("GPU model mesh index is out of range");
 }
 
 ModelDefinition const &GpuModel::definition() const &

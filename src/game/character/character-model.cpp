@@ -52,7 +52,7 @@ RemielMotion::RemielMotion(scene::ModelDefinition const &model)
          std::array{std::pair{"左胸", "左胸補助"}, std::pair{"右胸", "右胸補助"}}) {
         auto const node = model.find_node(name);
         if (!node)
-            fail("Remiel is missing secondary-motion joint {}", name);
+            throw Error("Remiel is missing secondary-motion joint {}", name);
         springs_.push_back({.node = *node, .auxiliary = model.find_node(auxiliary)});
     }
     // The index remains extended; other fingers curl independently around their local Z axes.
@@ -286,7 +286,7 @@ scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
         box({0.13F, -0.48F, -0.004F}, {0.14F, 0.48F, 0.004F}, {0.8F, 0.75F, 0.6F});
     }
     else
-        fail("no inventory model for resource {}", resource);
+        throw Error("no inventory model for resource {}", resource);
     return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};
 }
 
@@ -394,7 +394,7 @@ scene::ModelDefinition::Source make_character_model(CharacterBody const &body)
 {
     if (!std::isfinite(body.half_width) || body.half_width <= 0.0F || !std::isfinite(body.height) ||
         body.height <= 0.0F)
-        fail("character model dimensions must be finite and positive");
+        throw Error("character model dimensions must be finite and positive");
     std::vector<scene::Mesh> meshes;
     auto box = [&](float radius, float bottom, float top, glm::vec3 color) {
         std::vector<Vertex> vertices;

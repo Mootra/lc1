@@ -12,10 +12,10 @@ WeaponDefinition::WeaponDefinition(std::uint32_t keyid, WeaponProperty property,
     : keyid_(keyid), property_(property), model_config_(std::move(model_config)), action_(action)
 {
     if (!std::isfinite(property.attack_duration) || property.attack_duration <= 0)
-        fail("weapon attack duration must be finite and positive");
+        throw Error("weapon attack duration must be finite and positive");
     if (!std::isfinite(property.attack) || property.attack < 0 || !std::isfinite(property.range) ||
         property.range <= 0)
-        fail("weapon attack must be nonnegative and range positive, both finite");
+        throw Error("weapon attack must be nonnegative and range positive, both finite");
 }
 
 std::uint32_t WeaponDefinition::keyid() const

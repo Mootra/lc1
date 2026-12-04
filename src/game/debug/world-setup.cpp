@@ -84,7 +84,7 @@ std::vector<Waypoint> ambient_route(Continent const &continent, std::string_view
     };
     auto const found = routes.find(name);
     if (continent.identity().id != "present" || found == routes.end())
-        fail("unknown ambient patrol '{}' on continent '{}'", name, continent.identity().id);
+        throw Error("unknown ambient patrol '{}' on continent '{}'", name, continent.identity().id);
     auto route = found->second;
     for (auto &point : route)
         point.position.y = *continent.ground_height({point.position.x, point.position.z});

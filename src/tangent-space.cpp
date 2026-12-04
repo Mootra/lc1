@@ -62,15 +62,16 @@ void generate_tangents(std::vector<Vertex> &vertices, std::vector<std::uint32_t>
 {
     if (indices.empty() || indices.size() % 3 != 0 ||
         indices.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-        fail("tangent generation requires a nonempty triangle mesh within 32-bit limits");
+        throw Error("tangent generation requires a nonempty triangle mesh within 32-bit limits");
     for (auto const index : indices) {
         if (index >= vertices.size())
-            fail("tangent generation: vertex index {} is out of bounds", index);
+            throw Error("tangent generation: vertex index {} is out of bounds", index);
         auto const &vertex = vertices[index];
         float const length = glm::length(vertex.normal);
         if (!finite(vertex.position) || !std::isfinite(length) || length <= 0 ||
             !std::isfinite(vertex.uv.x) || !std::isfinite(vertex.uv.y))
-            fail("tangent generation: vertex {} requires finite position, normal and UV", index);
+            throw Error("tangent generation: vertex {} requires finite position, normal and UV",
+                        index);
     }
     for (std::size_t i = 0; i < indices.size(); i += 3) {
         auto const &a = vertices[indices[i]];
@@ -80,12 +81,12 @@ void generate_tangents(std::vector<Vertex> &vertices, std::vector<std::uint32_t>
         auto const v = glm::dvec2{c.uv} - glm::dvec2{a.uv};
         double const uv_area = u.x * v.y - u.y * v.x;
         if (std::abs(uv_area) <= 1e-12 * glm::length(u) * glm::length(v))
-            fail("tangent generation: triangle {} has degenerate UVs", i / 3);
+            throw Error("tangent generation: triangle {} has degenerate UVs", i / 3);
         auto const edge1 = glm::dvec3{b.position} - glm::dvec3{a.position};
         auto const edge2 = glm::dvec3{c.position} - glm::dvec3{a.position};
         if (glm::length(glm::cross(edge1, edge2)) <=
             1e-12 * glm::length(edge1) * glm::length(edge2))
-            fail("tangent generation: triangle {} has degenerate geometry", i / 3);
+            throw Error("tangent generation: triangle {} has degenerate geometry", i / 3);
     }
 
     std::vector<glm::vec4> corners(indices.size(), glm::vec4{0});
@@ -122,7 +123,7 @@ void generate_tangents(std::vector<Vertex> &vertices, std::vector<std::uint32_t>
     };
     SMikkTSpaceContext generator{.m_pInterface = &interface, .m_pUserData = &input};
     if (!genTangSpaceDefault(&generator))
-        fail("MikkTSpace tangent generation failed");
+        throw Error("MikkTSpace tangent generation failed");
 
     // MikkTSpace returns a frame per corner. Welding by the old index alone would
     // overwrite distinct frames on mirrored UV islands or other tangent seams.
@@ -134,7 +135,7 @@ void generate_tangents(std::vector<Vertex> &vertices, std::vector<std::uint32_t>
         auto vertex = vertices[indices[i]];
         vertex.tangent = corners[i];
         if (!valid_tangent_frame(vertex))
-            fail("MikkTSpace produced an invalid tangent at corner {}", i);
+            throw Error("MikkTSpace produced an invalid tangent at corner {}", i);
         auto [entry, inserted] =
             index_of_vertex.try_emplace(vertex, static_cast<std::uint32_t>(result_vertices.size()));
         if (inserted)

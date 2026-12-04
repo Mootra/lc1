@@ -104,7 +104,8 @@ void TextPass::upload_vertices(CommandBuffer &commands, FrameResources &resource
     if (bytes == 0)
         return;
     if (vertices_.size() > max_vertices)
-        fail("text needs {} vertices, over the {} supported", vertices_.size(), max_vertices);
+        throw Error("text needs {} vertices, over the {} supported", vertices_.size(),
+                    max_vertices);
 
     if (!buffer || buffer->size() < bytes) {
         // The slot fence was waited before recording, so the previous buffer has

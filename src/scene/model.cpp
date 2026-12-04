@@ -5,7 +5,7 @@ namespace lc1::scene {
 ModelDefinition const &Model::definition(GpuModel const *asset)
 {
     if (!asset)
-        fail("scene model requires a GPU model");
+        throw Error("scene model requires a GPU model");
     return asset->definition();
 }
 

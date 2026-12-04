@@ -321,6 +321,8 @@ Debug 提供存档逐对象明细、controller/route 绑定、model cache miss �
 命令重复且未改变状态时不输出新的 AI order 日志；普通 tick、pose 和输入更新不增加日志。
 已有逐 draw 输出使用 Trace，避免开启 Debug 后淹没 gameplay 事件。
 
+`throw Error("format {}", value)` 在 constructor 中格式化消息并捕获调用位置，format string 在编译期检查。
+运行时消息使用 `throw Error("{}", message)`；添加上下文时通过 `Error(message, original.location())` 保留原始位置。
 异常继续向既有 UI 或应用边界传播并记录一次：`lc1::Error` 记录 `diagnostic()`，UI 显示 `what()`。
 最外层 fatal 使用 Critical，保留原有 Debug rethrow；不在每一层添加 catch 或重复记录同一异常。
 

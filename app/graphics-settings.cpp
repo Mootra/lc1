@@ -15,17 +15,17 @@ void validate_graphics_settings(GraphicsSettings const &s)
         !std::has_single_bit(s.gi_update_divisor) || s.gi_update_divisor > 16 ||
         s.cloud_view_steps < 8 || s.cloud_view_steps > 256 || s.cloud_light_steps < 1 ||
         s.cloud_light_steps > 16 || s.fps_limit > 1000)
-        fail("invalid graphics settings: check render scale, MSAA and sample budgets");
+        throw Error("invalid graphics settings: check render scale, MSAA and sample budgets");
 }
 
 GraphicsPresets read_graphics_presets(std::filesystem::path const &path)
 {
     std::ifstream stream{path};
     if (!stream)
-        fail("cannot read graphics presets {}", path.string());
+        throw Error("cannot read graphics presets {}", path.string());
     auto values = rfl::yaml::read<GraphicsPresets, rfl::NoExtraFields>(stream);
     if (!values)
-        fail("invalid graphics presets: {}", values.error().what());
+        throw Error("invalid graphics presets: {}", values.error().what());
     if (!values->contains(default_graphics_preset))
         throw Error("graphics presets must include Native Performance");
     for (auto const &[name, settings] : *values)
@@ -40,10 +40,10 @@ GraphicsSettings read_graphics_settings(std::filesystem::path const &path,
         return defaults;
     std::ifstream stream{path};
     if (!stream)
-        fail("cannot read graphics settings {}", path.string());
+        throw Error("cannot read graphics settings {}", path.string());
     auto value = rfl::yaml::read<GraphicsSettings, rfl::NoExtraFields>(stream);
     if (!value)
-        fail("invalid graphics settings: {}", value.error().what());
+        throw Error("invalid graphics settings: {}", value.error().what());
     validate_graphics_settings(*value);
     return *value;
 }
@@ -56,11 +56,11 @@ void save_graphics_settings(std::filesystem::path const &path, GraphicsSettings 
     temporary += ".tmp";
     std::ofstream stream{temporary};
     if (!stream)
-        fail("cannot write graphics settings {}", temporary.string());
+        throw Error("cannot write graphics settings {}", temporary.string());
     rfl::yaml::write(settings, stream);
     stream.close();
     if (!stream)
-        fail("cannot finish graphics settings {}", temporary.string());
+        throw Error("cannot finish graphics settings {}", temporary.string());
     std::filesystem::rename(temporary, path);
 }
 

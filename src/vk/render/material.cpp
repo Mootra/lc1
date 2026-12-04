@@ -17,9 +17,9 @@ void validate_material(MaterialInfo const &info)
         !std::isfinite(p.emissive_factor.r) || !std::isfinite(p.emissive_factor.g) ||
         !std::isfinite(p.emissive_factor.b) ||
         glm::any(glm::lessThan(p.emissive_factor, glm::vec3{0})))
-        fail("invalid PBR material factors");
+        throw Error("invalid PBR material factors");
     if (info.occlusion.texture)
-        fail("occlusion textures require the IBL milestone");
+        throw Error("occlusion textures require the IBL milestone");
     std::array const textures{info.base_color, info.metallic_roughness, info.normal, info.occlusion,
                               info.emissive};
     std::array const color_spaces{TextureColorSpace::Srgb, TextureColorSpace::Linear,
@@ -28,6 +28,6 @@ void validate_material(MaterialInfo const &info)
     // Validate every slot, including slots not yet sampled.
     for (std::size_t i = 0; i < textures.size(); ++i)
         if (textures[i].texture && textures[i].texture->color_space() != color_spaces[i])
-            fail("PBR texture slot {} has the wrong color space", i);
+            throw Error("PBR texture slot {} has the wrong color space", i);
 }
 } // namespace lc1

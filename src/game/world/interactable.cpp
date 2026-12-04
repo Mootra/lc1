@@ -8,7 +8,7 @@ namespace lc1 {
 void InteractableCharacter::interact(Character &talker)
 {
     if (!can_interact(talker))
-        fail("cannot interact with this character");
+        throw Error("cannot interact with this character");
     dialogs_->start(talker, *me_);
 }
 

@@ -17,7 +17,7 @@ ModelDefinition::Source ModelDefinition::load_from_file(std::filesystem::path co
         return load_from_obj(path);
     if (extension == ".gltf" || extension == ".glb")
         return load_from_gltf(path);
-    fail("unsupported model file extension: {}", path.extension().string());
+    throw Error("unsupported model file extension: {}", path.extension().string());
 }
 
 ModelDefinition::Source ModelDefinition::load_from_obj(std::filesystem::path const &path)
@@ -93,37 +93,37 @@ ModelDefinition::Source::Source(std::vector<Mesh> meshes, std::vector<ModelNode>
         (materials_.mesh_materials.size() != meshes_.size() ||
          std::ranges::any_of(materials_.mesh_materials,
                              [this](auto index) { return index >= materials_.materials.size(); })))
-        fail("invalid embedded mesh material bindings");
+        throw Error("invalid embedded mesh material bindings");
     for (auto const &mesh : skins_) {
         if (mesh.node >= definition_.nodes().size() || !definition_.nodes()[mesh.node].mesh_index ||
             mesh.skin.joints.empty() ||
             mesh.skin.joints.size() != mesh.skin.inverse_bind_matrices.size() ||
             mesh.vertices.size() != mesh.influences.size())
-            fail("invalid skinned mesh binding");
+            throw Error("invalid skinned mesh binding");
         if (mesh.view_index_count &&
             (*mesh.view_index_count > mesh.indices.size() || *mesh.view_index_count % 3 != 0))
-            fail("skin view index prefix must contain complete triangles within the mesh");
+            throw Error("skin view index prefix must contain complete triangles within the mesh");
         for (std::size_t i = 0; i < mesh.skin.joints.size(); ++i) {
             if (mesh.skin.joints[i] >= definition_.nodes().size())
-                fail("skin joint is out of range");
+                throw Error("skin joint is out of range");
             auto const &matrix = mesh.skin.inverse_bind_matrices[i];
             for (int c = 0; c < 4; ++c)
                 for (int r = 0; r < 4; ++r)
                     if (!std::isfinite(matrix[c][r]))
-                        fail("skin inverse bind matrix must be finite");
+                        throw Error("skin inverse bind matrix must be finite");
             if (glm::determinant(matrix) == 0)
-                fail("skin inverse bind matrix must be invertible");
+                throw Error("skin inverse bind matrix must be invertible");
         }
         for (auto const &influence : mesh.influences) {
             float sum = 0;
             for (int j = 0; j < 4; ++j) {
                 if (influence.joints[j] >= mesh.skin.joints.size() ||
                     !std::isfinite(influence.weights[j]) || influence.weights[j] < 0)
-                    fail("invalid skin vertex influence");
+                    throw Error("invalid skin vertex influence");
                 sum += influence.weights[j];
             }
             if (std::abs(sum - 1.0F) > 1e-4F)
-                fail("skin vertex weights must sum to one");
+                throw Error("skin vertex weights must sum to one");
         }
     }
 }
@@ -146,14 +146,14 @@ ModelDefinition ModelDefinition::Source::definition() &&
 std::span<Vertex const> ModelDefinition::Source::vertices(std::size_t mesh_index) const
 {
     if (mesh_index >= meshes_.size())
-        fail("model mesh index is out of range");
+        throw Error("model mesh index is out of range");
     return meshes_[mesh_index].vertices_;
 }
 
 std::span<std::uint32_t const> ModelDefinition::Source::indices(std::size_t mesh_index) const
 {
     if (mesh_index >= meshes_.size())
-        fail("model mesh index is out of range");
+        throw Error("model mesh index is out of range");
     return meshes_[mesh_index].indices_;
 }
 
@@ -181,7 +181,7 @@ void ModelDefinition::Source::generate_tangents()
         if (std::ranges::any_of(skins_, [&](auto const &skin) {
                 return definition_.nodes()[skin.node].mesh_index == mesh_index;
             }))
-            fail("normal maps on skinned meshes require authored tangents");
+            throw Error("normal maps on skinned meshes require authored tangents");
         lc1::generate_tangents(mesh.vertices_, mesh.indices_);
     }
 }

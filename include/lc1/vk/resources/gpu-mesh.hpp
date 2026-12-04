@@ -129,7 +129,8 @@ inline GpuMesh::GpuMesh(Device const &device, std::span<Vertex const> vertices,
 
     if (vertex_count_ == 0 || index_count_ == 0 || index_count_ % 3 != 0 ||
         (index_type_ != vk::IndexType::eUint16 && index_type_ != vk::IndexType::eUint32))
-        fail("ray query meshes require nonempty indexed triangles with uint16/uint32 indices");
+        throw Error(
+            "ray query meshes require nonempty indexed triangles with uint16/uint32 indices");
     auto const record = [&](vk::raii::CommandBuffer const &command_buffer) {
         command_buffer.copyBuffer(*staging_vertices.raii(), *vertices_.raii(),
                                   vk::BufferCopy{.size = vertices.size_bytes()});

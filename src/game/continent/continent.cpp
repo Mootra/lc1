@@ -51,7 +51,8 @@ template <typename T> void validate_ids(std::vector<T> const &items)
     for (auto const &item : items) {
         auto const id = static_cast<std::uint32_t>(item.id);
         if (id == 0 || item.name.empty() || !ids.insert(id).second)
-            fail("world map IDs must be nonzero and unique within each category, with names");
+            throw Error(
+                "world map IDs must be nonzero and unique within each category, with names");
     }
 }
 
@@ -87,9 +88,9 @@ bool Road::contains(glm::vec2 position, float clearance) const
 void Continent::validate_identity(ContinentIdentity const &identity)
 {
     if (identity.id != "present" && identity.id != "prototype")
-        fail("unknown continent id {}", identity.id);
+        throw Error("unknown continent id {}", identity.id);
     if (identity.version != 1)
-        fail("unsupported continent {} version {}", identity.id, identity.version);
+        throw Error("unsupported continent {} version {}", identity.id, identity.version);
 }
 
 Continent Continent::load(ContinentIdentity const &identity,
@@ -110,54 +111,55 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
     }
     if (!finite(data_.origin) || !std::isfinite(data_.tile_size) || data_.tile_size <= 0.0F ||
         data_.tiles.empty() || data_.tiles.front().empty())
-        fail("invalid continent grid");
+        throw Error("invalid continent grid");
     validate_ids(data_.regions);
     validate_ids(data_.locations);
     validate_ids(data_.roads);
     for (auto const &area : data_.regions) {
         if (area.type < RegionType::Plain || area.type > RegionType::Sea)
-            fail("unknown continent region type");
+            throw Error("unknown continent region type");
     }
     for (auto const &row : data_.tiles) {
         if (row.size() != columns())
-            fail("continent tile rows must have equal widths");
+            throw Error("continent tile rows must have equal widths");
         for (auto const &tile : row) {
             if (!region(tile.region))
-                fail("continent tile references an unknown region");
+                throw Error("continent tile references an unknown region");
         }
     }
     if (!data_.height_samples.empty()) {
         if (data_.height_samples.size() != rows() + 1)
-            fail("continent height samples must have one more row than the tile grid");
+            throw Error("continent height samples must have one more row than the tile grid");
         for (auto const &row : data_.height_samples) {
             if (row.size() != columns() + 1)
-                fail("continent height samples must have one more column than the tile grid");
+                throw Error(
+                    "continent height samples must have one more column than the tile grid");
             for (float const height : row) {
                 if (!std::isfinite(height))
-                    fail("continent height samples must be finite");
+                    throw Error("continent height samples must be finite");
             }
         }
     }
     if (!valid(bounds()) || !finite(data_.spawn))
-        fail("invalid continent bounds or spawn");
+        throw Error("invalid continent bounds or spawn");
     auto const spawn_height = ground_height({data_.spawn.x, data_.spawn.z});
     if (!spawn_height || std::abs(*spawn_height - data_.spawn.y) > 0.001F)
-        fail("spawn is outside walkable terrain or not on the ground surface");
+        throw Error("spawn is outside walkable terrain or not on the ground surface");
     walkable_tiles_.reserve(rows() * columns());
     for (auto const &row : data_.tiles)
         for (auto const &tile : row)
             walkable_tiles_.push_back(region(tile.region)->walkable());
     for (auto const &patch : data_.patches) {
         if (!valid(patch.bounds))
-            fail("invalid continent ground patch");
+            throw Error("invalid continent ground patch");
     }
     for (auto const &block : data_.blocks) {
         if (!finite(block.min) || !finite(block.max) ||
             glm::any(glm::greaterThanEqual(block.min, block.max)))
-            fail("invalid continent block");
+            throw Error("invalid continent block");
         if (block.shape < BlockShape::Box || block.shape > BlockShape::CylinderZ ||
             (block.shape != BlockShape::Box && block.walkable_top))
-            fail("invalid continent block shape or walkable shaped block");
+            throw Error("invalid continent block shape or walkable shaped block");
     }
     for (auto const &place : data_.locations) {
         if (!valid(place.bounds) || glm::any(glm::lessThan(place.bounds.min, bounds().min)) ||
@@ -166,12 +168,12 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
             glm::any(glm::greaterThan(place.entrance, place.bounds.max)) || !region(place.region) ||
             region_at(place.entrance) != region(place.region) || place.type < LocationType::City ||
             place.type > LocationType::Wilderness)
-            fail("invalid location layout or obstructed entrance: {}", place.name);
+            throw Error("invalid location layout or obstructed entrance: {}", place.name);
         auto const entrance_height = ground_height(place.entrance);
         if (!entrance_height ||
             !WorldCollision{*this}.can_stand({place.entrance.x, *entrance_height, place.entrance.y},
                                              0.3F, 1.8F))
-            fail("invalid location layout or obstructed entrance: {}", place.name);
+            throw Error("invalid location layout or obstructed entrance: {}", place.name);
     }
     for (auto const &path : data_.roads) {
         auto const *from = location(path.from);
@@ -179,24 +181,24 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
         if (!from || !to || from == to || !std::isfinite(path.width) || path.width <= 0.0F ||
             path.points.size() < 2 || path.points.front() != from->entrance ||
             path.points.back() != to->entrance)
-            fail("invalid road endpoints or width: {}", path.name);
+            throw Error("invalid road endpoints or width: {}", path.name);
         // Conservative square clearance guarantees the full road width is on passable
         // ground, including bends. There are no bridges or tunnels in this ground layer.
         float const half_width = path.width * 0.5F;
         for (std::size_t i = 0; i < path.points.size(); ++i) {
             auto const point = path.points[i];
             if (!WorldCollision{*this}.can_stand({point.x, 0, point.y}, half_width, 1.8F))
-                fail("road leaves passable ground: {}", path.name);
+                throw Error("road leaves passable ground: {}", path.name);
             if (i == 0)
                 continue;
             glm::vec2 const delta = point - path.points[i - 1];
             if (!finite(delta) || glm::length(delta) < 0.001F)
-                fail("road has a degenerate segment: {}", path.name);
+                throw Error("road has a degenerate segment: {}", path.name);
             auto const previous = path.points[i - 1];
             auto const reached =
                 WorldCollision{*this}.move({previous.x, 0, previous.y}, delta, half_width, 1.8F);
             if (glm::distance(glm::vec2{reached.x, reached.z}, point) > 0.001F)
-                fail("road crosses an obstacle: {}", path.name);
+                throw Error("road crosses an obstacle: {}", path.name);
         }
     }
 }

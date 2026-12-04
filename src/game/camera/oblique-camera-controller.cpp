@@ -37,7 +37,7 @@ void ObliqueCameraController::set_height_limits(float min_height, float max_heig
     float const min_span = min_height * span_per_height;
     float const max_span = max_height * span_per_height;
     if (!(min_span > 0.0F && min_span <= max_span && std::isfinite(max_span)))
-        fail("oblique camera height limits must be positive, finite, and ordered");
+        throw Error("oblique camera height limits must be positive, finite, and ordered");
 
     min_view_height_ = min_span;
     max_view_height_ = max_span;

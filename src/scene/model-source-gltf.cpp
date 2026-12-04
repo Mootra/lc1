@@ -17,7 +17,7 @@ namespace {
 template <typename T> T const &element(std::vector<T> const &values, int index)
 {
     if (index < 0 || static_cast<std::size_t>(index) >= values.size())
-        fail("glTF array index is out of range: {}", index);
+        throw Error("glTF array index is out of range: {}", index);
     return values[static_cast<std::size_t>(index)];
 }
 
@@ -28,12 +28,12 @@ class AccessorReader {
         : accessor_(element(model.accessors, index))
     {
         if (accessor_.type != type || accessor_.sparse.isSparse)
-            fail("unsupported glTF accessor shape or sparse storage");
+            throw Error("unsupported glTF accessor shape or sparse storage");
         component_size_ = tinygltf::GetComponentSizeInBytes(accessor_.componentType);
         components_ = tinygltf::GetNumComponentsInType(type);
         if (component_size_ <= 0 || component_size_ > 4 || components_ <= 0 ||
             (accessor_.componentType == TINYGLTF_COMPONENT_TYPE_FLOAT && accessor_.normalized))
-            fail("invalid glTF accessor component type");
+            throw Error("invalid glTF accessor component type");
         auto const &view = element(model.bufferViews, accessor_.bufferView);
         auto const &buffer = element(model.buffers, view.buffer);
         auto const packed = static_cast<std::size_t>(component_size_ * components_);
@@ -42,11 +42,11 @@ class AccessorReader {
             view.byteOffset > buffer.data.size() ||
             view.byteLength > buffer.data.size() - view.byteOffset ||
             accessor_.byteOffset > view.byteLength)
-            fail("invalid glTF accessor buffer range or stride");
+            throw Error("invalid glTF accessor buffer range or stride");
         auto const available = view.byteLength - accessor_.byteOffset;
         if (accessor_.count != 0 &&
             (available < packed || (accessor_.count - 1) > (available - packed) / stride_))
-            fail("glTF accessor exceeds its buffer view");
+            throw Error("glTF accessor exceeds its buffer view");
         data_ = std::span{buffer.data}.subspan(view.byteOffset + accessor_.byteOffset, available);
     }
 
@@ -59,7 +59,7 @@ class AccessorReader {
     double read(std::size_t index, int component = 0) const
     {
         if (index >= count() || component < 0 || component >= components_)
-            fail("glTF accessor element is out of range");
+            throw Error("glTF accessor element is out of range");
         auto const offset = index * stride_ + static_cast<std::size_t>(component * component_size_);
         std::uint32_t bits = 0;
         for (int byte = 0; byte < component_size_; ++byte)
@@ -80,17 +80,17 @@ class AccessorReader {
             value = bits;
             break;
         default:
-            fail("unsupported glTF accessor component encoding");
+            throw Error("unsupported glTF accessor component encoding");
         }
         if (!std::isfinite(value))
-            fail("glTF accessor contains a non-finite value");
+            throw Error("glTF accessor contains a non-finite value");
         return value;
     }
 
     void require_float() const
     {
         if (component_type() != TINYGLTF_COMPONENT_TYPE_FLOAT || normalized())
-            fail("glTF attribute requires unnormalized float components");
+            throw Error("glTF attribute requires unnormalized float components");
     }
 
     glm::vec3 vec3(std::size_t index) const
@@ -113,7 +113,7 @@ NodeTransform matrix_transform(glm::mat4 const &matrix)
     for (glm::length_t column = 0; column < 3; ++column) {
         result.scale[column] = glm::length(basis[column]);
         if (!std::isfinite(result.scale[column]) || result.scale[column] == 0)
-            fail("glTF node matrix must be finite and invertible");
+            throw Error("glTF node matrix must be finite and invertible");
         basis[column] /= result.scale[column];
     }
     if (glm::determinant(basis) < 0) {
@@ -127,7 +127,7 @@ NodeTransform matrix_transform(glm::mat4 const &matrix)
             if (!std::isfinite(matrix[column][row]) ||
                 std::abs(matrix[column][row] - reconstructed[column][row]) >
                     1e-5F * std::max(1.0F, std::abs(matrix[column][row])))
-                fail("glTF node matrix contains unsupported shear or perspective");
+                throw Error("glTF node matrix contains unsupported shear or perspective");
     return result;
 }
 
@@ -136,7 +136,7 @@ NodeTransform node_transform(tinygltf::Node const &node)
     if (!node.matrix.empty()) {
         if (node.matrix.size() != 16 || !node.translation.empty() || !node.rotation.empty() ||
             !node.scale.empty())
-            fail("invalid glTF node matrix/TRS combination");
+            throw Error("invalid glTF node matrix/TRS combination");
         glm::mat4 matrix{};
         for (std::size_t i = 0; i < 16; ++i)
             matrix[static_cast<glm::length_t>(i / 4)][static_cast<glm::length_t>(i % 4)] =
@@ -148,14 +148,14 @@ NodeTransform node_transform(tinygltf::Node const &node)
         if (source.empty())
             return;
         if (source.size() != 3)
-            fail("invalid glTF node vector");
+            throw Error("invalid glTF node vector");
         target = {source[0], source[1], source[2]};
     };
     assign(node.translation, result.translation);
     assign(node.scale, result.scale);
     if (!node.rotation.empty()) {
         if (node.rotation.size() != 4)
-            fail("invalid glTF node quaternion");
+            throw Error("invalid glTF node quaternion");
         result.rotation = {
             static_cast<float>(node.rotation[3]), static_cast<float>(node.rotation[0]),
             static_cast<float>(node.rotation[1]), static_cast<float>(node.rotation[2])};
@@ -169,14 +169,14 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
 {
     if ((primitive.mode != -1 && primitive.mode != TINYGLTF_MODE_TRIANGLES) ||
         !primitive.targets.empty() || !primitive.extensions.empty())
-        fail("unsupported glTF primitive mode, morph targets or extensions");
+        throw Error("unsupported glTF primitive mode, morph targets or extensions");
     auto const position = primitive.attributes.find("POSITION");
     if (position == primitive.attributes.end())
-        fail("glTF primitive has no POSITION");
+        throw Error("glTF primitive has no POSITION");
     AccessorReader positions{model, position->second, TINYGLTF_TYPE_VEC3};
     positions.require_float();
     if (positions.count() == 0 || positions.count() > std::numeric_limits<std::uint32_t>::max())
-        fail("invalid glTF vertex count");
+        throw Error("invalid glTF vertex count");
     std::vector<Vertex> vertices(positions.count());
     for (std::size_t i = 0; i < vertices.size(); ++i) {
         vertices[i].position = positions.vec3(i);
@@ -185,7 +185,7 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
     auto const joints = primitive.attributes.find("JOINTS_0");
     auto const weights = primitive.attributes.find("WEIGHTS_0");
     if ((joints == primitive.attributes.end()) != (weights == primitive.attributes.end()))
-        fail("glTF joints and weights must be supplied together");
+        throw Error("glTF joints and weights must be supplied together");
     if (joints != primitive.attributes.end()) {
         AccessorReader joint_values{model, joints->second, TINYGLTF_TYPE_VEC4};
         AccessorReader weight_values{model, weights->second, TINYGLTF_TYPE_VEC4};
@@ -193,12 +193,12 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
             joint_values.normalized() ||
             (joint_values.component_type() != TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
              joint_values.component_type() != TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT))
-            fail("invalid glTF skin attribute encoding or count");
+            throw Error("invalid glTF skin attribute encoding or count");
         if (weight_values.component_type() != TINYGLTF_COMPONENT_TYPE_FLOAT &&
             !((weight_values.component_type() == TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE ||
                weight_values.component_type() == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT) &&
               weight_values.normalized()))
-            fail("invalid glTF skin weight encoding");
+            throw Error("invalid glTF skin weight encoding");
         if (weight_values.component_type() == TINYGLTF_COMPONENT_TYPE_FLOAT)
             weight_values.require_float();
         influences.resize(vertices.size());
@@ -208,12 +208,12 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
                 influences[i].joints[j] = static_cast<unsigned>(joint_values.read(i, j));
                 auto const weight = static_cast<float>(weight_values.read(i, j));
                 if (weight < 0)
-                    fail("glTF skin weight must be nonnegative");
+                    throw Error("glTF skin weight must be nonnegative");
                 influences[i].weights[j] = weight;
                 sum += weight;
             }
             if (!std::isfinite(sum) || sum <= 0)
-                fail("glTF skin weights require a positive finite sum");
+                throw Error("glTF skin weights require a positive finite sum");
             influences[i].weights /= sum;
         }
     }
@@ -231,26 +231,26 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
         else if (name == "COLOR_0")
             type = element(model.accessors, index).type;
         else
-            fail("unsupported glTF vertex attribute: {}", name);
+            throw Error("unsupported glTF vertex attribute: {}", name);
         if (name == "COLOR_0" && type != TINYGLTF_TYPE_VEC3 && type != TINYGLTF_TYPE_VEC4)
-            fail("invalid glTF vertex color shape");
+            throw Error("invalid glTF vertex color shape");
         AccessorReader values{model, index, type};
         if (values.count() != vertices.size())
-            fail("glTF vertex attribute count mismatch");
+            throw Error("glTF vertex attribute count mismatch");
         if (name == "NORMAL" || name == "TANGENT")
             values.require_float();
         else if (values.component_type() != TINYGLTF_COMPONENT_TYPE_FLOAT &&
                  !((values.component_type() == TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE ||
                     values.component_type() == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT) &&
                    values.normalized()))
-            fail("invalid glTF UV/color component encoding");
+            throw Error("invalid glTF UV/color component encoding");
         for (std::size_t i = 0; i < vertices.size(); ++i) {
             if (name == "NORMAL")
                 vertices[i].normal = values.vec3(i);
             else if (name == "TANGENT") {
                 auto const sign = values.read(i, 3);
                 if (sign != -1 && sign != 1)
-                    fail("glTF tangent handedness must be -1 or 1");
+                    throw Error("glTF tangent handedness must be -1 or 1");
                 vertices[i].tangent = {values.vec3(i), sign};
             }
             else if (name == "TEXCOORD_0")
@@ -258,7 +258,7 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
             else {
                 vertices[i].color = values.vec3(i);
                 if (type == TINYGLTF_TYPE_VEC4 && values.read(i, 3) != 1)
-                    fail("glTF vertex alpha is unsupported");
+                    throw Error("glTF vertex alpha is unsupported");
             }
         }
         has_normals |= name == "NORMAL";
@@ -270,12 +270,12 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
             (values.component_type() != TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE &&
              values.component_type() != TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT &&
              values.component_type() != TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT))
-            fail("invalid glTF index encoding");
+            throw Error("invalid glTF index encoding");
         indices.reserve(values.count());
         for (std::size_t i = 0; i < values.count(); ++i) {
             auto const index = static_cast<std::uint32_t>(values.read(i));
             if (index >= vertices.size())
-                fail("glTF index exceeds vertex count");
+                throw Error("glTF index exceeds vertex count");
             indices.push_back(index);
         }
     }
@@ -284,7 +284,7 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
         std::iota(indices.begin(), indices.end(), 0U);
     }
     if (indices.empty() || indices.size() % 3 != 0)
-        fail("glTF primitive requires complete triangles");
+        throw Error("glTF primitive requires complete triangles");
     if (!has_normals) {
         std::vector<Vertex> flat;
         std::vector<VertexInfluences> flat_influences;
@@ -294,7 +294,7 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
                 glm::cross(vertices[indices[i + 1]].position - vertices[indices[i]].position,
                            vertices[indices[i + 2]].position - vertices[indices[i]].position);
             if (glm::length(normal) == 0 || !std::isfinite(glm::length(normal)))
-                fail("cannot generate glTF normals for a degenerate triangle");
+                throw Error("cannot generate glTF normals for a degenerate triangle");
             for (std::size_t corner = 0; corner < 3; ++corner) {
                 auto vertex = vertices[indices[i + corner]];
                 vertex.normal = glm::normalize(normal);
@@ -315,7 +315,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
 {
     auto const extension = path.extension();
     if (extension != ".gltf" && extension != ".glb")
-        fail("expected a .gltf or .glb model");
+        throw Error("expected a .gltf or .glb model");
     tinygltf::Model source;
     tinygltf::TinyGLTF loader;
     bool const embedded = extension == ".glb";
@@ -341,13 +341,13 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
     if (!warning.empty())
         spdlog::warn("[gltf] {}", warning);
     if (!loaded)
-        fail("failed to load glTF model {}: {}", filename, error);
+        throw Error("failed to load glTF model {}: {}", filename, error);
     if (!source.extensionsRequired.empty())
-        fail("required glTF extensions are unsupported");
+        throw Error("required glTF extensions are unsupported");
     if (std::ranges::any_of(source.images, [embedded](auto const &image) {
             return !embedded || image.bufferView < 0;
         }))
-        fail("model textures must be embedded in a GLB bufferView");
+        throw Error("model textures must be embedded in a GLB bufferView");
     EmbeddedMaterials imported_materials;
     if (embedded && !source.materials.empty()) {
         std::vector<std::optional<std::size_t>> image_indices(source.images.size());
@@ -358,9 +358,9 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             element(source.images, texture.source);
             auto &image = source.images[texture.source];
             if (binding.texCoord != 0 || binding.extensions.contains("KHR_texture_transform"))
-                fail("GLB embedded textures require untransformed TEXCOORD_0");
+                throw Error("GLB embedded textures require untransformed TEXCOORD_0");
             if (image.bits != 8 || image.component != 4 || image.width <= 0 || image.height <= 0)
-                fail("GLB embedded textures require decoded RGBA8 images");
+                throw Error("GLB embedded textures require decoded RGBA8 images");
             auto &index = image_indices[texture.source];
             if (!index) {
                 index = imported_materials.images.size();
@@ -395,7 +395,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
     for (std::size_t i = 0; i < source.meshes.size(); ++i) {
         auto const &mesh = source.meshes[i];
         if (!mesh.weights.empty())
-            fail("glTF morph weights are unsupported");
+            throw Error("glTF morph weights are unsupported");
         for (auto const &primitive : mesh.primitives) {
             if (!imported_materials.materials.empty()) {
                 auto const material = primitive.material < 0
@@ -407,7 +407,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
                 if ((binding.base_color || binding.metallic_roughness || binding.normal ||
                      binding.emissive) &&
                     !primitive.attributes.contains("TEXCOORD_0"))
-                    fail("GLB textured primitives require TEXCOORD_0");
+                    throw Error("GLB textured primitives require TEXCOORD_0");
                 imported_materials.mesh_materials.push_back(material);
             }
             mesh_indices[i].push_back(meshes.size());
@@ -442,9 +442,9 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
         pending.pop_back();
         auto const &node = element(source.nodes, index);
         if (mapping[static_cast<std::size_t>(index)])
-            fail("glTF nodes contain a cycle or multiple parents");
+            throw Error("glTF nodes contain a cycle or multiple parents");
         if (!node.weights.empty())
-            fail("glTF morph weights are unsupported");
+            throw Error("glTF morph weights are unsupported");
         auto const imported = nodes.size();
         mapping[static_cast<std::size_t>(index)] = imported;
         nodes.push_back(
@@ -463,7 +463,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             pending.emplace_back(*it, imported);
     }
     if (source.scenes.empty() && std::ranges::any_of(mapping, [](auto const &v) { return !v; }))
-        fail("glTF hierarchy contains an unreachable cycle");
+        throw Error("glTF hierarchy contains an unreachable cycle");
 
     std::vector<AnimationClip> animations;
     for (auto const &animation : source.animations) {
@@ -474,14 +474,14 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             if (!mapped)
                 continue;
             if (!target.matrix.empty())
-                fail("glTF animation cannot target a matrix node");
+                throw Error("glTF animation cannot target a matrix node");
             auto const &sampler = element(animation.samplers, channel.sampler);
             AnimationChannel imported{
                 .node = *mapped, .times = {}, .values = std::vector<glm::vec3>{}};
             if (sampler.interpolation == "STEP")
                 imported.interpolation = AnimationChannel::Interpolation::Step;
             else if (sampler.interpolation != "LINEAR")
-                fail("unsupported glTF animation interpolation");
+                throw Error("unsupported glTF animation interpolation");
             if (channel.target_path == "translation")
                 imported.path = AnimationChannel::Path::Translation;
             else if (channel.target_path == "rotation")
@@ -489,7 +489,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             else if (channel.target_path == "scale")
                 imported.path = AnimationChannel::Path::Scale;
             else
-                fail("unsupported glTF animation target: {}", channel.target_path);
+                throw Error("unsupported glTF animation target: {}", channel.target_path);
             AccessorReader times{source, sampler.input, TINYGLTF_TYPE_SCALAR};
             times.require_float();
             bool const rotation = imported.path == AnimationChannel::Path::Rotation;
@@ -497,7 +497,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
                                   rotation ? TINYGLTF_TYPE_VEC4 : TINYGLTF_TYPE_VEC3};
             values.require_float();
             if (times.count() != values.count())
-                fail("glTF animation key count mismatch");
+                throw Error("glTF animation key count mismatch");
             if (rotation)
                 imported.values = std::vector<glm::quat>{};
             for (std::size_t i = 0; i < times.count(); ++i) {
@@ -518,13 +518,13 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
     std::vector<Skin> skins;
     for (auto const &skin : source.skins) {
         if (skin.joints.empty())
-            fail("glTF skin requires joints");
+            throw Error("glTF skin requires joints");
         Skin imported;
         for (auto const joint : skin.joints) {
             element(source.nodes, joint);
             auto const mapped = mapping[static_cast<std::size_t>(joint)];
             if (!mapped)
-                fail("glTF skin joint is outside the selected scene");
+                throw Error("glTF skin joint is outside the selected scene");
             imported.joints.push_back(*mapped);
         }
         imported.inverse_bind_matrices.resize(skin.joints.size(), glm::mat4{1});
@@ -532,7 +532,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             AccessorReader values{source, skin.inverseBindMatrices, TINYGLTF_TYPE_MAT4};
             values.require_float();
             if (values.count() != skin.joints.size())
-                fail("glTF inverse bind matrix count mismatch");
+                throw Error("glTF inverse bind matrix count mismatch");
             for (std::size_t i = 0; i < values.count(); ++i)
                 for (int c = 0; c < 4; ++c)
                     for (int r = 0; r < 4; ++r)
@@ -550,12 +550,12 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             continue;
         auto const &skin = element(skins, node.skin);
         if (node.mesh < 0)
-            fail("glTF skin requires a mesh");
+            throw Error("glTF skin requires a mesh");
         auto const &primitives = element(mesh_indices, node.mesh);
         for (std::size_t p = 0; p < primitives.size(); ++p) {
             auto const mesh = primitives[p];
             if (influences[mesh].empty())
-                fail("glTF skinned mesh requires vertex influences");
+                throw Error("glTF skinned mesh requires vertex influences");
             auto const target = primitives.size() == 1 ? *mapping[i] : *mapping[i] + 1 + p;
             bindings.push_back({.node = target,
                                 .skin = skin,

@@ -20,8 +20,8 @@ Image Image::load_from_file(std::filesystem::path const &path)
     stbi_uc *data =
         stbi_load(path.string().c_str(), &width, &height, &channels_in_file, STBI_rgb_alpha);
     if (data == nullptr) {
-        fail("failed to load {}: {}", std::filesystem::absolute(path).string(),
-             stbi_failure_reason());
+        throw Error("failed to load {}: {}", std::filesystem::absolute(path).string(),
+                    stbi_failure_reason());
     }
     return {
         .data = std::unique_ptr<stbi_uc, StbiFree>{data},

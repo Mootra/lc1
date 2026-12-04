@@ -9,7 +9,7 @@ namespace lc1 {
 CharacterLevel::CharacterLevel(int value) : value_(value)
 {
     if (value < 1)
-        fail("invalid character level {}: minimum is 1", value);
+        throw Error("invalid character level {}: minimum is 1", value);
 }
 
 float CharacterLevel::walk_speed() const

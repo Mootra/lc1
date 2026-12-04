@@ -106,7 +106,7 @@ FrameLoop<GpuResource>::FrameLoop(Device const &device,
     : device_{&device}
 {
     if (!make_resource) {
-        fail("frame resource factory is empty");
+        throw Error("frame resource factory is empty");
     }
     vk::raii::Device const &raii_device = device_->raii();
 
@@ -140,7 +140,7 @@ template <typename GpuResource>
 FrameResult FrameLoop<GpuResource>::draw_frame(Swapchain &swapchain, RecordCallback const &record)
 {
     if (!record) {
-        fail("frame recording callback is empty");
+        throw Error("frame recording callback is empty");
     }
     using ProbeClock = std::chrono::steady_clock;
     auto const probe_start = ProbeClock::now();
@@ -154,12 +154,13 @@ FrameResult FrameLoop<GpuResource>::draw_frame(Swapchain &swapchain, RecordCallb
         vk::Result const wait_result =
             device.waitForFences(*frame.in_flight, vk::True, fence_timeout_ns);
         if (wait_result == vk::Result::eTimeout) {
-            fail("fence wait timed out on slot {} -- deadlock or GPU hang. The usual cause is "
-                 "vkResetFences on a path that never reaches vkQueueSubmit.",
-                 frame_index_);
+            throw Error(
+                "fence wait timed out on slot {} -- deadlock or GPU hang. The usual cause is "
+                "vkResetFences on a path that never reaches vkQueueSubmit.",
+                frame_index_);
         }
         if (wait_result != vk::Result::eSuccess) {
-            fail("vkWaitForFences failed: {}", result_string(wait_result));
+            throw Error("vkWaitForFences failed: {}", result_string(wait_result));
         }
 
         // On a non-success result the driver left the index unwritten, so
@@ -180,7 +181,7 @@ FrameResult FrameLoop<GpuResource>::draw_frame(Swapchain &swapchain, RecordCallb
         // vk::SurfaceLostKHRError and is caught below.
         if (acquired.result != vk::Result::eSuccess &&
             acquired.result != vk::Result::eSuboptimalKHR) {
-            fail("vkAcquireNextImageKHR failed: {}", result_string(acquired.result));
+            throw Error("vkAcquireNextImageKHR failed: {}", result_string(acquired.result));
         }
         auto const image_index = acquired.value;
         auto const probe_acquire = ProbeClock::now();
@@ -301,7 +302,7 @@ FrameResult FrameLoop<GpuResource>::draw_frame(Swapchain &swapchain, RecordCallb
             return FrameResult::RecreateRequested;
         }
         if (presented != vk::Result::eSuccess) {
-            fail("vkQueuePresentKHR failed: {}", result_string(presented));
+            throw Error("vkQueuePresentKHR failed: {}", result_string(presented));
         }
 
         frame_index_ = (frame_index_ + 1) % max_frames_in_flight;

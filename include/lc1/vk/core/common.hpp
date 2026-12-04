@@ -45,7 +45,7 @@ char const *device_type_string(vk::PhysicalDeviceType type);
     do {                                                                                           \
         const VkResult vk_check_result_ = (expr);                                                  \
         if (vk_check_result_ != VK_SUCCESS) {                                                      \
-            lc1::fail("{} failed: {} at {}:{}", #expr, lc1::result_string(vk_check_result_),       \
-                      __FILE__, __LINE__);                                                         \
+            throw lc1::Error("{} failed: {} at {}:{}", #expr,                                      \
+                             lc1::result_string(vk_check_result_), __FILE__, __LINE__);            \
         }                                                                                          \
     } while (false)

@@ -74,7 +74,7 @@ template <typename Collection, typename T> void remove_owned(Collection &entries
 {
     auto const found = entries.find(entry);
     if (found == entries.end())
-        fail("object does not belong to this scene");
+        throw Error("object does not belong to this scene");
     entries.erase(found);
 }
 } // namespace
@@ -85,7 +85,8 @@ void Scene::set_diffuse_gi(std::optional<DiffuseGi> settings)
         for (int axis = 0; axis < 3; ++axis)
             if (!std::isfinite(settings->center[axis]) ||
                 !std::isfinite(settings->sky_radiance[axis]) || settings->sky_radiance[axis] < 0)
-                fail("diffuse GI requires a finite center and finite nonnegative sky radiance");
+                throw Error(
+                    "diffuse GI requires a finite center and finite nonnegative sky radiance");
     }
     diffuse_gi_ = settings;
 }
@@ -100,7 +101,7 @@ void Scene::set_sky(std::optional<Sky> sky)
     if (sky) {
         for (int axis = 0; axis < 3; ++axis)
             if (!std::isfinite(sky->color[axis]) || sky->color[axis] < 0)
-                fail("sky colour must be finite and nonnegative");
+                throw Error("sky colour must be finite and nonnegative");
     }
     sky_ = sky;
 }
@@ -115,11 +116,11 @@ void Scene::set_fog(std::optional<DistanceFog> settings)
     if (settings) {
         if (!std::isfinite(settings->start) || !std::isfinite(settings->end) ||
             settings->start < 0 || settings->end <= settings->start)
-            fail("fog requires finite distances with 0 <= start < end");
+            throw Error("fog requires finite distances with 0 <= start < end");
         for (int axis = 0; axis < 3; ++axis)
             if (!std::isfinite(settings->radiance[axis]) || settings->radiance[axis] < 0 ||
                 settings->radiance[axis] > 65504)
-                fail("fog radiance must be finite and inside the nonnegative HDR range");
+                throw Error("fog radiance must be finite and inside the nonnegative HDR range");
     }
     fog_ = settings;
 }
@@ -145,9 +146,9 @@ void Scene::remove_light(SceneLight const *light)
 Model *Scene::add_model(Model model)
 {
     if (!model.asset || &model.state.definition() != &model.asset->definition())
-        fail("scene model pose does not match its GPU model");
+        throw Error("scene model pose does not match its GPU model");
     if (!model.material && !model.asset->has_embedded_materials())
-        fail("scene model requires a material");
+        throw Error("scene model requires a material");
     if (!model.state.view_hidden_nodes.empty() &&
         model.state.view_hidden_nodes.size() != model.state.definition().nodes().size())
         throw Error("view visibility mask must match the model nodes");
@@ -165,7 +166,7 @@ void Scene::remove_model(Model const *model)
 void Scene::update_animations(float delta_seconds)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0.0F)
-        fail("scene animation delta must be finite and nonnegative");
+        throw Error("scene animation delta must be finite and nonnegative");
     for (auto const &[pointer, entry] : models_)
         entry->model.state.update_animation(delta_seconds);
 }
@@ -176,11 +177,11 @@ void Scene::set_particles(std::vector<Particle> particles)
         for (int axis = 0; axis < 3; ++axis)
             if (!std::isfinite(particle.position[axis]) ||
                 !std::isfinite(particle.radiance[axis]) || particle.radiance[axis] < 0)
-                fail("particle position and radiance must be finite, radiance nonnegative");
+                throw Error("particle position and radiance must be finite, radiance nonnegative");
         if (!std::isfinite(particle.size.x) || !std::isfinite(particle.size.y) ||
             particle.size.x <= 0 || particle.size.y <= 0 || !std::isfinite(particle.opacity) ||
             particle.opacity < 0 || particle.opacity > 1 || !std::isfinite(particle.rotation))
-            fail("particle size must be positive, opacity in [0, 1], and rotation finite");
+            throw Error("particle size must be positive, opacity in [0, 1], and rotation finite");
     }
     particles_ = std::move(particles);
 }

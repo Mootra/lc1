@@ -15,7 +15,7 @@ PatrolAiCharacterController::PatrolAiCharacterController(DialogSystem const &dia
       arrival_radius_(arrival_radius)
 {
     if (path_.empty())
-        fail("patrol needs a nonempty route");
+        throw Error("patrol needs a nonempty route");
     if (resume_near) {
         auto const nearest = std::ranges::min_element(path_, {}, [&](Waypoint const &point) {
             return glm::distance(point.position, *resume_near);

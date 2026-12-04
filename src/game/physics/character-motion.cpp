@@ -24,7 +24,7 @@ CharacterMotion::CharacterMotion(WorldCollision const &collision, CharacterBody 
         !std::isfinite(settings_.jump_height) || settings_.jump_height < 0.0F ||
         !std::isfinite(settings_.max_step_seconds) || settings_.max_step_seconds <= 0.0 ||
         static_cast<float>(settings_.max_step_seconds) == 0.0F)
-        fail("invalid character motion settings");
+        throw Error("invalid character motion settings");
     auto const support =
         collision.support_below(position + glm::vec3{0, body.step_height, 0},
                                 body.step_height + body.ground_snap_distance, body.half_width);
@@ -67,7 +67,7 @@ void CharacterMotion::update(float delta_seconds, WorldCollision const &collisio
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0.0F || !finite(desired_velocity) ||
         (!debug_flying_ && desired_velocity.y != 0.0F))
-        fail("invalid character motion update");
+        throw Error("invalid character motion update");
     if (debug_flying_) {
         position += desired_velocity * delta_seconds;
         return;
@@ -78,7 +78,7 @@ void CharacterMotion::update(float delta_seconds, WorldCollision const &collisio
         double const step_seconds = std::min(remaining, settings_.max_step_seconds);
         // Fail explicitly if subtraction cannot represent progress, rather than loop forever.
         if (remaining - step_seconds == remaining)
-            fail("character motion time exceeds stepping precision");
+            throw Error("character motion time exceeds stepping precision");
         step(static_cast<float>(step_seconds), collision, body, position, desired_velocity);
         remaining -= step_seconds;
     }
@@ -173,7 +173,7 @@ void CharacterMotion::move(WorldCollision const &collision, CharacterBody const 
                            glm::vec3 &position, glm::vec3 displacement)
 {
     if (!finite(displacement) || displacement.y != 0.0F)
-        fail("ground character displacement must be finite and horizontal");
+        throw Error("ground character displacement must be finite and horizontal");
     auto const feet = position;
     glm::vec2 const horizontal{displacement.x, displacement.z};
     float const requested_distance = glm::length(horizontal);

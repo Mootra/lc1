@@ -89,30 +89,30 @@ Character::Character(Continent const &continent, scene::Transform transform, Cha
               body.eye_height > body.height || !std::isfinite(body.step_height) ||
               body.step_height < 0.0F || !std::isfinite(body.ground_snap_distance) ||
               body.ground_snap_distance < 0.0F)
-              fail("invalid character body");
+              throw Error("invalid character body");
           if (!std::isfinite(crouch_amount) || crouch_amount < 0 || crouch_amount > 1)
-              fail("invalid crouch amount");
+              throw Error("invalid crouch amount");
           if (!std::isfinite(proportions.scale) || proportions.scale <= 0 ||
               !std::isfinite(proportions.leg_height_scale) || proportions.leg_height_scale <= 0)
-              fail("invalid character proportions");
+              throw Error("invalid character proportions");
           if (transform.rotation.x != 0.0F || transform.rotation.z != 0.0F ||
               transform.scale != glm::vec3{1.0F})
-              fail("ground character needs an upright, unscaled world transform");
+              throw Error("ground character needs an upright, unscaled world transform");
           auto const collision = collision_body();
           if (!WorldCollision{continent}.can_stand(transform.position, collision.half_width,
                                                    collision.height))
-              fail("character spawn is obstructed or outside the continent");
+              throw Error("character spawn is obstructed or outside the continent");
           return CharacterMotion{WorldCollision{continent}, collision_body(), transform_.position,
                                  motion_settings};
       }())
 {
     if (!std::isfinite(attack_animation_duration_) || attack_animation_duration_ < 0)
-        fail("character attack animation duration must be finite and nonnegative");
+        throw Error("character attack animation duration must be finite and nonnegative");
     if (!level_.allows_health_loss(health_lost_))
-        fail("invalid character health");
+        throw Error("invalid character health");
     if (!std::isfinite(base_walk_speed_) || base_walk_speed_ < 0 ||
         !std::isfinite(run_speed_bonus_) || run_speed_bonus_ < 0)
-        fail("character movement speeds must be finite and nonnegative");
+        throw Error("character movement speeds must be finite and nonnegative");
     set_body_yaw(transform_.rotation.y);
     if (animation_motion_) {
         timed_motion_.emplace();
@@ -140,7 +140,7 @@ void Character::apply_intent(float delta_seconds, CharacterIntent const &intent)
         (intent.body_yaw && !std::isfinite(*intent.body_yaw)) ||
         (intent.body_direction && !finite(*intent.body_direction)) ||
         (intent.look && !finite(*intent.look)))
-        fail("invalid character intent");
+        throw Error("invalid character intent");
 
     if (intent.toggle_debug_flight)
         motion_.set_debug_flying(!debug_flying());
@@ -207,7 +207,7 @@ bool Character::accepts_ambient_requests() const
 void Character::update(float delta_seconds, Continent const &continent)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0)
-        fail("invalid character update time");
+        throw Error("invalid character update time");
     attack_sweep_.reset();
     auto const from = position();
     float from_yaw = body_yaw();
@@ -219,7 +219,7 @@ void Character::update(float delta_seconds, Continent const &continent)
     if (pointing_) {
         if (!std::isfinite(intent.point_direction.x) || !std::isfinite(intent.point_direction.y) ||
             !std::isfinite(intent.point_direction.z) || glm::length(intent.point_direction) == 0)
-            fail("point direction must be finite and nonzero");
+            throw Error("point direction must be finite and nonzero");
         point_direction_ = glm::normalize(intent.point_direction);
     }
     auto const sequence = attack_sequence_;
@@ -301,9 +301,9 @@ void Character::walk(float delta_seconds, Continent const &continent, glm::vec3 
                      bool running, bool face_movement)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0.0F)
-        fail("invalid character walking time");
+        throw Error("invalid character walking time");
     if (!finite(direction))
-        fail("invalid character walking input");
+        throw Error("invalid character walking input");
     move(continent,
          walking_velocity(direction, running, face_movement, delta_seconds) * delta_seconds);
 }
@@ -316,14 +316,14 @@ void Character::move(Continent const &continent, glm::vec3 displacement)
 void Character::set_body_yaw(float degrees)
 {
     if (!std::isfinite(degrees))
-        fail("character body yaw must be finite");
+        throw Error("character body yaw must be finite");
     transform_.rotation.y = std::remainder(degrees, 360.0F);
 }
 
 void Character::set_body_direction(glm::vec3 direction)
 {
     if (!finite(direction))
-        fail("character body direction must be finite");
+        throw Error("character body direction must be finite");
     if (direction.x == 0.0F && direction.z == 0.0F)
         return;
     set_body_yaw(glm::degrees(std::atan2(-direction.x, -direction.z)));
@@ -337,7 +337,7 @@ glm::vec3 Character::body_heading() const
 void Character::set_look_angles(float yaw_degrees, float pitch_degrees)
 {
     if (!std::isfinite(yaw_degrees) || !std::isfinite(pitch_degrees))
-        fail("character look angles must be finite");
+        throw Error("character look angles must be finite");
     look_yaw_ = std::clamp(yaw_degrees, -85.0F, 85.0F);
     look_pitch_ = std::clamp(pitch_degrees, -89.0F, 89.0F);
 }
@@ -377,7 +377,7 @@ bool Character::set_proportions(Continent const &continent, CharacterProportions
 {
     if (!std::isfinite(proportions.scale) || proportions.scale <= 0 ||
         !std::isfinite(proportions.leg_height_scale) || proportions.leg_height_scale <= 0)
-        fail("invalid character proportions");
+        throw Error("invalid character proportions");
     auto const body = crouched_body(scaled_body(body_, proportions), crouch_amount_, prone_amount_);
     if (!WorldCollision{continent}.can_stand(position(), body.half_width, body.height))
         return false;
@@ -501,7 +501,7 @@ game::Bag const &Character::bag() const
 bool Character::equip(game::ResourceDefinition const &resource, Equipment &equipment)
 {
     if (resource.keyid != equipment.keyid())
-        fail("equipment definition does not match resource {}", resource.keyid);
+        throw Error("equipment definition does not match resource {}", resource.keyid);
     if (dead())
         return false;
     auto const previous = equipment_.find(equipment.type());
@@ -519,7 +519,7 @@ bool Character::equip(game::ResourceDefinition const &resource, Equipment &equip
 bool Character::equip(game::ResourceDefinition const &resource, Weapon &weapon)
 {
     if (resource.keyid != weapon.keyid())
-        fail("weapon definition does not match resource {}", resource.keyid);
+        throw Error("weapon definition does not match resource {}", resource.keyid);
     if (dead())
         return false;
     if (!bag_.exchange(&resource, main_hand_ ? game::find_resource(main_hand_->keyid()) : nullptr))
@@ -571,7 +571,7 @@ void Character::set_flashlight_on(bool on)
 void Character::take_damage(float amount)
 {
     if (!std::isfinite(amount) || amount < 0)
-        fail("damage must be finite and nonnegative");
+        throw Error("damage must be finite and nonnegative");
     if (dead() || amount == 0)
         return;
     auto const previous_health = health();

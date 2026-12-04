@@ -22,7 +22,7 @@ namespace {
 vk::Format single_color_format(std::vector<vk::Format> const &formats)
 {
     if (formats.size() != 1) {
-        fail("renderer requires exactly one color attachment format");
+        throw Error("renderer requires exactly one color attachment format");
     }
     return formats.front();
 }
@@ -36,14 +36,14 @@ vk::SampleCountFlagBits hdr_sample_count(Device const &device, vk::Format depth_
     constexpr auto required =
         vk::FormatFeatureFlagBits::eColorAttachment | vk::FormatFeatureFlagBits::eSampledImage;
     if ((hdr_features & required) != required)
-        fail("RGBA16F color attachment and sampling are required for HDR rendering");
+        throw Error("RGBA16F color attachment and sampling are required for HDR rendering");
     auto const resolve = physical.getImageFormatProperties(
         Renderer::hdr_format, vk::ImageType::e2D, vk::ImageTiling::eOptimal,
         vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
             vk::ImageUsageFlagBits::eTransferSrc,
         {});
     if (!(resolve.sampleCounts & vk::SampleCountFlagBits::e1))
-        fail("single-sampled HDR resolve attachment is unsupported");
+        throw Error("single-sampled HDR resolve attachment is unsupported");
     auto const color = physical.getImageFormatProperties(
         Renderer::hdr_format, vk::ImageType::e2D, vk::ImageTiling::eOptimal,
         vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransientAttachment,
@@ -56,7 +56,7 @@ vk::SampleCountFlagBits hdr_sample_count(Device const &device, vk::Format depth_
          {vk::SampleCountFlagBits::e4, vk::SampleCountFlagBits::e2, vk::SampleCountFlagBits::e1})
         if (count <= requested && (supported & count))
             return count;
-    fail("no supported HDR/depth sample count");
+    throw Error("no supported HDR/depth sample count");
 }
 
 constexpr std::array<std::uint8_t, 4> white_pixel{255, 255, 255, 255};
@@ -105,7 +105,7 @@ void Renderer::reset_history() noexcept
 FrameResources Renderer::make_frame_resources(std::uint32_t object_capacity) const
 {
     if (object_capacity > max_object_capacity) {
-        fail("object capacity exceeds 16-bit temporal surface IDs");
+        throw Error("object capacity exceeds 16-bit temporal surface IDs");
     }
     auto const make_buffer = [&](vk::DeviceSize size) {
         return GpuBuffer{*device_, size,
@@ -205,7 +205,7 @@ void Renderer::record(CommandBuffer &cmd, FrameResources &resources, RenderTarge
     RenderGraph graph;
     add_passes(graph, resources, target, scene, camera, output, std::move(text));
     if (auto result = graph.compile(); !result)
-        fail("Cannot compile render graph: {}", result.error());
+        throw Error("Cannot compile render graph: {}", result.error());
     graph.execute(cmd);
 }
 
@@ -240,15 +240,15 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         draw.mesh = geometry.mesh.get();
     }
     if (lights.size() > max_num_lights)
-        fail("light count exceeds supported capacity {}", max_num_lights);
+        throw Error("light count exceeds supported capacity {}", max_num_lights);
 
     if (!std::isfinite(output.exposure) || output.exposure <= 0.0F)
-        fail("exposure must be finite and positive");
+        throw Error("exposure must be finite and positive");
     if (!std::isfinite(output.bloom_strength) || output.bloom_strength < 0)
-        fail("bloom strength must be finite and nonnegative");
+        throw Error("bloom strength must be finite and nonnegative");
     if (output.encoding == OutputEncoding::Srgb && color_format_ != vk::Format::eR8G8B8A8Unorm &&
         color_format_ != vk::Format::eB8G8R8A8Unorm)
-        fail("manual sRGB output requires an RGBA8/BGRA8 UNORM target");
+        throw Error("manual sRGB output requires an RGBA8/BGRA8 UNORM target");
 
     graph.import_resource("frame.inputs");
     graph.import_resource("output.target");

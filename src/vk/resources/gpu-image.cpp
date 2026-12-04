@@ -19,7 +19,7 @@ vk::Format lc1::find_supported_format(Device const &device,
         }
     }
 
-    fail("failed to find supported format");
+    throw Error("failed to find supported format");
 }
 
 namespace lc1 {
@@ -152,13 +152,14 @@ void GpuImage::transition_layout(vk::raii::CommandBuffer const &command_buffer,
 void GpuImage::generate_mipmaps(vk::raii::CommandBuffer const &command_buffer) const
 {
     if (image_type_ == vk::ImageType::e3D && mip_levels_ > 1)
-        fail("mipmap generation is 2D-only; a volume keeps one level here");
+        throw Error("mipmap generation is 2D-only; a volume keeps one level here");
     if (mip_levels_ > 1) {
         constexpr auto required = vk::FormatFeatureFlagBits::eBlitSrc |
                                   vk::FormatFeatureFlagBits::eBlitDst |
                                   vk::FormatFeatureFlagBits::eSampledImageFilterLinear;
         if ((optimal_tiling_features_ & required) != required) {
-            fail("format {} does not support linear mipmap blitting", vk::to_string(format_));
+            throw Error("format {} does not support linear mipmap blitting",
+                        vk::to_string(format_));
         }
     }
 

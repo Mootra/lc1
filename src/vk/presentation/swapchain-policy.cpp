@@ -9,7 +9,7 @@ namespace lc1 {
 vk::SurfaceFormatKHR pick_surface_format(std::span<vk::SurfaceFormatKHR const> formats)
 {
     if (formats.empty()) {
-        fail("surface reports no supported formats");
+        throw Error("surface reports no supported formats");
     }
     // A sole UNDEFINED format means the application may choose the format.
     // The reported color space still applies.
@@ -33,7 +33,7 @@ vk::PresentModeKHR pick_present_mode(std::span<vk::PresentModeKHR const> modes)
             return preferred;
         }
     }
-    fail("surface reports neither MAILBOX nor FIFO present mode");
+    throw Error("surface reports neither MAILBOX nor FIFO present mode");
 }
 
 vk::CompositeAlphaFlagBitsKHR pick_composite_alpha(vk::CompositeAlphaFlagsKHR supported)
@@ -49,7 +49,7 @@ vk::CompositeAlphaFlagBitsKHR pick_composite_alpha(vk::CompositeAlphaFlagsKHR su
             return candidate;
         }
     }
-    fail("surface reports no supported composite alpha mode");
+    throw Error("surface reports no supported composite alpha mode");
 }
 
 std::uint32_t pick_image_count(vk::SurfaceCapabilitiesKHR const &caps)
@@ -58,7 +58,7 @@ std::uint32_t pick_image_count(vk::SurfaceCapabilitiesKHR const &caps)
     auto const maximum =
         caps.maxImageCount == 0 ? std::numeric_limits<std::uint32_t>::max() : caps.maxImageCount;
     if (caps.minImageCount == 0 || caps.minImageCount > maximum) {
-        fail("surface reports invalid image count limits");
+        throw Error("surface reports invalid image count limits");
     }
     return caps.minImageCount < maximum ? caps.minImageCount + 1 : caps.minImageCount;
 }

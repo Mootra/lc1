@@ -190,17 +190,17 @@ Window::Window(int width, int height, std::string_view title) : title_(title)
 {
     glfwSetErrorCallback(glfw_error_callback);
     if (glfwInit() != GLFW_TRUE)
-        fail("glfwInit failed");
+        throw Error("glfwInit failed");
 
     if (glfwVulkanSupported() != GLFW_TRUE)
-        fail("GLFW reports no Vulkan support");
+        throw Error("GLFW reports no Vulkan support");
 
     // Must come after glfwInit and before glfwCreateWindow.
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
     handle_ = glfwCreateWindow(width, height, title_.c_str(), nullptr, nullptr);
     if (handle_ == nullptr)
-        fail("glfwCreateWindow failed");
+        throw Error("glfwCreateWindow failed");
 
     // The user pointer goes on first: every callback reads it, so registering a callback
     // before it would leave a window whose callback finds no Window.
@@ -352,8 +352,8 @@ std::vector<char const *> Window::required_instance_extensions() const
     uint32_t count = 0;
     char const **const extensions = glfwGetRequiredInstanceExtensions(&count);
     if (extensions == nullptr) {
-        fail("glfwGetRequiredInstanceExtensions returned null "
-             "(no Vulkan surface support for this platform)");
+        throw Error("glfwGetRequiredInstanceExtensions returned null "
+                    "(no Vulkan surface support for this platform)");
     }
     return {extensions, extensions + count};
 }

@@ -20,7 +20,7 @@ namespace {
 void validate_time(float seconds)
 {
     if (!std::isfinite(seconds) || seconds < 0.0F)
-        fail("invalid dialog update time");
+        throw Error("invalid dialog update time");
 }
 
 bool valid_role(DialogRole role)
@@ -62,7 +62,7 @@ bool matches(DialogCondition condition, Character const &talker, Character const
 void validate_text(std::string_view text)
 {
     if (text.empty())
-        fail("dialog text must not be empty");
+        throw Error("dialog text must not be empty");
     while (!text.empty()) {
         auto const pos = text.find_first_of("{}");
         if (pos == std::string_view::npos)
@@ -73,7 +73,7 @@ void validate_text(std::string_view text)
         else if (text.starts_with("{talker_name}"))
             text.remove_prefix(std::string_view{"{talker_name}"}.size());
         else
-            fail("unknown or malformed dialog placeholder: {}", text);
+            throw Error("unknown or malformed dialog placeholder: {}", text);
     }
 }
 
@@ -81,10 +81,10 @@ template <typename T> T read_yaml(std::filesystem::path const &path)
 {
     auto stream = std::ifstream{path};
     if (!stream)
-        fail("cannot open dialog file {}", path.string());
+        throw Error("cannot open dialog file {}", path.string());
     auto result = rfl::yaml::read<T, rfl::NoOptionals, rfl::NoExtraFields>(stream);
     if (!result)
-        fail("cannot read dialog file {}: {}", path.string(), result.error().what());
+        throw Error("cannot read dialog file {}: {}", path.string(), result.error().what());
     return std::move(*result);
 }
 
@@ -118,49 +118,50 @@ DialogScript DialogScript::load(std::filesystem::path const &path)
 void DialogScript::validate() const
 {
     if (version != 2)
-        fail("unsupported dialog script version {}", version);
+        throw Error("unsupported dialog script version {}", version);
     std::unordered_set<std::string> ids;
     for (auto const &node : nodes) {
         if (node.id.empty() || node.id == "end" || !ids.insert(node.id).second)
-            fail("invalid or duplicate dialog node id '{}'", node.id);
+            throw Error("invalid or duplicate dialog node id '{}'", node.id);
     }
     if (!ids.contains(entry))
-        fail("unknown dialog entry '{}'", entry);
+        throw Error("unknown dialog entry '{}'", entry);
     for (auto const &node : nodes) {
         if (!valid_role(node.speaker) || !valid_role(node.respondent))
-            fail("unknown participant role in node '{}'", node.id);
+            throw Error("unknown participant role in node '{}'", node.id);
         validate_text(node.text);
         if (node.choices.empty() || node.choices.size() > 4)
-            fail("dialog node '{}' must have 1 to 4 choices", node.id);
+            throw Error("dialog node '{}' must have 1 to 4 choices", node.id);
         std::unordered_set<std::string> choices;
         bool has_fallback = false;
         for (auto const &choice : node.choices) {
             if (choice.id.empty() || !choices.insert(choice.id).second)
-                fail("invalid or duplicate choice id '{}' in node '{}'", choice.id, node.id);
+                throw Error("invalid or duplicate choice id '{}' in node '{}'", choice.id, node.id);
             validate_text(choice.text);
             if (choice.next != "end" && !ids.contains(choice.next))
-                fail("unknown target '{}' in node '{}' choice '{}'", choice.next, node.id,
-                     choice.id);
+                throw Error("unknown target '{}' in node '{}' choice '{}'", choice.next, node.id,
+                            choice.id);
             if (!valid_condition(choice.condition))
-                fail("unknown dialog condition in node '{}'", node.id);
+                throw Error("unknown dialog condition in node '{}'", node.id);
             if (choice.action != DialogAction::None && choice.action != DialogAction::Recruit &&
                 choice.action != DialogAction::Follow && choice.action != DialogAction::Wait &&
                 choice.action != DialogAction::Craft)
-                fail("unknown dialog action in node '{}'", node.id);
+                throw Error("unknown dialog action in node '{}'", node.id);
             if (choice.action == DialogAction::Craft) {
                 if (!game::find_recipe(choice.recipe.value()))
-                    fail("unknown crafting recipe '{}' in node '{}' choice '{}'",
-                         choice.recipe.value(), node.id, choice.id);
+                    throw Error("unknown crafting recipe '{}' in node '{}' choice '{}'",
+                                choice.recipe.value(), node.id, choice.id);
                 if (!valid_role(choice.customer.value()))
-                    fail("unknown customer role in node '{}'", node.id);
+                    throw Error("unknown customer role in node '{}'", node.id);
             }
             if (!valid_role(choice.recruiter))
-                fail("unknown recruiter role in node '{}'", node.id);
+                throw Error("unknown recruiter role in node '{}'", node.id);
             if (choice.condition == DialogCondition::Always && choice.action == DialogAction::None)
                 has_fallback = true;
         }
         if (!has_fallback)
-            fail("dialog node '{}' needs an unconditional choice without an action", node.id);
+            throw Error("dialog node '{}' needs an unconditional choice without an action",
+                        node.id);
     }
 }
 
@@ -169,7 +170,7 @@ DialogCatalog::DialogCatalog(std::filesystem::path const &path)
     try {
         auto file = read_yaml<CatalogFile>(path);
         if (file.version != 1)
-            fail("unsupported dialog catalog version {}", file.version);
+            throw Error("unsupported dialog catalog version {}", file.version);
         settings_ = file.settings;
         for (auto seconds : {settings_.line_seconds, settings_.cooldown_seconds,
                              settings_.initial_delay, settings_.max_duration})
@@ -178,27 +179,29 @@ DialogCatalog::DialogCatalog(std::filesystem::path const &path)
             !std::isfinite(settings_.end_distance) ||
             settings_.end_distance < settings_.start_distance || settings_.line_seconds <= 0.0F ||
             settings_.cooldown_seconds <= 0.0F || settings_.max_duration <= settings_.line_seconds)
-            fail("invalid dialog distances or timing settings");
+            throw Error("invalid dialog distances or timing settings");
         for (auto const &source : file.scripts) {
             auto const relative = std::filesystem::path{source.file}.lexically_normal();
             if (source.id.empty() || scripts_.contains(source.id))
-                fail("empty or duplicate dialog id '{}'", source.id);
+                throw Error("empty or duplicate dialog id '{}'", source.id);
             if (source.file.empty() || relative.is_absolute() || relative.has_root_path() ||
                 relative == "." || std::ranges::find(relative, "..") != relative.end())
-                fail("dialog '{}' needs a relative file within the catalog directory", source.id);
+                throw Error("dialog '{}' needs a relative file within the catalog directory",
+                            source.id);
             scripts_.emplace(source.id, DialogScript::load(path.parent_path() / relative));
         }
         if (scripts_.empty())
-            fail("dialog catalog must contain scripts");
+            throw Error("dialog catalog must contain scripts");
         for (auto const &rule : file.rules) {
             script(rule.dialog);
             if (rule.trigger != DialogTrigger::Interaction && rule.trigger != DialogTrigger::Nearby)
-                fail("unknown dialog trigger");
+                throw Error("unknown dialog trigger");
             if (rule.conditions.empty())
-                fail("dialog rule '{}' needs conditions; use Always for a fallback", rule.dialog);
+                throw Error("dialog rule '{}' needs conditions; use Always for a fallback",
+                            rule.dialog);
             for (auto condition : rule.conditions)
                 if (!valid_condition(condition))
-                    fail("unknown condition in dialog rule '{}'", rule.dialog);
+                    throw Error("unknown condition in dialog rule '{}'", rule.dialog);
         }
         rules_ = std::move(file.rules);
     }
@@ -225,7 +228,7 @@ DialogScript const &DialogCatalog::script(std::string_view id) const
 {
     auto const found = scripts_.find(id);
     if (found == scripts_.end())
-        fail("unknown dialog id '{}'", id);
+        throw Error("unknown dialog id '{}'", id);
     return found->second;
 }
 
@@ -590,7 +593,7 @@ void DialogSystem::update(float delta_seconds, std::span<Character *const> chara
     ordered_.assign(characters.begin(), characters.end());
     for (auto const *character : ordered_)
         if (!character)
-            fail("dialog scheduler requires non-null characters");
+            throw Error("dialog scheduler requires non-null characters");
     std::ranges::sort(ordered_, {}, [](auto const *character) { return character->id().value; });
     by_x_ = ordered_;
     std::ranges::sort(by_x_, {}, [](auto const *character) { return character->position().x; });

@@ -154,7 +154,7 @@ float sample_worley(glm::vec3 position, WorleyCells const &cells)
 std::vector<std::uint8_t> make_cloud_shape_noise(std::uint32_t size)
 {
     if (size < 8 || size > 256)
-        fail("cloud shape noise requires 8 to 256 voxels per axis, got {}", size);
+        throw Error("cloud shape noise requires 8 to 256 voxels per axis, got {}", size);
 
     // Octave periods all divide the volume's period, so every octave wraps inside
     // the same tile. The gain sum normalises them back to ~0.5, which keeps the
@@ -228,7 +228,7 @@ std::vector<std::uint8_t> make_cloud_shape_noise(std::uint32_t size)
 std::vector<std::uint8_t> make_cloud_detail_noise(std::uint32_t size)
 {
     if (size < 16 || size > 128)
-        fail("cloud detail noise requires 16 to 128 voxels per axis, got {}", size);
+        throw Error("cloud detail noise requires 16 to 128 voxels per axis, got {}", size);
 
     std::array const cells{make_worley_cells(2, 157), make_worley_cells(8, 271),
                            make_worley_cells(16, 389)};

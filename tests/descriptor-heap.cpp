@@ -60,8 +60,8 @@ lc1::Device make_device(lc1::Instance const &instance)
             }
         }
     }
-    lc1::fail("descriptor heap test requires a Vulkan 1.4 GPU with descriptorHeap, "
-              "shaderUntypedPointers, shaderObject and sampleRateShading");
+    throw lc1::Error("descriptor heap test requires a Vulkan 1.4 GPU with descriptorHeap, "
+                     "shaderUntypedPointers, shaderObject and sampleRateShading");
 }
 
 void run(lc1::Device const &device)
@@ -95,7 +95,7 @@ void run(lc1::Device const &device)
     static_assert(sizeof(PushData) == 12);
     auto shader_index = [](std::size_t index) {
         if (index > std::numeric_limits<std::uint32_t>::max())
-            lc1::fail("heap index exceeds the shader's uint32 index");
+            throw lc1::Error("heap index exceeds the shader's uint32 index");
         return static_cast<std::uint32_t>(index);
     };
     std::array<PushData, 2> draws;
@@ -106,20 +106,21 @@ void run(lc1::Device const &device)
         if (cache.buffer(data[i]) != draws[i].buffer_index ||
             cache.image(textures[i].image()) != draws[i].image_index ||
             cache.sampler() != draws[i].sampler_index)
-            lc1::fail("descriptor cache did not reuse an existing index");
+            throw lc1::Error("descriptor cache did not reuse an existing index");
     }
     if (draws[0].buffer_index == draws[1].buffer_index ||
         draws[0].image_index == draws[1].image_index ||
         draws[0].sampler_index != draws[1].sampler_index)
-        lc1::fail("descriptor cache confused distinct resources or duplicated the fixed sampler");
+        throw lc1::Error(
+            "descriptor cache confused distinct resources or duplicated the fixed sampler");
     // A move changes the C++ object's address, but preserves its Vulkan identity.
     auto moved_buffer = std::move(data[0]);
     if (cache.buffer(moved_buffer) != draws[0].buffer_index)
-        lc1::fail("descriptor cache lost a moved buffer");
+        throw lc1::Error("descriptor cache lost a moved buffer");
     data[0] = std::move(moved_buffer);
     auto moved_texture = std::move(textures[0]);
     if (cache.image(moved_texture.image()) != draws[0].image_index)
-        lc1::fail("descriptor cache lost a moved image");
+        throw lc1::Error("descriptor cache lost a moved image");
     textures[0] = std::move(moved_texture);
     heap.allocate_sampler(); // The cache consumed just one of the two slots.
     auto expect_full = [](auto &&allocate) {
@@ -129,7 +130,7 @@ void run(lc1::Device const &device)
         catch (lc1::Error const &) {
             return;
         }
-        lc1::fail("heap allocation unexpectedly succeeded beyond capacity");
+        throw lc1::Error("heap allocation unexpectedly succeeded beyond capacity");
     };
     expect_full([&] { heap.allocate_buffer(data[0]); });
     expect_full([&] { heap.allocate_image(textures[0].image()); });
@@ -212,7 +213,7 @@ void run(lc1::Device const &device)
         if (device.raii().waitForFences(*fence, vk::True,
                                         std::numeric_limits<std::uint64_t>::max()) !=
             vk::Result::eSuccess)
-            lc1::fail("descriptor heap test fence wait failed");
+            throw lc1::Error("descriptor heap test fence wait failed");
         device.raii().resetFences(*fence);
         readback.getAllocation().copyToMemory(0, pixels.data(), pixels.size() * sizeof(Pixel));
         auto check = [&](std::uint32_t x, std::uint32_t y, Pixel expected) {
@@ -220,8 +221,8 @@ void run(lc1::Device const &device)
             for (std::size_t channel = 0; channel < actual.size(); ++channel)
                 if (std::abs(static_cast<int>(actual[channel]) -
                              static_cast<int>(expected[channel])) > 1)
-                    lc1::fail("pixel ({}, {}) channel {}: expected {}, got {}", x, y, channel,
-                              expected[channel], actual[channel]);
+                    throw lc1::Error("pixel ({}, {}) channel {}: expected {}, got {}", x, y,
+                                     channel, expected[channel], actual[channel]);
         };
         check(64, 128, {255, 64, 0, 255});
         check(192, 128, {0, 191, 255, 255});
@@ -238,7 +239,7 @@ void run(lc1::Device const &device)
     }
     if (cache.buffer(data[1]) != draws[1].buffer_index ||
         cache.image(textures[1].image()) != draws[1].image_index)
-        lc1::fail("invalidation removed another resource's cache entry");
+        throw lc1::Error("invalidation removed another resource's cache entry");
     cache.clear();
     for (int attempt = 0; attempt < 2; ++attempt) {
         expect_full([&] { cache.buffer(data[1]); });
@@ -271,7 +272,7 @@ void sample_shading_test(lc1::Device const &device)
                                       vk::ImageUsageFlagBits::eColorAttachment, {})
             .sampleCounts;
     if (!(supported & vk::SampleCountFlagBits::e4))
-        lc1::fail("sample shading regression requires 4x RGBA8 color attachments");
+        throw lc1::Error("sample shading regression requires 4x RGBA8 color attachments");
     // Check fresh recordings at both sample counts, with explicitly poisoned state.
     for (auto const samples :
          {vk::SampleCountFlagBits::e1, vk::SampleCountFlagBits::e4, vk::SampleCountFlagBits::e1}) {
@@ -358,8 +359,8 @@ void sample_shading_test(lc1::Device const &device)
         for (auto const &pixel : pixels)
             for (std::size_t channel = 0; channel < expected.size(); ++channel)
                 if (std::abs(pixel[channel] / 255.F - expected[channel]) > 2.F / 255)
-                    lc1::fail("{}x sample shading channel {}: got {}, expected {}", count, channel,
-                              pixel[channel] / 255.F, expected[channel]);
+                    throw lc1::Error("{}x sample shading channel {}: got {}, expected {}", count,
+                                     channel, pixel[channel] / 255.F, expected[channel]);
     }
     std::cout << "PASS: 1x/4x/1x shader object sample shading, resolved moments and dynamic state "
                  "reset\n";

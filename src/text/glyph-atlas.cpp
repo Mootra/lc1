@@ -36,7 +36,7 @@ void check(FT_Error error, std::string_view action, std::filesystem::path const 
     if (error == 0)
         return;
     auto const *message = FT_Error_String(error);
-    fail("{} {}: {}", action, ttf.string(), message != nullptr ? message : "FreeType error");
+    throw Error("{} {}: {}", action, ttf.string(), message != nullptr ? message : "FreeType error");
 }
 
 // Blank texels around every glyph keep linear filtering from pulling a
@@ -63,7 +63,7 @@ struct Rasterized {
 GlyphAtlas::GlyphAtlas(std::filesystem::path const &ttf, GlyphAtlasOptions options)
 {
     if (!(options.em_size > 0.0F))
-        fail("font em size must be positive, got {}", options.em_size);
+        throw Error("font em size must be positive, got {}", options.em_size);
 
     FT_Library library = nullptr;
     check(FT_Init_FreeType(&library), "cannot initialize FreeType for", ttf);
@@ -100,8 +100,8 @@ GlyphAtlas::GlyphAtlas(std::filesystem::path const &ttf, GlyphAtlasOptions optio
         check(FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL), "cannot render glyph from", ttf);
         auto const &bitmap = face->glyph->bitmap;
         if (bitmap.rows != 0 && bitmap.pixel_mode != FT_PIXEL_MODE_GRAY)
-            fail("font {} rasterized a glyph in unsupported pixel mode {}", ttf.string(),
-                 static_cast<int>(bitmap.pixel_mode));
+            throw Error("font {} rasterized a glyph in unsupported pixel mode {}", ttf.string(),
+                        static_cast<int>(bitmap.pixel_mode));
 
         Rasterized raster;
         raster.code_point = code_point;
@@ -123,7 +123,7 @@ GlyphAtlas::GlyphAtlas(std::filesystem::path const &ttf, GlyphAtlasOptions optio
         rasters.push_back(std::move(raster));
     }
     if (rasters.empty())
-        fail("font {} has no glyph for any requested codepoint", ttf.string());
+        throw Error("font {} has no glyph for any requested codepoint", ttf.string());
 
     // Shelf packing: glyphs fill a row until the next one would not fit, and the
     // atlas width aims for a roughly square bitmap. Deterministic for a face and

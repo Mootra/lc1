@@ -12,10 +12,10 @@ glm::mat4 compose_world_matrix(glm::mat4 const &world, glm::mat4 const &local)
     for (int column = 0; column < 4; ++column)
         for (int row = 0; row < 4; ++row)
             if (!std::isfinite(matrix[column][row]))
-                fail("model node world transform must be finite");
+                throw Error("model node world transform must be finite");
     float const determinant = glm::determinant(glm::mat3{matrix});
     if (!std::isfinite(determinant) || determinant == 0.0F)
-        fail("model node world transform must be invertible");
+        throw Error("model node world transform must be invertible");
     return matrix;
 }
 } // namespace
@@ -39,7 +39,7 @@ std::span<NodeTransform const> ModelState::local_transforms() const
 void ModelState::set_local_transform(std::size_t node_index, NodeTransform const &transform)
 {
     if (node_index >= local_transforms_.size())
-        fail("model instance node index is out of range");
+        throw Error("model instance node index is out of range");
     transform.matrix();
     local_transforms_[node_index] = transform;
 }
@@ -62,7 +62,7 @@ std::vector<glm::mat4> ModelState::model_matrices() const
         for (int column = 0; column < 4; ++column)
             for (int row = 0; row < 4; ++row)
                 if (!std::isfinite(matrix[column][row]))
-                    fail("model hierarchy produced a non-finite matrix");
+                    throw Error("model hierarchy produced a non-finite matrix");
         matrices.push_back(matrix);
     }
     return matrices;
@@ -71,7 +71,7 @@ std::vector<glm::mat4> ModelState::model_matrices() const
 void ModelState::play_animation(std::size_t animation, bool looping)
 {
     if (animation >= definition_->animations().size())
-        fail("model animation index is out of range");
+        throw Error("model animation index is out of range");
     std::vector<NodeTransform> pose;
     pose.reserve(definition_->nodes().size());
     for (auto const &node : definition_->nodes())
@@ -86,7 +86,7 @@ void ModelState::play_animation(std::size_t animation, bool looping)
 void ModelState::update_animation(float delta_seconds)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0.0F)
-        fail("animation delta must be finite and nonnegative");
+        throw Error("animation delta must be finite and nonnegative");
     if (!playback_)
         return;
     auto const &clip = definition_->animations()[playback_->animation];
@@ -139,7 +139,7 @@ std::vector<Vertex> ModelState::skin_vertices(SkinnedMesh const &mesh,
                                   glm::cross(linear[0], linear[1])};
         float const determinant = glm::dot(linear[0], cofactors[0]);
         if (!std::isfinite(determinant) || determinant == 0)
-            fail("skin pose produces a singular vertex transform");
+            throw Error("skin pose produces a singular vertex transform");
         vertex.normal =
             glm::normalize((cofactors * vertex.normal) * (determinant < 0 ? -1.0F : 1.0F));
         if (vertex.tangent.w != 0) {
@@ -159,14 +159,14 @@ std::optional<AnimationPlayback> ModelState::playback() const
 glm::mat4 ModelState::node_world_matrix(std::size_t node) const
 {
     if (node >= local_transforms_.size())
-        fail("model instance node index is out of range");
+        throw Error("model instance node index is out of range");
     return compose_world_matrix(world_transform, model_matrices()[node]);
 }
 
 glm::quat ModelState::node_rotation(std::size_t node) const
 {
     if (node >= local_transforms_.size())
-        fail("model instance node index is out of range");
+        throw Error("model instance node index is out of range");
     auto rotation = glm::normalize(local_transforms_[node].rotation);
     while (auto parent = definition_->nodes()[node].parent_index) {
         node = *parent;

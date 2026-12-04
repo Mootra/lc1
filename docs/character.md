@@ -149,7 +149,7 @@ XZ 坐标上重叠。`ContinentBlock::walkable_top` 标记可站立的体块顶�
 - `DemoAiCharacterController` 位于 `game/debug/`，在巡逻期间向显式 `action_targets` 请求近距离挥砍。
   世界装配时为 example 传入玩家角色；目标距离不超过 3 米时持续请求，等待或抵达路点也执行该判断。
   移除角色前须清除目标借用，清除最后一个目标后停止请求。普通 NPC 与巡逻 NPC 没有自动攻击队长的规则。
-- `ScriptedAiCharacterController` 当前为 Unimplemented，构造时通过 `fail()` 抛出 `lc1::Error`。
+- `ScriptedAiCharacterController` 当前为 Unimplemented，构造时通过 `throw lc1::Error(...)` 抛出异常。
   脚本语言、runtime 和脚本存档尚未接入。
 
 同类 NPC 的 route 与起始位置通过构造参数配置，每个 controller 独立保存执行状态。

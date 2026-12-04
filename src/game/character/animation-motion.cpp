@@ -52,14 +52,14 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
         return std::nullopt;
     std::ifstream stream{path};
     if (!stream)
-        fail("cannot open animation motion file {}", path.string());
+        throw Error("cannot open animation motion file {}", path.string());
     auto const file =
         rfl::yaml::read<motion_config::MotionFile, rfl::NoOptionals, rfl::NoExtraFields>(stream);
     if (!file)
-        fail("cannot read animation motion file {}: {}", path.string(), file.error().what());
+        throw Error("cannot read animation motion file {}: {}", path.string(), file.error().what());
     auto const [attack_start, attack_end] = file->attack_window.value();
     if (!(attack_start >= 0 && attack_start < attack_end && attack_end <= 1))
-        fail("invalid attack window in {}", path.string());
+        throw Error("invalid attack window in {}", path.string());
     AnimationMotion motion{.attack_start = attack_start * combat::swing_duration,
                            .attack_end = attack_end * combat::swing_duration};
     auto const model = load_configured_model(config, asset_root, CharacterBody{});
@@ -70,16 +70,16 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
             !std::isfinite(entry.turn.value()) || !std::isfinite(entry.speed_from.value()) ||
             !std::isfinite(entry.speed_to.value()) || entry.speed_from.value() < 0 ||
             entry.speed_to.value() < 0)
-            fail("invalid animation motion action {} in {}", name, path.string());
+            throw Error("invalid animation motion action {} in {}", name, path.string());
         auto const binding = config.animation_bindings.value().find(name);
         auto const &clip =
             binding == config.animation_bindings.value().end() ? entry.clip : binding->second;
         auto const index = model.definition().find_animation(clip);
         if (!index)
-            fail("model is missing animation {} for {}", clip, name);
+            throw Error("model is missing animation {} for {}", clip, name);
         auto const duration = model.definition().animations()[*index].duration();
         if (!std::isfinite(duration) || duration <= 0)
-            fail("animation {} must have a positive duration", clip);
+            throw Error("animation {} must have a positive duration", clip);
         motion.clips[static_cast<std::size_t>(*action)] = {clip,
                                                            duration,
                                                            entry.speed_from.value(),
@@ -91,8 +91,8 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
     for (auto const action :
          {CharacterAnimation::Idle, CharacterAnimation::Walk, CharacterAnimation::Sprint})
         if (motion[action].duration == 0)
-            fail("animation motion file {} is missing {}", path.string(),
-                 rfl::enum_to_string(action));
+            throw Error("animation motion file {} is missing {}", path.string(),
+                        rfl::enum_to_string(action));
     return motion;
 }
 

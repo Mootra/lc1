@@ -55,7 +55,7 @@ float first_baseline(GlyphAtlas const &atlas)
 float layout_scale(GlyphAtlas const &atlas, float line_height)
 {
     if (!std::isfinite(line_height) || !(line_height > 0.0F))
-        fail("text line height must be finite and positive, got {}", line_height);
+        throw Error("text line height must be finite and positive, got {}", line_height);
     return line_height / atlas.line_height();
 }
 
@@ -74,11 +74,11 @@ TextMetrics measure_text_atlas_pixels(GlyphAtlas const &atlas, std::string_view 
 PlaneBasis plane_basis(glm::vec3 normal)
 {
     if (!std::isfinite(normal.x) || !std::isfinite(normal.y) || !std::isfinite(normal.z))
-        fail("text normal must be finite and nonzero");
+        throw Error("text normal must be finite and nonzero");
     // Rescale first to avoid overflow/underflow for finite non-unit directions.
     auto const largest = std::max({std::abs(normal.x), std::abs(normal.y), std::abs(normal.z)});
     if (largest == 0.0F)
-        fail("text normal must be finite and nonzero");
+        throw Error("text normal must be finite and nonzero");
     auto const plane_normal = glm::normalize(normal / largest);
     auto const reference_up = std::abs(plane_normal.y) > 0.999F ? glm::vec3{0.0F, 0.0F, 1.0F}
                                                                 : glm::vec3{0.0F, 1.0F, 0.0F};

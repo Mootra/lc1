@@ -43,7 +43,7 @@ ImGuiLayer::ImGuiLayer(Window const &window, VulkanLoader const &loader, Instanc
     auto const font_path = (asset_root / "fonts/SourceHanSansCN-Regular.otf").string();
     // ImGui 1.92 loads glyphs on demand, including Chinese characters from save data.
     if (io.Fonts->AddFontFromFileTTF(font_path.c_str(), 13.0F) == nullptr) {
-        fail("cannot load ImGui font {}", font_path);
+        throw Error("cannot load ImGui font {}", font_path);
     }
     // The game owns the keyboard; ImGui takes it only while one of its widgets is active
     // (WantCaptureKeyboard). Keyboard navigation is off for two reasons: it consumes the
@@ -55,7 +55,7 @@ ImGuiLayer::ImGuiLayer(Window const &window, VulkanLoader const &loader, Instanc
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
     io.ConfigNavCaptureKeyboard = false;
     if (!ImGui_ImplGlfw_InitForVulkan(window.handle(), true)) {
-        fail("the imgui GLFW backend could not initialize");
+        throw Error("the imgui GLFW backend could not initialize");
     }
 }
 
@@ -72,7 +72,7 @@ bool ImGuiLayer::prepare_swapchain(vk::Format format, std::uint32_t min_image_co
                                    std::uint32_t image_count)
 {
     if (min_image_count < 2)
-        fail("the imgui Vulkan backend requires at least two swapchain images");
+        throw Error("the imgui Vulkan backend requires at least two swapchain images");
     // SetMinImageCount does not update the backend's actual ImageCount.
     if (image_count_ != 0 && image_count_ == image_count) {
         ImGui_ImplVulkan_SetMinImageCount(min_image_count);
@@ -89,7 +89,7 @@ bool ImGuiLayer::prepare_swapchain(vk::Format format, std::uint32_t min_image_co
     };
     if (!ImGui_ImplVulkan_LoadFunctions(vk::ApiVersion14, &load_imgui_vulkan_function,
                                         &imgui_functions))
-        fail("the imgui Vulkan backend could not load a required Vulkan function");
+        throw Error("the imgui Vulkan backend could not load a required Vulkan function");
     ImGui_ImplVulkan_InitInfo init_info{};
     init_info.ApiVersion = vk::ApiVersion14;
     init_info.Instance = instance_->handle();
@@ -109,10 +109,10 @@ bool ImGuiLayer::prepare_swapchain(vk::Format format, std::uint32_t min_image_co
     init_info.UseDynamicRendering = true;
     init_info.CheckVkResultFn = [](VkResult result) {
         if (result < 0)
-            fail("imgui Vulkan operation failed: {}", static_cast<int>(result));
+            throw Error("imgui Vulkan operation failed: {}", static_cast<int>(result));
     };
     if (!ImGui_ImplVulkan_Init(&init_info))
-        fail("the imgui Vulkan backend could not initialize");
+        throw Error("the imgui Vulkan backend could not initialize");
 
     image_count_ = static_cast<std::uint32_t>(image_count);
     return true;

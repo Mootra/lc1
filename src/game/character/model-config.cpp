@@ -45,7 +45,7 @@ std::vector<scene::AnimationClip> model_animations(ModelConfig const &config)
                 std::vector<glm::quat> values;
                 for (auto const &value : channel.values) {
                     if (!std::ranges::all_of(value, [](float v) { return std::isfinite(v); }))
-                        fail("model animation rotation must be finite");
+                        throw Error("model animation rotation must be finite");
                     values.emplace_back(glm::radians(vector(value)));
                 }
                 converted.values = std::move(values);
@@ -68,7 +68,7 @@ std::vector<scene::AnimationClip> model_animations(ModelConfig const &config)
 scene::NodeTransform ModelTransformConfig::transform() const
 {
     if (!std::ranges::all_of(rotation_degrees.value(), [](float v) { return std::isfinite(v); }))
-        fail("model rotation must be finite");
+        throw Error("model rotation must be finite");
     return {.translation = vector(translation.value()),
             .rotation = glm::quat{glm::radians(vector(rotation_degrees.value()))},
             .scale = vector(scale.value())};
@@ -176,12 +176,12 @@ float configured_animation_duration(ModelConfig const &config, std::string const
                         duration = std::max(duration, channel.times.back());
                 return duration;
             }
-        fail("model is missing animation {}", name);
+        throw Error("model is missing animation {}", name);
     }
     auto const model = load_configured_model(config, asset_root, CharacterBody{});
     auto const index = model.definition().find_animation(name);
     if (!index)
-        fail("model is missing animation {}", name);
+        throw Error("model is missing animation {}", name);
     return model.definition().animations()[*index].duration();
 }
 
@@ -193,12 +193,12 @@ void validate_model_config(ModelConfig const &config)
                              material.normal_texture.value(), material.emissive_texture.value()}) {
         auto const path = path_from_utf8(name).lexically_normal();
         if (path.is_absolute() || (!path.empty() && *path.begin() == ".."))
-            fail("model asset path must stay relative to the asset root: {}", name);
+            throw Error("model asset path must stay relative to the asset root: {}", name);
     }
     for (auto const &[name, clip] : config.animation_bindings.value()) {
         auto const action = rfl::string_to_enum<CharacterAnimation>(name);
         if (!action || *action == CharacterAnimation::Count || clip.empty())
-            fail("invalid character animation binding: {} -> {}", name, clip);
+            throw Error("invalid character animation binding: {} -> {}", name, clip);
     }
     config.transform.value().transform().matrix();
     config.eyes_offset.value().transform().matrix();
@@ -209,14 +209,14 @@ void validate_model_config(ModelConfig const &config)
         for (auto const &node : nodes)
             if (node.mesh_index) {
                 if (*node.mesh_index == std::numeric_limits<std::size_t>::max())
-                    fail("invalid model mesh index");
+                    throw Error("invalid model mesh index");
                 mesh_count = std::max(mesh_count, *node.mesh_index + 1);
             }
         // The imported mesh count is checked when its geometry is loaded.
         scene::ModelDefinition{mesh_count, std::move(nodes), model_animations(config)};
     }
     else if (!config.animations.value().empty())
-        fail("configured animations require explicit model nodes");
+        throw Error("configured animations require explicit model nodes");
 }
 
 std::vector<bool> first_person_hidden_nodes(ModelConfig const &config,
@@ -279,7 +279,7 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
             ++channel.node;
     std::vector<scene::SkinnedMesh> skins{imported.skins().begin(), imported.skins().end()};
     if (!skins.empty() && !config.nodes.value().empty())
-        fail("configured nodes cannot replace a skinned hierarchy");
+        throw Error("configured nodes cannot replace a skinned hierarchy");
     for (auto &skin : skins) {
         ++skin.node;
         for (auto &joint : skin.skin.joints)

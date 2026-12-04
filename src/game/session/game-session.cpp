@@ -35,7 +35,7 @@ GameSession::GameSession(Device const &device, std::filesystem::path const &asse
       saves_root_(save_directory_.parent_path())
 {
     if (!window_)
-        fail("game session requires a window");
+        throw Error("game session requires a window");
 
     // The engine leaves the layer off so tools and GPU tests keep their single HDR
     // image; the game is the scene that asks for it. Debug-panel edits persist across
@@ -57,7 +57,7 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
                          std::uint64_t character_preview_texture)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0)
-        fail("invalid session frame time");
+        throw Error("invalid session frame time");
     auto const previous_character = snapshot_.players.at(connection_.player_id()).character_id;
     snapshot_ = simulation_->presentation_snapshot();
     if (snapshot_.players.at(connection_.player_id()).character_id != previous_character)

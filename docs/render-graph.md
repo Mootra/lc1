@@ -101,7 +101,7 @@ Renderer 接收和返回的目标布局均为 `COLOR_ATTACHMENT_OPTIMAL`；UI pa
 `compile()` 返回 `std::expected<void, std::string>`，检查缺失输入、重复生产者、
 资源自身依赖、环、重复 pass 名、空名字及空回调。错误包含相关 pass／资源名。
 图变更或编译失败后，旧执行顺序立即失效；必须重新成功编译才能 `execute()`。
-失败不会留下可执行的部分顺序，应用和 Renderer 的录制入口通过 `lc1::fail()` 报告编译错误。
+失败不会留下可执行的部分顺序，应用和 Renderer 的录制入口通过 `throw lc1::Error(...)` 报告编译错误。
 
 成功加载另一个世界后，Application 会在新世界首帧前调用 `Renderer::reset_history()`。
 首帧会重新更新全部 DDGI probes，并从长度 1 开始积累 shadow history，即使相机和 receiver 都在原处。

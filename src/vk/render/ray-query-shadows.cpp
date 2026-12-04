@@ -36,7 +36,7 @@ GraphicsShaders make_shadow_visibility_shaders(Device const &device)
              .getFormatProperties(vk::Format::eR32G32B32A32Uint)
              .optimalTilingFeatures &
          required) != required)
-        fail("RGBA32Uint shadow visibility attachments are unsupported");
+        throw Error("RGBA32Uint shadow visibility attachments are unsupported");
     return {device, "shaders/visibility.spv", "vertMain", "visibilityMain"};
 }
 
@@ -48,7 +48,7 @@ GraphicsShaders make_shadow_temporal_shaders(Device const &device)
              .getFormatProperties(vk::Format::eR32G32B32A32Sfloat)
              .optimalTilingFeatures &
          required) != required)
-        fail("RGBA32Sfloat shadow surface attachments are unsupported");
+        throw Error("RGBA32Sfloat shadow surface attachments are unsupported");
     return {device, "shaders/temporal-shadows.spv", "temporalVert", "temporalFrag"};
 }
 

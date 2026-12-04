@@ -209,7 +209,8 @@ std::expected<void, std::string> RenderGraph::compile()
 void RenderGraph::execute(CommandBuffer &commands) const
 {
     if (!compiled_)
-        fail("RenderGraph::execute requires successful compile() after the last graph mutation");
+        throw Error(
+            "RenderGraph::execute requires successful compile() after the last graph mutation");
     for (auto const &scheduled : pass_order_) {
         auto const &pass = passes_[scheduled.index];
         if (auto const *record = std::get_if<CommandRecorder>(&pass.record_commands)) {

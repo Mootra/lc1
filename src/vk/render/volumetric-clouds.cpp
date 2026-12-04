@@ -48,40 +48,40 @@ void validate(CloudSettings const &settings)
         return finite(value.x) && finite(value.y) && finite(value.z);
     };
     if (!finite(settings.bottom) || !finite(settings.top) || settings.top <= settings.bottom)
-        fail("cloud layer requires finite heights with top above bottom");
+        throw Error("cloud layer requires finite heights with top above bottom");
     if (!finite(settings.coverage) || settings.coverage <= 0.0F || settings.coverage > 1.0F)
-        fail("cloud coverage must be finite and in (0, 1]");
+        throw Error("cloud coverage must be finite and in (0, 1]");
     if (!finite(settings.density) || settings.density < 0.0F)
-        fail("cloud density must be finite and nonnegative");
+        throw Error("cloud density must be finite and nonnegative");
     if (!finite(settings.noise_scale) || settings.noise_scale <= 0.0F)
-        fail("cloud noise scale must be finite and positive");
+        throw Error("cloud noise scale must be finite and positive");
     if (!finite(settings.detail_scale) || settings.detail_scale < 1.0F ||
         settings.detail_scale > 64.0F)
-        fail("cloud detail scale must be finite and in [1, 64]");
+        throw Error("cloud detail scale must be finite and in [1, 64]");
     if (!finite(settings.detail_strength) || settings.detail_strength < 0.0F ||
         settings.detail_strength > 1.0F)
-        fail("cloud detail strength must be finite and in [0, 1]");
+        throw Error("cloud detail strength must be finite and in [0, 1]");
     if (!finite_vector(settings.wind_velocity))
-        fail("cloud wind velocity must be finite");
+        throw Error("cloud wind velocity must be finite");
     if (!finite(settings.extinction) || settings.extinction <= 0.0F)
-        fail("cloud extinction must be finite and positive");
+        throw Error("cloud extinction must be finite and positive");
     if (!finite(settings.scattering_albedo) || settings.scattering_albedo < 0.0F ||
         settings.scattering_albedo > 1.0F)
-        fail("cloud scattering albedo must be finite and in [0, 1]");
+        throw Error("cloud scattering albedo must be finite and in [0, 1]");
     if (!finite(settings.anisotropy) || std::abs(settings.anisotropy) >= 1.0F)
-        fail("cloud phase anisotropy must be finite and within (-1, 1)");
+        throw Error("cloud phase anisotropy must be finite and within (-1, 1)");
     if (settings.view_steps == 0 || settings.view_steps > 512)
-        fail("cloud view steps must be in [1, 512]");
+        throw Error("cloud view steps must be in [1, 512]");
     if (settings.light_steps == 0 || settings.light_steps > 64)
-        fail("cloud light steps must be in [1, 64]");
+        throw Error("cloud light steps must be in [1, 64]");
     if (!finite(settings.light_march_distance) || settings.light_march_distance <= 0.0F)
-        fail("cloud light march distance must be finite and positive");
+        throw Error("cloud light march distance must be finite and positive");
     if (!finite(settings.max_trace_distance) || settings.max_trace_distance <= 0.0F)
-        fail("cloud trace distance must be finite and positive");
+        throw Error("cloud trace distance must be finite and positive");
     if (!finite(settings.ambient_scale) || settings.ambient_scale < 0.0F)
-        fail("cloud ambient scale must be finite and nonnegative");
+        throw Error("cloud ambient scale must be finite and nonnegative");
     if (!finite(settings.radiance_scale) || settings.radiance_scale < 0.0F)
-        fail("cloud radiance scale must be finite and nonnegative");
+        throw Error("cloud radiance scale must be finite and nonnegative");
 }
 
 // Brightest directional light double as the sun: the layer is lit by one source, and
@@ -182,11 +182,12 @@ void VolumetricCloudRenderer::ensure_shape_noise()
     for (auto format : {vk::Format::eR8Unorm, vk::Format::eR8G8Unorm})
         if ((device_->raii_physical().getFormatProperties(format).optimalTilingFeatures &
              required) != required)
-            fail("volumetric clouds require linearly filterable R8_UNORM and RG8_UNORM 3D images");
+            throw Error(
+                "volumetric clouds require linearly filterable R8_UNORM and RG8_UNORM 3D images");
     auto const limit = device_->raii_physical().getProperties().limits.maxImageDimension3D;
     if (cloud_noise_size > limit)
-        fail("cloud shape noise needs {} voxels per axis, above the device limit {}",
-             cloud_noise_size, limit);
+        throw Error("cloud shape noise needs {} voxels per axis, above the device limit {}",
+                    cloud_noise_size, limit);
 
     auto const upload = [&](std::span<std::uint8_t const> voxels, std::uint32_t size,
                             vk::Format format) {

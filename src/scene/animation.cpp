@@ -27,52 +27,52 @@ float AnimationClip::duration() const
 void AnimationClip::validate(std::size_t node_count) const
 {
     if (channels.empty())
-        fail("animation clip must contain a channel");
+        throw Error("animation clip must contain a channel");
     std::set<std::pair<std::size_t, AnimationChannel::Path>> targets;
     for (auto const &channel : channels) {
         if (channel.node >= node_count)
-            fail("animation target node is out of range");
+            throw Error("animation target node is out of range");
         if (channel.path != AnimationChannel::Path::Translation &&
             channel.path != AnimationChannel::Path::Rotation &&
             channel.path != AnimationChannel::Path::Scale)
-            fail("unsupported animation channel path");
+            throw Error("unsupported animation channel path");
         if (channel.interpolation != AnimationChannel::Interpolation::Step &&
             channel.interpolation != AnimationChannel::Interpolation::Linear)
-            fail("unsupported animation interpolation");
+            throw Error("unsupported animation interpolation");
         if (!targets.emplace(channel.node, channel.path).second)
-            fail("animation channels must not write the same node property");
+            throw Error("animation channels must not write the same node property");
         if (channel.times.empty())
-            fail("animation channel must contain a keyframe");
+            throw Error("animation channel must contain a keyframe");
         float previous = -1.0F;
         for (auto const time : channel.times) {
             if (!std::isfinite(time) || time < 0.0F || time <= previous)
-                fail(
+                throw Error(
                     "animation keyframe times must be finite, nonnegative and strictly increasing");
             previous = time;
         }
         bool const rotation = channel.path == AnimationChannel::Path::Rotation;
         if (rotation != std::holds_alternative<std::vector<glm::quat>>(channel.values))
-            fail("animation channel value type does not match its path");
+            throw Error("animation channel value type does not match its path");
         std::visit(
             [&](auto const &values) {
                 if (values.size() != channel.times.size())
-                    fail("animation keyframe time and value counts differ");
+                    throw Error("animation keyframe time and value counts differ");
                 for (auto const &value : values)
                     if (!rotation && !finite(value))
-                        fail("animation keyframe values must be finite");
+                        throw Error("animation keyframe values must be finite");
             },
             channel.values);
         if (rotation) {
             for (auto const value : std::get<std::vector<glm::quat>>(channel.values)) {
                 float const length = glm::length(value);
                 if (!std::isfinite(length) || length == 0.0F)
-                    fail("animation rotation keyframe must have a finite nonzero length");
+                    throw Error("animation rotation keyframe must have a finite nonzero length");
             }
         }
         else if (channel.path == AnimationChannel::Path::Scale) {
             for (auto const value : std::get<std::vector<glm::vec3>>(channel.values))
                 if (value.x == 0.0F || value.y == 0.0F || value.z == 0.0F)
-                    fail("animation scale keyframe must be invertible");
+                    throw Error("animation scale keyframe must be invertible");
         }
     }
 }

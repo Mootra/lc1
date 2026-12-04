@@ -51,7 +51,7 @@ Ddgi::Ddgi(Device const &device)
                               .getFormatProperties(vk::Format::eR32G32B32A32Sfloat)
                               .optimalTilingFeatures;
     if ((features & required) != required)
-        fail("DDGI requires linearly filterable RGBA32F color attachments");
+        throw Error("DDGI requires linearly filterable RGBA32F color attachments");
 }
 
 void Ddgi::reset_history() noexcept

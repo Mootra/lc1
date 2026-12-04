@@ -28,7 +28,7 @@ GpuBuffer::GpuBuffer(Device const &device, vk::DeviceSize size, vk::BufferUsageF
 void GpuBuffer::upload(std::span<std::byte const> data)
 {
     if (data.size() > size_)
-        fail("GpuBuffer::upload: data is larger than the buffer");
+        throw Error("GpuBuffer::upload: data is larger than the buffer");
 
     // Maps, copies, flushes if the memory is not coherent, and unmaps.
     buffer_.getAllocation().copyFromMemory(data.data(), 0, data.size());
@@ -38,14 +38,14 @@ void *GpuBuffer::mapped_address() const
 {
     auto *address = buffer_.getAllocation().getInfo().pMappedData;
     if (!address)
-        fail("GpuBuffer has no persistent mapping");
+        throw Error("GpuBuffer has no persistent mapping");
     return address;
 }
 
 void GpuBuffer::flush(vk::DeviceSize offset, vk::DeviceSize size) const
 {
     if (offset > size_ || size > size_ - offset)
-        fail("GpuBuffer::flush: range exceeds the buffer");
+        throw Error("GpuBuffer::flush: range exceeds the buffer");
     buffer_.getAllocation().flush(offset, size);
 }
 

@@ -17,7 +17,7 @@ void Party::restore_roster(Character *leader, std::vector<Character *> members,
                            std::vector<Character *> captives)
 {
     if (roster_restored_)
-        fail("party {} roster is already restored", keyid_);
+        throw Error("party {} roster is already restored", keyid_);
     std::vector<CharacterId> member_ids;
     std::vector<CharacterId> captive_ids;
     member_ids.reserve(members.size());
@@ -35,11 +35,11 @@ void Party::restore_roster(Character *leader, std::vector<Character *> members,
 void Party::change_leader(CharacterLookup const &characters, std::optional<CharacterId> leader)
 {
     if (!roster_restored_)
-        fail("party {} roster is not restored", keyid_);
+        throw Error("party {} roster is not restored", keyid_);
     if (leader == leader_)
         return;
     if (leader && (characters(*leader).party() != this || !has_member(*leader)))
-        fail("party {} new leader must be an ordinary member", keyid_);
+        throw Error("party {} new leader must be an ordinary member", keyid_);
     // Allocate before changing either role, preserving the roster on failure.
     if (leader_)
         members_.push_back(*leader_);
@@ -88,8 +88,8 @@ void Party::command(Character const &commander, Character &member, CompanionOrde
 {
     if (!can_command(commander, member) ||
         (order != CompanionOrder::Follow && order != CompanionOrder::Wait))
-        fail("character {} cannot command character {} in party {}", commander.id().value,
-             member.id().value, keyid_);
+        throw Error("character {} cannot command character {} in party {}", commander.id().value,
+                    member.id().value, keyid_);
     auto const previous = member.companion_order();
     member.ai_controller()->set_order(order);
     if (previous != order)
@@ -114,8 +114,8 @@ bool Party::can_recruit(Character const &recruiter, Character const &candidate) 
 void Party::recruit(Character &recruiter, Character &candidate)
 {
     if (!can_recruit(recruiter, candidate))
-        fail("character {} cannot recruit character {} into party {}", recruiter.id().value,
-             candidate.id().value, keyid_);
+        throw Error("character {} cannot recruit character {} into party {}", recruiter.id().value,
+                    candidate.id().value, keyid_);
     auto *source = candidate.party_;
     auto *ai = candidate.ai_controller();
     // Allocate before mutating the source so allocation failure preserves membership.

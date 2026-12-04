@@ -47,7 +47,7 @@ void GameWorld::load(Save const &save)
     spdlog::info("[world] loading continent={} save={}", save.continent().id,
                  save.directory().string());
     if (save.continent() != continent_.identity())
-        fail("cannot load a different continent into an existing world");
+        throw Error("cannot load a different continent into an existing world");
     auto lookup = [this](CharacterId id) -> Character & { return character(id); };
     std::map<std::uint32_t, std::unique_ptr<AiCharacterController>> patrol_controllers;
     std::map<std::uint32_t, std::string> patrols;
@@ -211,7 +211,7 @@ void GameWorld::build_world(Save const &save)
         character->bag() = game::Bag{record.bag_capacity};
         for (auto const &stack : record.bag)
             if (!character->bag().add(*game::find_resource(stack.keyid), stack.quantity))
-                fail("cannot restore character {} bag", record.keyid);
+                throw Error("cannot restore character {} bag", record.keyid);
         characters_.emplace(record.keyid, std::move(character));
     }
 
@@ -233,9 +233,9 @@ Character &GameWorld::spawn_npc(std::uint32_t party_id, CharacterInit config, sc
 {
     auto &party = parties_.at(party_id);
     if (config.keyid == 0 || characters_.contains(config.keyid))
-        fail("invalid or duplicate character keyid {}", config.keyid);
+        throw Error("invalid or duplicate character keyid {}", config.keyid);
     if (retired_character_ids_.contains(config.keyid))
-        fail("character keyid {} was already removed from this world", config.keyid);
+        throw Error("character keyid {} was already removed from this world", config.keyid);
     config.party = &party;
     resolve_character_motion(config, asset_root_);
     auto character = std::make_unique<Character>(continent_, pose, std::move(config));
@@ -309,7 +309,7 @@ Character *GameWorld::character_by_id(std::uint32_t keyid, std::string_view what
 {
     auto const character = characters_.find(keyid);
     if (character == characters_.end())
-        fail("{} refers to unknown character {}", what, keyid);
+        throw Error("{} refers to unknown character {}", what, keyid);
     return character->second.get();
 }
 

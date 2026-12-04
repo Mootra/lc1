@@ -60,7 +60,7 @@ ctest --test-dir build/linux-x86_64/Debug --output-on-failure --no-tests=error
 - Use RAII rather than `init()`/`destroy()` or owning raw pointers. Non-owning members use
   pointers; document required non-null borrows and lifetimes. Reference parameters/returns are fine.
 - No C-style casts. Explain the C API requirement for each `reinterpret_cast`.
-- Use `fail()` / `lc1::Error`, without subclasses or parallel error-code/out-param schemes.
+- Use `throw lc1::Error(...)`, without subclasses or parallel error-code/out-param schemes.
   Log `diagnostic()`, show `what()` in UI, and preserve `location()` when adding context.
   Let `vk::SystemError` carry Vulkan diagnostics without routine wrapping.
 - Preserve both intentional Debug `throw;` handlers in `main`; Release returns `EXIT_FAILURE`.

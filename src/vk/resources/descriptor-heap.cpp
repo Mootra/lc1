@@ -18,10 +18,10 @@ constexpr auto mapped_heap = vma::AllocationCreateFlagBits::eHostAccessSequentia
 vk::DeviceSize align_descriptor(vk::DeviceSize offset, vk::DeviceSize stride)
 {
     if (stride == 0)
-        fail("DescriptorHeap: descriptor size is zero (check device support)");
+        throw Error("DescriptorHeap: descriptor size is zero (check device support)");
     auto const padding = (stride - offset % stride) % stride;
     if (offset > std::numeric_limits<vk::DeviceSize>::max() - padding)
-        fail("DescriptorHeap: offset overflow");
+        throw Error("DescriptorHeap: offset overflow");
     return offset + padding;
 }
 
@@ -29,7 +29,7 @@ vk::DeviceSize region_end(vk::DeviceSize offset, vk::DeviceSize capacity, vk::De
                           vk::DeviceSize limit)
 {
     if (stride == 0 || offset > limit || capacity > (limit - offset) / stride)
-        fail("DescriptorHeap: capacity exceeds the device heap limit");
+        throw Error("DescriptorHeap: capacity exceeds the device heap limit");
     return offset + capacity * stride;
 }
 
@@ -60,7 +60,7 @@ HeapIndex SamplerHeap::allocate_sampler()
 HeapIndex SamplerHeap::allocate_sampler(vk::SamplerCreateInfo const &info)
 {
     if (size_ == capacity_)
-        fail("DescriptorHeap: sampler heap is full");
+        throw Error("DescriptorHeap: sampler heap is full");
     auto const index = static_cast<HeapIndex>(offset_ / stride_ + size_++);
     try {
         write_sampler(index, info);
@@ -76,7 +76,7 @@ void SamplerHeap::write_sampler(HeapIndex index, vk::SamplerCreateInfo const &in
 {
     auto const base = offset_ / stride_;
     if (index < base || index - base >= size_)
-        fail("DescriptorHeap: sampler index is not allocated");
+        throw Error("DescriptorHeap: sampler index is not allocated");
     auto const offset = vk::DeviceSize{index} * stride_;
     vk::HostAddressRangeEXT const range{
         .address = static_cast<std::byte *>(buffer_.mapped_address()) + offset,
@@ -122,7 +122,7 @@ ResourceHeap::ResourceHeap(Device const &device, vk::DeviceSize image_capacity,
 HeapIndex ResourceHeap::allocate_image(GpuImage const &image, vk::ImageLayout layout)
 {
     if (image_size_ == image_capacity_)
-        fail("DescriptorHeap: image heap is full");
+        throw Error("DescriptorHeap: image heap is full");
     auto const index = static_cast<HeapIndex>(image_offset_ / image_stride_ + image_size_++);
     try {
         write_image(index, image, layout);
@@ -138,7 +138,7 @@ void ResourceHeap::write_image(HeapIndex index, GpuImage const &image, vk::Image
 {
     auto const base = image_offset_ / image_stride_;
     if (index < base || index - base >= image_size_)
-        fail("DescriptorHeap: image index is not allocated");
+        throw Error("DescriptorHeap: image index is not allocated");
     auto view = image.view_create_info();
     vk::ImageDescriptorInfoEXT const image_info{
         .pView = &view,
@@ -160,7 +160,7 @@ void ResourceHeap::write_image(HeapIndex index, GpuImage const &image, vk::Image
 HeapIndex ResourceHeap::allocate_buffer(GpuBuffer const &buffer)
 {
     if (buffer_size_ == buffer_capacity_)
-        fail("DescriptorHeap: buffer heap is full");
+        throw Error("DescriptorHeap: buffer heap is full");
 
     vk::DeviceAddressRangeEXT buffer_range{
         .address = buffer.device_address(),
@@ -437,9 +437,9 @@ void DescriptorHeap::write_image(HeapIndex index, GpuImage const &image, vk::Ima
 HeapIndex ResourceHeap::allocate_acceleration_structure(vk::DeviceAddress address)
 {
     if (acceleration_size_ == acceleration_capacity_)
-        fail("DescriptorHeap: acceleration-structure heap is full");
+        throw Error("DescriptorHeap: acceleration-structure heap is full");
     if (!address)
-        fail("DescriptorHeap: acceleration-structure address is null");
+        throw Error("DescriptorHeap: acceleration-structure address is null");
     // A zero size is permitted for an AS address range; no backing-buffer size is guessed.
     vk::DeviceAddressRangeEXT const range{.address = address, .size = 0};
     vk::ResourceDescriptorInfoEXT const info{

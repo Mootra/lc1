@@ -101,7 +101,7 @@ std::optional<GroundSample> WorldCollision::support_below(glm::vec3 feet, float 
 {
     if (!finite(feet) || !std::isfinite(max_distance) || max_distance < 0.0F ||
         !std::isfinite(footprint_radius) || footprint_radius < 0.0F)
-        fail("invalid ground support query");
+        throw Error("invalid ground support query");
 
     constexpr float tolerance = 0.001F;
     float const lowest = feet.y - max_distance - tolerance;
@@ -136,7 +136,7 @@ std::optional<float> WorldCollision::ceiling_above(glm::vec3 head, float max_dis
 {
     if (!finite(head) || !std::isfinite(max_distance) || max_distance < 0.0F ||
         !std::isfinite(footprint_radius) || footprint_radius < 0.0F)
-        fail("invalid ceiling query");
+        throw Error("invalid ceiling query");
     std::optional<float> lowest;
     for (auto const &block : continent_->blocks()) {
         if (!block.solid || block.min.y < head.y || block.min.y - head.y > max_distance ||
@@ -179,7 +179,7 @@ glm::vec3 WorldCollision::move(glm::vec3 feet, glm::vec2 displacement, float hal
                                float height) const
 {
     if (!finite(displacement) || !can_stand(feet, half_width, height))
-        fail("invalid starting position or displacement for continent movement");
+        throw Error("invalid starting position or displacement for continent movement");
     glm::vec2 position{feet.x, feet.z};
     glm::vec2 remaining = displacement;
     GroundBounds const limits{continent_->bounds().min + half_width,
@@ -254,7 +254,7 @@ std::optional<float> segment_box_fraction(glm::vec3 from, glm::vec3 to, glm::vec
 float WorldCollision::camera_fraction(glm::vec3 from, glm::vec3 to, float radius) const
 {
     if (!finite(from) || !finite(to) || !std::isfinite(radius) || radius <= 0)
-        fail("invalid camera sweep");
+        throw Error("invalid camera sweep");
     float fraction = 1;
     for (auto const &block : continent_->blocks()) {
         if (!block.solid)

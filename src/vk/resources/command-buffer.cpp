@@ -41,7 +41,7 @@ void CommandBuffer::bind_shaders(std::span<vk::ShaderStageFlagBits const> stages
                                  std::span<vk::ShaderEXT const> shaders)
 {
     if (stages.size() != shaders.size())
-        fail("CommandBuffer::bind_shaders: stage and shader counts differ");
+        throw Error("CommandBuffer::bind_shaders: stage and shader counts differ");
     handle_.bindShadersEXT(stages, shaders);
 }
 

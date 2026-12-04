@@ -82,7 +82,7 @@ void AccelerationStructure::build(vk::raii::CommandBuffer const &commands,
                                   std::uint32_t primitive_count) const
 {
     if (primitive_count > capacity_)
-        fail("acceleration structure build exceeds capacity");
+        throw Error("acceleration structure build exceeds capacity");
     auto info = build_info(geometry, vk::BuildAccelerationStructureModeKHR::eBuild);
     vk::AccelerationStructureBuildRangeInfoKHR const range{.primitiveCount = primitive_count};
     commands.buildAccelerationStructuresKHR(info, &range);

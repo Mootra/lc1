@@ -51,7 +51,7 @@ void one_time_submit(Device const &device, auto &&record)
     device.raii_queue().submit2(submit, *fence);
     if (raii_device.waitForFences(*fence, vk::True, std::numeric_limits<std::uint64_t>::max()) !=
         vk::Result::eSuccess) {
-        fail("one_time_submit: waiting for the fence failed");
+        throw Error("one_time_submit: waiting for the fence failed");
     }
 }
 

@@ -29,11 +29,11 @@ CharacterIntent PlayerCharacterController::first_person(Character const &charact
                                                         std::optional<glm::vec2> restored_angles)
 {
     if (!finite(movement) || !finite(look_delta))
-        fail("invalid player input");
+        throw Error("invalid player input");
     auto const angles = restored_angles.value_or(
         glm::vec2{character.body_yaw() + character.look_yaw(), character.look_pitch()});
     if (restored_angles && !finite(*restored_angles))
-        fail("invalid restored look angles");
+        throw Error("invalid restored look angles");
     constexpr float look_sensitivity = 0.05F;
     float const yaw = angles.x - look_delta.x * look_sensitivity;
     float const pitch = std::clamp(angles.y - look_delta.y * look_sensitivity, -89.0F, 89.0F);
@@ -52,13 +52,13 @@ CharacterIntent PlayerCharacterController::first_person(Character const &charact
 CharacterIntent PlayerCharacterController::third_person(glm::vec2 movement, glm::vec3 view_heading)
 {
     if (!finite(movement))
-        fail("invalid player movement");
+        throw Error("invalid player movement");
     if (!finite(view_heading))
-        fail("invalid third-person movement basis");
+        throw Error("invalid third-person movement basis");
     double const length =
         std::hypot(static_cast<double>(view_heading.x), static_cast<double>(view_heading.z));
     if (length == 0)
-        fail("third-person movement basis must have a horizontal direction");
+        throw Error("third-person movement basis must have a horizontal direction");
     view_heading = {static_cast<float>(view_heading.x / length), 0,
                     static_cast<float>(view_heading.z / length)};
     auto const right = glm::cross(view_heading, glm::vec3{0, 1, 0});

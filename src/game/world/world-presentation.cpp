@@ -255,7 +255,7 @@ void WorldPresentation::sync_character_models()
                 return std::nullopt;
             auto const clip = resources.model.definition().find_animation(name);
             if (!clip)
-                fail("character model is missing animation {}", name);
+                throw Error("character model is missing animation {}", name);
             return clip;
         };
         std::array<std::optional<std::size_t>, character_animation_count> animations{};
@@ -265,7 +265,7 @@ void WorldPresentation::sync_character_models()
                 continue;
             auto const clip = resources.model.definition().find_animation(name);
             if (!clip)
-                fail("character model is missing animation {}", name);
+                throw Error("character model is missing animation {}", name);
             animations[index] = clip;
         }
         auto const idle_animation = animations[static_cast<std::size_t>(CharacterAnimation::Idle)];
@@ -294,7 +294,7 @@ void WorldPresentation::sync_character_models()
         if (!config.eyes.value().empty()) {
             eyes_mount = resources.model.definition().find_node(config.eyes.value());
             if (!eyes_mount)
-                fail("character model is missing eyes mount {}", config.eyes.value());
+                throw Error("character model is missing eyes mount {}", config.eyes.value());
         }
         std::map<std::uint32_t, WeaponModel> weapons;
         std::optional<WeaponModel> equipped;
@@ -317,7 +317,7 @@ void WorldPresentation::sync_character_models()
             if (!name.empty()) {
                 animation = weapon_resources.model.definition().find_animation(name);
                 if (!animation)
-                    fail("model is missing animation {}", name);
+                    throw Error("model is missing animation {}", name);
             }
             WeaponModel const weapon{placement, animation, definition.action()};
             weapons.emplace(id, weapon);
@@ -364,7 +364,7 @@ scene::Model const &WorldPresentation::character_model(std::uint32_t keyid) cons
 {
     auto const found = std::ranges::find(character_models_, keyid, &CharacterModels::keyid);
     if (found == character_models_.end())
-        fail("unknown character model {}", keyid);
+        throw Error("unknown character model {}", keyid);
     return *found->character;
 }
 
@@ -372,7 +372,7 @@ scene::Model const *WorldPresentation::weapon_model(std::uint32_t keyid) const
 {
     auto const found = std::ranges::find(character_models_, keyid, &CharacterModels::keyid);
     if (found == character_models_.end())
-        fail("unknown character model {}", keyid);
+        throw Error("unknown character model {}", keyid);
     return found->weapon ? found->weapon->model : nullptr;
 }
 
@@ -494,7 +494,7 @@ std::uint32_t WorldPresentation::object_capacity() const
     std::size_t const maximum = std::numeric_limits<std::uint32_t>::max();
     auto const count = scene_.draw_count();
     if (count > maximum)
-        fail("world draw capacity exceeds the supported range");
+        throw Error("world draw capacity exceeds the supported range");
     return static_cast<std::uint32_t>(count);
 }
 
@@ -783,7 +783,7 @@ CharacterPreview WorldPresentation::character_preview(CharacterId id, float yaw,
 {
     auto const found = std::ranges::find(character_models_, id.value, &CharacterModels::keyid);
     if (found == character_models_.end())
-        fail("missing character preview {}", id.value);
+        throw Error("missing character preview {}", id.value);
     auto const normalization = glm::rotate(glm::mat4{1}, glm::radians(yaw), glm::vec3{0, 1, 0}) *
                                glm::inverse(world_->character(id).pose.transform().model_matrix());
     std::vector<scene::Model> models;
@@ -822,7 +822,7 @@ CharacterPreview WorldPresentation::item_preview(std::uint32_t resource, float y
             return make_preview({std::move(model)}, zoom);
         }
     }
-    fail("missing item preview {}", resource);
+    throw Error("missing item preview {}", resource);
 }
 
 void WorldPresentation::update_particles(float delta_seconds)

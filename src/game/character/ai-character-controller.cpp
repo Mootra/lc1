@@ -19,7 +19,7 @@ void AiCharacterController::set_order(CompanionOrder order)
 {
     if (order != CompanionOrder::None && order != CompanionOrder::Follow &&
         order != CompanionOrder::Wait)
-        fail("invalid companion order");
+        throw Error("invalid companion order");
     order_ = order;
 }
 

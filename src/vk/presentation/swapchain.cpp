@@ -42,7 +42,7 @@ void Swapchain::recreate(SwapchainConfig const &config, vk::Extent2D extent)
     // Reject an unusable extent before destroying any existing resources.
     // A minimized window is handled by the caller, which waits for events.
     if (extent.width == 0 || extent.height == 0) {
-        fail("cannot create a swapchain with a zero extent");
+        throw Error("cannot create a swapchain with a zero extent");
     }
 
     vk::SurfaceKHR const surface = *surface_->raii();
@@ -50,22 +50,23 @@ void Swapchain::recreate(SwapchainConfig const &config, vk::Extent2D extent)
     auto const caps = device_->raii_physical().getSurfaceCapabilitiesKHR(surface);
 
     if (!(caps.supportedUsageFlags & vk::ImageUsageFlagBits::eColorAttachment)) {
-        fail("surface does not support VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT");
+        throw Error("surface does not support VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT");
     }
 
     if (extent.width < caps.minImageExtent.width || extent.width > caps.maxImageExtent.width ||
         extent.height < caps.minImageExtent.height || extent.height > caps.maxImageExtent.height ||
         (caps.currentExtent.width != std::numeric_limits<std::uint32_t>::max() &&
          extent != caps.currentExtent)) {
-        fail("swapchain extent {}x{} is not supported by the surface", extent.width, extent.height);
+        throw Error("swapchain extent {}x{} is not supported by the surface", extent.width,
+                    extent.height);
     }
     if (config.min_image_count < caps.minImageCount ||
         (caps.maxImageCount != 0 && config.min_image_count > caps.maxImageCount)) {
-        fail("requested swapchain image count {} is outside the surface limits",
-             config.min_image_count);
+        throw Error("requested swapchain image count {} is outside the surface limits",
+                    config.min_image_count);
     }
     if (!(caps.supportedCompositeAlpha & config.composite_alpha)) {
-        fail("requested composite alpha mode is not supported by the surface");
+        throw Error("requested composite alpha mode is not supported by the surface");
     }
 
     auto const formats = device_->raii_physical().getSurfaceFormatsKHR(surface);
@@ -74,11 +75,11 @@ void Swapchain::recreate(SwapchainConfig const &config, vk::Extent2D extent)
                             formats.front().colorSpace == config.surface_format.colorSpace;
     if (config.surface_format.format == vk::Format::eUndefined ||
         (!any_format && std::ranges::find(formats, config.surface_format) == formats.end())) {
-        fail("requested surface format/color space is not supported");
+        throw Error("requested surface format/color space is not supported");
     }
     auto const modes = device_->raii_physical().getSurfacePresentModesKHR(surface);
     if (std::ranges::find(modes, config.present_mode) == modes.end()) {
-        fail("requested present mode is not supported by the surface");
+        throw Error("requested present mode is not supported by the surface");
     }
 
     // Present is a queue operation and it consumes the swapchain, so

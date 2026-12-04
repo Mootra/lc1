@@ -497,7 +497,7 @@ void Source::set_reference_distance(float distance)
 {
     require_valid();
     if (!std::isfinite(distance) || distance <= 0)
-        fail("audio reference distance must be finite and positive");
+        throw Error("audio reference distance must be finite and positive");
     context_->make_current();
     clear_al_errors();
     alSourcef(source_, AL_REFERENCE_DISTANCE, distance);

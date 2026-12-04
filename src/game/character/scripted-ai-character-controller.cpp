@@ -8,11 +8,11 @@ ScriptedAiCharacterController::ScriptedAiCharacterController(DialogSystem const 
                                                              CharacterLookup characters)
     : AiCharacterController(dialogs, std::move(characters))
 {
-    fail("ScriptedAiCharacterController: Unimplemented");
+    throw Error("ScriptedAiCharacterController: Unimplemented");
 }
 
 CharacterIntent ScriptedAiCharacterController::decide_behavior(float)
 {
-    fail("ScriptedAiCharacterController: Unimplemented");
+    throw Error("ScriptedAiCharacterController: Unimplemented");
 }
 } // namespace lc1

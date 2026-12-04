@@ -25,12 +25,12 @@ ApplicationConfig read_config(int argc, char const *const *argv)
     std::filesystem::path path = "runtime/config.yaml";
     if (argc > 1) {
         if (std::string_view{argv[1]} != "--config-file")
-            fail("unknown argument: {}; expected --config-file PATH", argv[1]);
+            throw Error("unknown argument: {}; expected --config-file PATH", argv[1]);
         if (argc < 3 || std::string_view{argv[2]}.empty() ||
             std::string_view{argv[2]}.starts_with("--"))
-            fail("--config-file requires a path");
+            throw Error("--config-file requires a path");
         if (argc > 3)
-            fail("unexpected argument: {}; expected --config-file PATH", argv[3]);
+            throw Error("unexpected argument: {}; expected --config-file PATH", argv[3]);
         path = argv[2];
     }
 
@@ -50,13 +50,14 @@ ApplicationConfig read_config(int argc, char const *const *argv)
 
     std::ifstream stream{path};
     if (!stream.is_open())
-        fail("cannot open config file {}", path.string());
+        throw Error("cannot open config file {}", path.string());
     auto const loaded = rfl::yaml::read<ConfigFile, rfl::NoOptionals, rfl::NoExtraFields>(stream);
     if (!loaded)
-        fail("cannot read config file {}: {}", path.string(), loaded.error().what());
+        throw Error("cannot read config file {}: {}", path.string(), loaded.error().what());
     auto const &config = *loaded;
     if (config.local_player <= 0 || !std::in_range<std::uint32_t>(config.local_player))
-        fail("config file {}: local_player must be a nonzero 32-bit unsigned ID", path.string());
+        throw Error("config file {}: local_player must be a nonzero 32-bit unsigned ID",
+                    path.string());
 
     bool enable_validation;
     if (config.enable_validation == "auto") {
@@ -70,13 +71,13 @@ ApplicationConfig read_config(int argc, char const *const *argv)
         enable_validation = config.enable_validation == "true";
     }
     else {
-        fail("config file {}: enable_validation must be auto, true or false", path.string());
+        throw Error("config file {}: enable_validation must be auto, true or false", path.string());
     }
 
     auto const &game = config.game_config;
     if (game.asset_root.empty() || game.dialog_root.empty() || game.save_root.empty() ||
         game.ui_settings_file.empty())
-        fail("config file {}: game_config paths must not be empty", path.string());
+        throw Error("config file {}: game_config paths must not be empty", path.string());
 
     spdlog::info("[app] config={} validation={} local_player={} save={}", path.string(),
                  enable_validation, config.local_player, game.default_save);
@@ -182,11 +183,12 @@ PickedDevice pick_physical_device(std::vector<vk::raii::PhysicalDevice> &devices
     // wrapper offers no null-handle comparison.
     if (best_score < 0) {
         if (!device_filter.empty()) {
-            fail("device_filter \"{}\" matched no usable device", device_filter);
+            throw Error("device_filter \"{}\" matched no usable device", device_filter);
         }
-        fail("no suitable Vulkan 1.4 device found (need a non-CPU device with "
-             "ray query, acceleration structures, buffer device address, all requested features, "
-             "and a graphics+compute+present queue family)");
+        throw Error(
+            "no suitable Vulkan 1.4 device found (need a non-CPU device with "
+            "ray query, acceleration structures, buffer device address, all requested features, "
+            "and a graphics+compute+present queue family)");
     }
     return best;
 }
@@ -229,7 +231,7 @@ Device make_device(Instance const &instance, Surface const &surface, std::string
     };
     auto [devices, unavailable_reasons] = filter_physical_devices(instance, requirements);
     if (devices.empty())
-        fail("no Vulkan physical device meets the requirements");
+        throw Error("no Vulkan physical device meets the requirements");
     for (auto const &[dev, reasons] : unavailable_reasons) {
         spdlog::info("device {} unavailable, reasons:", dev);
         for (auto const &reason : reasons)
@@ -428,7 +430,7 @@ void Application::run_loop(std::function<bool()> const &stop_requested)
                              presentation.output(), text);
         imgui_.add_pass(graph, target);
         if (auto result = graph.compile(); !result)
-            fail("Cannot compile frame render graph: {}", result.error());
+            throw Error("Cannot compile frame render graph: {}", result.error());
         graph.execute(command_buffer);
     };
 
@@ -488,8 +490,8 @@ void Application::run_loop(std::function<bool()> const &stop_requested)
             recreate_requested_ = true;
             break;
         case FrameResult::SurfaceLost:
-            fail("VK_ERROR_SURFACE_LOST_KHR: the presentation surface is gone "
-                 "and is not recoverable in this milestone");
+            throw Error("VK_ERROR_SURFACE_LOST_KHR: the presentation surface is gone "
+                        "and is not recoverable in this milestone");
         }
         if (graphics_settings_.fps_limit != 0)
             std::this_thread::sleep_until(

@@ -14,7 +14,7 @@ CharacterSnapshot const &WorldSnapshot::character(CharacterId id) const
     auto const found =
         std::ranges::lower_bound(characters, id.value, {}, &CharacterSnapshot::keyid);
     if (found == characters.end() || found->keyid != id.value)
-        fail("unknown snapshot character {}", id.value);
+        throw Error("unknown snapshot character {}", id.value);
     return *found;
 }
 
@@ -27,7 +27,7 @@ Party const &WorldSnapshot::party(std::uint32_t id) const
 {
     auto const found = std::ranges::lower_bound(parties, id, {}, &Party::keyid);
     if (found == parties.end() || found->keyid() != id)
-        fail("unknown snapshot party {}", id);
+        throw Error("unknown snapshot party {}", id);
     return *found;
 }
 
