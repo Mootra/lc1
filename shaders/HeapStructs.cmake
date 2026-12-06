@@ -1,6 +1,7 @@
-# Generate a Slang include from the deliberately restricted heap schema language.
-# The caller must list the output in the consuming shader command's DEPENDS so
-# generation precedes the first compile, before Slang can write its depfile.
+# Generate a Slang include from the deliberately restricted heap schema
+# language. The caller must list the output in the consuming shader command's
+# DEPENDS so generation precedes the first compile, before Slang can write its
+# depfile.
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 
 function(generate_heap_structs output source)
@@ -9,7 +10,9 @@ function(generate_heap_structs output source)
         COMMAND "${Python3_EXECUTABLE}"
                 "${PROJECT_SOURCE_DIR}/tools/generate_heap_structs.py"
                 "${source}" -o "${output}"
-        DEPENDS "${source}" "${PROJECT_SOURCE_DIR}/tools/generate_heap_structs.py"
+        DEPENDS
+            "${source}"
+            "${PROJECT_SOURCE_DIR}/tools/generate_heap_structs.py"
         COMMENT "Generating heap structs from ${source}"
         VERBATIM
     )

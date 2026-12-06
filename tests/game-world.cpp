@@ -6,6 +6,7 @@
 #include "lc1/error.hpp"
 #include "lc1/game/debug/world-setup.hpp"
 #include "lc1/game/party/party.hpp"
+#include "lc1/game/physics/world-collision.hpp"
 #include "lc1/game/player/player-view.hpp"
 #include "lc1/game/resources/catalog.hpp"
 #include "lc1/game/resources/crafting.hpp"
@@ -126,6 +127,401 @@ lc1::Character const &find(lc1::GameWorld const &world, std::uint32_t id)
         characters, [id](auto const *character) { return character->id().value == id; });
     check(result != characters.end(), "character exists in runtime roster");
     return **result;
+}
+
+void discard_and_pick_up()
+{
+    using namespace lc1;
+    using namespace lc1::game;
+    TestSaveSlot slot;
+    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
+    constexpr PlayerId player_id{1};
+    auto &player = world.player(player_id);
+    auto &bag = player.bag();
+    check(bag.add(wood, 3), "prepare a stack of wood");
+    world.update(0, {}, {}, {{player_id, {player.id(), {wood.keyid, 4}}}});
+    check(world.dropped_items().empty() && bag.quantity_of(wood.keyid) == 3,
+          "discard rejects an unavailable quantity without changing the bag");
+    world.update(0, {}, {}, {{player_id, {CharacterId{100024}, {wood.keyid, 1}}}});
+    check(world.dropped_items().empty() && bag.quantity_of(wood.keyid) == 3,
+          "switching the specified character cannot discard from the current player's bag");
+    world.update(0, {}, {}, {{player_id, {player.id(), {wood.keyid, 2}}}});
+    auto const feet = player.position();
+    auto const dropped = capture_world(world).dropped_items;
+    check(dropped.size() == 2 && bag.quantity_of(wood.keyid) == 1 &&
+              std::ranges::all_of(dropped,
+                                  [&](auto const &item) {
+                                      return item.resource == wood.keyid && item.point() == feet;
+                                  }),
+          "a batch produces one collectible per item at the grounded player's feet");
+    check(capture_world(world).players.at(player_id).pickup_resource == wood.keyid,
+          "the pickup prompt is available immediately at the player's feet");
+
+    bag = Bag{wood.weight};
+    check(bag.add(wood, 1), "fill the bag");
+    update_world(world, 0, {.interact = true, .player_input_enabled = true});
+    check(world.dropped_items().size() == 2 && bag.quantity_of(wood.keyid) == 1,
+          "a full bag leaves ground items untouched");
+    check(bag.remove(wood, 1), "make room for one pickup");
+    update_world(world, 0, {.interact = true, .player_input_enabled = true});
+    check(world.dropped_items().size() == 1 && bag.quantity_of(wood.keyid) == 1,
+          "one press of F picks up one item");
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    check(world.dropped_items().size() == 1 && world.dropped_items().front().point() == feet &&
+              world.player(player_id).bag().quantity_of(wood.keyid) == 1,
+          "loading preserves only the uncollected item and the picked-up inventory");
+}
+
+void iron_helmet_salvage()
+{
+    using namespace lc1;
+    using namespace lc1::game;
+    TestSaveSlot slot;
+    auto const catalog = std::filesystem::path{__FILE__}.parent_path().parent_path() /
+                         "runtime/dialogs/catalog.yaml";
+    GameWorld world{Save{slot.directory()}, catalog, "runtime/assets"};
+    auto &player = world.player(PlayerId{1});
+    world.spawn_npc(player.party()->keyid(), {.keyid = 4, .name = "Blacksmith"},
+                    {.position = player.position() + glm::vec3{0, 0, -1}});
+    auto &bag = player.bag();
+    check(bag.add(iron_helmet, 1), "prepare a wearable helmet");
+    world.update(0, {}, {{PlayerId{1}, {player.id(), iron_helmet.keyid, true}}});
+
+    auto const line_seconds = world.dialogs().catalog().settings().line_seconds;
+    auto const respond = [&](int index) {
+        update_world(world, 0, {.player_input_enabled = true, .response_index = index});
+    };
+    auto const advance = [&] { update_world(world, line_seconds, {.player_input_enabled = true}); };
+    auto const dialog = [&]() -> Dialog const & {
+        auto const *active = world.dialogs().find(player);
+        check(active != nullptr, "blacksmith conversation is active");
+        return *active;
+    };
+
+    update_world(world, 0, {.interact = true, .player_input_enabled = true});
+    check(dialog().response_id(3) == "salvage", "approaching the blacksmith exposes salvage");
+    respond(3);
+    advance();
+    check(!dialog().response_available(0) && player.equipment().contains(EquipmentType::Head) &&
+              dialog().current_speech_text().contains("No salvageable equipment"),
+          "an equipped helmet cannot be selected");
+    world.update(0, {}, {{PlayerId{1}, {player.id(), iron_helmet.keyid, false}}});
+    check(bag.add(iron_helmet, 3) && bag.add(moneta, 1),
+          "prepare a batch including the unequipped helmet");
+    respond(0);
+    check(dialog().response_available(0), "refresh exposes the helmets now in the bag");
+    respond(1);
+    respond(0);
+    advance();
+    check(dialog().current_speech_text().contains("Receive 4 Moneta"),
+          "confirmation shows the actual reward for two helmets");
+    respond(1);
+    advance();
+    check(dialog().current_speech_text().contains("Receive 4 Moneta") &&
+              bag.quantity_of(iron_helmet.keyid) == 4 && bag.quantity_of(moneta.keyid) == 1,
+          "cancelling keeps the selected quantity without exchanging any items");
+    respond(0);
+    advance();
+    check(bag.remove(iron_helmet, 1), "change the held quantity after the confirmation is shown");
+    respond(0);
+    check(!dialog().displaying_response() &&
+              dialog().current_speech_text().contains("quantity changed") &&
+              bag.quantity_of(iron_helmet.keyid) == 3 && bag.quantity_of(moneta.keyid) == 1,
+          "even a still-affordable stale confirmation requires review before settlement");
+    bag = Bag{3 * iron_helmet.weight + moneta.weight};
+    check(bag.add(iron_helmet, 3) && bag.add(moneta, 1) && bag.total_weight() == bag.max_weight(),
+          "fill the bag before retrying the reviewed confirmation");
+    respond(0);
+    respond(0);
+    check(bag.quantity_of(iron_helmet.keyid) == 1 && bag.quantity_of(moneta.keyid) == 5,
+          "one confirmation consumes the selected batch and pays once even in a full bag");
+    advance();
+    check(dialog().current_speech_text().contains("received 4 Moneta"),
+          "receipt shows the actual payment");
+    respond(0);
+    advance();
+    respond(0);
+    advance();
+    update_world(world, 0, {.interact = true, .player_input_enabled = true});
+    respond(0);
+    check(!world.dialogs().find(player) && bag.quantity_of(iron_helmet.keyid) == 1 &&
+              bag.quantity_of(moneta.keyid) == 5,
+          "ending a conversation invalidates the open confirmation");
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    auto const &restored_bag = world.player(PlayerId{1}).bag();
+    check(restored_bag.quantity_of(iron_helmet.keyid) == 1 &&
+              restored_bag.quantity_of(moneta.keyid) == 5,
+          "save/load preserves the remaining equipment and paid Moneta");
+}
+
+void iron_production()
+{
+    using namespace lc1;
+    using namespace lc1::game;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    data.session.trees = std::vector<Tree>{};
+    data.session.ore_nodes =
+        std::vector{OreNode{.keyid = 61,
+                            .definition = {.respawn_seconds = 1},
+                            .instance = {.position = {0, 0, 63}, .remaining = 1}}};
+    if (!std::ranges::any_of(data.weapons, [](auto const &w) { return w.keyid == 1008; }))
+        data.weapons.push_back({.keyid = 1008,
+                                .attack = 0,
+                                .range = 1.4F,
+                                .model = {},
+                                .action = WeaponAction::MineOre});
+    auto &record = *std::ranges::find(data.characters, data.session.players.front().character,
+                                      &SerializedCharacter::keyid);
+    record.main_hand = 1008;
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
+    WorldCollision ore_collision{world.continent(), {}, world.ore_nodes()};
+    check(!ore_collision.can_stand({0, 0, 63}, 0.3F, 1.8F), "full ore blocks a character body");
+    auto stopped = ore_collision.move({0, 0, 65}, {0, -5}, 0.3F, 1.8F);
+    check(stopped.z >= 63.9F && stopped.z < 65, "movement sweep stops at the ore surface");
+    check(ore_collision.segment_blocked({0, 1, 65}, {0, 1, 61}, 0) &&
+              ore_collision.camera_fraction({0, 1, 65}, {0, 1, 61}, 0.1F) < 1,
+          "ore blocks attacks and the camera");
+    for (auto direction : {AttackDirection::Left, AttackDirection::Right, AttackDirection::Overhead,
+                           AttackDirection::Thrust}) {
+        world.load(Save{slot.directory()});
+        update_world(world, 0,
+                     {.player_intent = {.swing_weapon = true, .attack_direction = direction}});
+        update_world(world, 0.6F, {});
+        check(world.ore_nodes()[0].instance.produced == 1,
+              "every pickaxe attack direction can mine");
+    }
+    record.z = 62;
+    record.body_yaw = 180;
+    record.look_yaw = 0;
+    Save::write(slot.directory(), data);
+    world.load(Save{slot.directory()});
+    update_world(world, 0, {.player_intent = {.swing_weapon = true}});
+    update_world(world, 0.6F, {});
+    check(world.ore_nodes()[0].drop_position(0).z < 63,
+          "mining from the north drops ore at the north impact face");
+    record.z = 64;
+    record.body_yaw = 0;
+    Save::write(slot.directory(), data);
+    world.load(Save{slot.directory()});
+    update_world(world, 0, {.player_intent = {.swing_weapon = true}});
+    update_world(world, 0.6F, {});
+    check(world.ore_nodes()[0].instance.remaining == 0 &&
+              world.ore_nodes()[0].instance.produced == 1,
+          "one pickaxe swing extracts one unit, including a tick spanning the whole swing");
+    check(world.ore_nodes()[0].instance.drops[0], "mining creates a world drop before bag pickup");
+    update_world(world, 2, {});
+    check(world.ore_nodes()[0].instance.remaining == 0, "uncollected ore prevents recovery");
+    WorldCollision depleted_collision{world.continent(), {}, world.ore_nodes()};
+    check(depleted_collision.can_stand({0, 0.3F, 63}, 0.3F, 1.8F) &&
+              !depleted_collision.can_stand({0, 0, 63}, 0.3F, 1.8F),
+          "depleted ore retains only its low remnant collision");
+    check(!depleted_collision.segment_blocked({0, 1, 65}, {0, 1, 61}, 0),
+          "depleted remnant no longer blocks a chest-height ray");
+    auto const impact_position = world.ore_nodes()[0].drop_position(0);
+    check(impact_position.z > 63, "mining from the south drops ore at the south impact face");
+    auto checkpoint = world.snapshot();
+    Save::write(slot.directory(), checkpoint);
+    world.load(Save{slot.directory()});
+    check(world.ore_nodes()[0].drop_position(0) == impact_position,
+          "saved drop keeps its actual impact location");
+    auto &actor = world.player(PlayerId{1});
+    actor.bag() = Bag{0};
+    // Move close to the first drop, facing it.
+    auto saved = world.snapshot();
+    auto &r = *std::ranges::find(saved.characters, actor.id().value, &SerializedCharacter::keyid);
+    auto const drop = world.ore_nodes()[0].drop_position(0);
+    check(world.ore_nodes()[0].instance.drop_positions.value()[0].has_value(),
+          "mining saves an actual impact position");
+    r.x = drop.x;
+    r.z = drop.z + 1;
+    r.body_yaw = 0;
+    r.look_yaw = 0;
+    Save::write(slot.directory(), saved);
+    world.load(Save{slot.directory()});
+    update_world(world, 0, {.interact = true});
+    check(world.ore_nodes()[0].instance.drops[0], "full bag preserves the drop");
+    world.player(PlayerId{1}).bag() = Bag{10000};
+    update_world(world, 0, {.interact = true});
+    check(!world.ore_nodes()[0].instance.drops[0] &&
+              world.player(PlayerId{1}).bag().quantity_of(pig_iron.keyid) == 1,
+          "F collects exactly one unit");
+    update_world(world, 0.5F, {});
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    update_world(world, 0.5F, {});
+    check(world.ore_nodes()[0].instance.remaining >= 1 &&
+              world.ore_nodes()[0].instance.remaining <= 3,
+          "recovery resumes from saved elapsed game time");
+    auto &customer = world.player(PlayerId{1});
+    Character smith{world.continent(),
+                    {.position = customer.position()},
+                    {.keyid = 9004, .name = "Test smith"}};
+    auto script = DialogScript::load(std::filesystem::path{__FILE__}.parent_path().parent_path() /
+                                     "runtime/dialogs/blacksmith.yaml");
+    Dialog dialog{script};
+    customer.bag() = Bag{4010};
+    check(customer.bag().add(pig_iron, 2) && customer.bag().add(moneta, 1),
+          "prepare dialogue inputs");
+    check(dialog.start(customer, smith), "start smith dialogue");
+    dialog.respond(customer, 2);
+    dialog.update(1.5F, false, 1.5F);
+    check(dialog.response_id(0) == "process_confirm" && dialog.response_available(0),
+          "processing confirmation is enabled with inputs");
+    customer.bag().remove(moneta, 1);
+    dialog.respond(customer, 0);
+    check(!dialog.displaying_response() && !dialog.response_available(0) &&
+              customer.bag().quantity_of(pig_iron.keyid) == 2,
+          "stale confirmation keeps inputs and disables processing");
+    customer.bag().add(moneta, 1);
+    dialog.respond(customer, 0);
+    dialog.respond(customer, 0);
+    check(customer.bag().quantity_of(iron.keyid) == 1 &&
+              customer.bag().quantity_of(pig_iron.keyid) == 0,
+          "one confirmation processes exactly one batch");
+    dialog.clear();
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    check(world.player(PlayerId{1}).bag().quantity_of(iron.keyid) == 1,
+          "processed iron survives save/load");
+    auto automated_script = script;
+    automated_script.entry = "process_offer";
+    auto &offer =
+        *std::ranges::find(automated_script.nodes, std::string{"process_offer"}, &DialogNode::id);
+    offer.choices[0].npc_priority = 100;
+    Dialog automated{automated_script};
+    Character npc{world.continent(), {}, {.keyid = 9005, .name = "Test customer"}};
+    check(automated.start(npc, smith), "start unavailable processing dialogue");
+    automated.update(1.5F, true, 1.5F);
+    automated.update(1.5F, true, 1.5F);
+    check(automated.current_node_id() == "greeting",
+          "automatic response skips disabled high-priority processing");
+    Bag bag{4010};
+    check(bag.add(pig_iron, 2) && bag.add(moneta, 1), "prepare a full bag for processing");
+    auto const &recipe = *find_recipe("process_iron");
+    check(craft(bag, recipe) && bag.quantity_of(iron.keyid) == 1 &&
+              bag.quantity_of(pig_iron.keyid) == 0 && bag.quantity_of(moneta.keyid) == 0,
+          "processing atomically exchanges two pig iron and the fee for iron in a full bag");
+    check(!craft(bag, recipe) && bag.quantity_of(iron.keyid) == 1,
+          "missing inputs leave processed iron intact");
+}
+
+void authored_tree_placements()
+{
+    lc1::GameWorld world{lc1::Save{"saves/01"}, "dialogs/catalog.yaml", "runtime/assets"};
+    lc1::WorldCollision const collision{world.continent()};
+    for (auto const &tree : world.trees()) {
+        auto const p = tree.position();
+        auto const ground = collision.ground_height({p.x, p.z});
+        check(ground && std::abs(*ground - p.y) < 0.01F, "authored trees stand on the terrain");
+        check(collision.can_stand(p, tree.definition.trunk_radius, 8),
+              "authored trees stay clear of buildings and impassable terrain");
+        check(world.continent().road_at({p.x, p.z}) == nullptr, "authored trees keep roads clear");
+    }
+}
+
+void tree_felling_and_processing()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    data.session.trees = std::vector{Tree{.keyid = 42,
+                                          .definition = {.trunk_radius = 0.35F, .cuts_required = 2},
+                                          .instance = {.position = {0, 0, 63}}}};
+    if (!std::ranges::any_of(data.weapons, [](auto const &w) { return w.keyid == 1007; }))
+        data.weapons.push_back({.keyid = 1007,
+                                .attack = 10,
+                                .range = 1.1F,
+                                .model = {},
+                                .action = WeaponAction::ChopTree});
+    auto &record = *std::ranges::find(data.characters, data.session.players.front().character,
+                                      &SerializedCharacter::keyid);
+    record.main_hand = 1007;
+    record.model = ModelConfig{};
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
+    update_world(
+        world, 0,
+        {.player_intent = {.swing_weapon = true, .attack_direction = AttackDirection::Left}});
+    update_world(world, 0.4F, {});
+    check(world.trees()[0].instance.cuts == 1, "horizontal axe hit advances the tree cut stage");
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    check(world.trees()[0].instance.cuts == 1, "partly cut tree survives save and load");
+    update_world(
+        world, 0,
+        {.player_intent = {.swing_weapon = true, .attack_direction = AttackDirection::Right}});
+    update_world(world, 0.4F, {});
+    check(world.trees()[0].instance.cuts == 2 && !world.trees()[0].fallen(),
+          "last cut starts falling");
+    update_world(world, Tree::fall_duration, {});
+    check(world.trees()[0].fallen(), "tree finishes falling on simulation time");
+    auto snapshot = capture_world(world);
+    // Approach the first section from the south side.
+    auto saved = world.snapshot();
+    auto &actor = *std::ranges::find(saved.characters, saved.session.players.front().character,
+                                     &SerializedCharacter::keyid);
+    actor.x = world.trees()[0].section_position(0).x;
+    actor.y = 0;
+    actor.z = 64.1F;
+    actor.body_yaw = 0;
+    Save::write(slot.directory(), saved);
+    world.load(Save{slot.directory()});
+    update_world(world, 0, {});
+    check(world.players().at(PlayerId{1}).tree_target.has_value(), "fallen trunk offers pruning");
+    update_world(world, 0, {.interact = true});
+    check(!world.trees()[0].instance.pruned.value(),
+          "F starts pruning without removing branches immediately");
+    update_world(world, .75F, {});
+    update_world(world, 1.25F, {.player_intent = {.move = {1, 0}}});
+    check(!world.players().at(PlayerId{1}).pruning && !world.trees()[0].instance.pruned.value(),
+          "moving interrupts pruning even on its completion tick");
+    world.load(Save{slot.directory()});
+    update_world(world, 0, {.interact = true});
+    update_world(world, .75F, {});
+    update_world(world, 1.25F, {.player_intent = {.swing_weapon = true}});
+    check(!world.players().at(PlayerId{1}).pruning && !world.trees()[0].instance.pruned.value(),
+          "an attack interrupts pruning even if the attack ends within the tick");
+    world.load(Save{slot.directory()});
+    update_world(world, 0, {.interact = true});
+    update_world(world, 1, {});
+    check(capture_world(world).players.at(PlayerId{1}).pruning_progress == .5F,
+          "snapshot exposes half progress after one second");
+    update_world(world, 0, {.interact = true});
+    update_world(world, .5F, {});
+    check(!world.trees()[0].instance.pruned.value(),
+          "interrupted work restarts from zero and repeated F does not reset it");
+    update_world(world, .5F, {});
+    check(world.trees()[0].instance.pruned.value() && !world.players().at(PlayerId{1}).pruning,
+          "two uninterrupted seconds remove branches and dismiss progress");
+    saved = world.snapshot();
+    saved.session.trees.value()[0].instance.detached.value()[0] = true;
+    Save::write(slot.directory(), saved);
+    world.load(Save{slot.directory()});
+    check(!world.trees()[0].section_detached(1) && !world.trees()[0].section_detached(2),
+          "save preserves the attached remainder");
+    auto &player = world.player(PlayerId{1});
+    auto const original_bag = player.bag();
+    player.bag() = game::Bag{0};
+    update_world(world, 0, {.interact = true});
+    check(!world.trees()[0].instance.collected.value()[0], "full bag leaves wood in the world");
+    player.bag() = original_bag;
+    auto const quantity = player.bag().quantity_of(game::wood.keyid);
+    update_world(world, 0, {.interact = true});
+    check(world.trees()[0].instance.collected.value()[0],
+          "F collects one detached section while the rest remains uncut");
+    check(player.bag().quantity_of(game::wood.keyid) == quantity + 1,
+          "one segment yields one Wood");
+    update_world(world, 0, {.interact = true});
+    check(player.bag().quantity_of(game::wood.keyid) == quantity + 1,
+          "collected section cannot be duplicated");
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    check(world.trees()[0].instance.collected.value()[0],
+          "processing and collection survive reload");
 }
 
 void crouch_checkpoint()
@@ -258,13 +654,14 @@ void inventory_equipment_and_flashlight()
     request(sword.keyid, true, player.id());
     check(bag.add(wood, 19), "fill pack before replacing heavy weapon with lighter tool");
     request(flashlight.keyid, true, player.id());
-    check(player.main_hand()->keyid() == sword.keyid && bag.quantity_of(flashlight.keyid) == 1 &&
-              bag.quantity_of(sword.keyid) == 0,
+    check(player.main_hand()->definition().keyid() == sword.keyid &&
+              bag.quantity_of(flashlight.keyid) == 1 && bag.quantity_of(sword.keyid) == 0,
           "failed swap cannot lose or duplicate either hand item");
     check(bag.remove(wood, 19), "make room for old weapon");
     request(flashlight.keyid, true, player.id());
-    check(player.main_hand()->kind() == WeaponKind::Tool && bag.quantity_of(sword.keyid) == 1 &&
-              bag.quantity_of(flashlight.keyid) == 0 && !player.flashlight_on(),
+    check(player.main_hand()->definition().kind() == WeaponKind::Tool &&
+              bag.quantity_of(sword.keyid) == 1 && bag.quantity_of(flashlight.keyid) == 0 &&
+              !player.flashlight_on(),
           "flashlight occupies the one main-hand slot, initially off");
     auto const attacks = player.attack_sequence();
     world.update(0, {{PlayerId{1}, {.swing_weapon = true}}});
@@ -285,15 +682,17 @@ void inventory_equipment_and_flashlight()
           "unequipping the flashlight returns it and removes its light");
     check(bag.add(torch, 1), "prepare torch");
     request(torch.keyid, true, player.id());
-    check(player.main_hand() && player.main_hand()->action() == WeaponAction::Torch &&
-              player.main_hand()->kind() == WeaponKind::Tool && !player.flashlight_on(),
+    check(player.main_hand() && player.main_hand()->definition().action() == WeaponAction::Torch &&
+              player.main_hand()->definition().kind() == WeaponKind::Tool &&
+              !player.flashlight_on(),
           "torch equips as a tool without using the flashlight switch");
     auto const torch_attacks = player.attack_sequence();
     world.update(0, {{PlayerId{1}, {.swing_weapon = true}}});
     check(player.attack_sequence() == torch_attacks, "using a torch never starts melee combat");
     Save::write(save.directory(), world.snapshot());
     GameWorld restored_torch{Save{save.directory()}, "dialogs/catalog.yaml", "runtime/assets"};
-    check(restored_torch.player(PlayerId{1}).main_hand()->action() == WeaponAction::Torch,
+    check(restored_torch.player(PlayerId{1}).main_hand()->definition().action() ==
+              WeaponAction::Torch,
           "equipped torch survives save loading");
     request(torch.keyid, false, player.id());
     check(!player.main_hand() && bag.quantity_of(torch.keyid) == 1,
@@ -1142,6 +1541,11 @@ int main(int argc, char **argv)
             return EXIT_SUCCESS;
         }
         inventory_equipment_and_flashlight();
+        iron_helmet_salvage();
+        discard_and_pick_up();
+        iron_production();
+        authored_tree_placements();
+        tree_felling_and_processing();
         crouch_checkpoint();
         proportions_checkpoint();
         debug_flight_input();

@@ -8,6 +8,7 @@
 #include "lc1/game/character/model-config.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/physics/world-collision.hpp"
+#include "lc1/game/session/save.hpp"
 #include "lc1/scene/model-state.hpp"
 
 #include <algorithm>
@@ -307,6 +308,32 @@ void first_person_pitch_axes()
           "mount pitch plus mouse pitch clamps before crossing the pole and flipping yaw");
 }
 
+void villager_eye_forward()
+{
+    auto const world = make_world();
+    auto const save = lc1::Save{"runtime/saves/01"};
+    auto const &config = save.characters().at(12).model.value();
+    auto const model = lc1::load_configured_model(config, "runtime/assets", lc1::CharacterBody{});
+    lc1::scene::ModelState pose{model.definition()};
+    auto const eyes = *model.definition().find_node(config.eyes.value());
+    lc1::Character player{world, {.position = world.spawn()}, {}};
+    lc1::FirstPersonCameraController controller;
+    lc1::scene::FpsCamera camera;
+    for (float yaw : {0.F, 90.F, -90.F, 180.F}) {
+        player.set_body_yaw(yaw);
+        pose.world_transform = player.transform().model_matrix();
+        for (auto clip : {"Idle", "Walk", "Slash"}) {
+            pose.play_animation(*model.definition().find_animation(clip), false);
+            pose.update_animation(.2F);
+            auto const eye =
+                pose.node_world_matrix(eyes) * config.eyes_offset.value().transform().matrix();
+            controller.update(camera, player, eye);
+            check(glm::dot(camera.forward(), player.body_heading()) > .85F,
+                  "villager camera faces the same direction as W movement and melee attacks");
+        }
+    }
+}
+
 void animated_eye_mount()
 {
     auto const world = make_world();
@@ -463,6 +490,37 @@ void third_person_collision()
           "nearest solid obstacle wins over decoration and the far endpoint");
 }
 
+void directional_mouse_input()
+{
+    auto const world = make_world();
+    lc1::Character player{world, {.position = world.spawn()}, {}};
+    lc1::PlayerControls controls;
+    controls.view.mouse_enabled = true;
+    lc1::PlayerCharacterController controller{controls};
+    controller.possess(player);
+    using lc1::AttackDirection;
+    for (auto const &[delta, direction] : {std::pair{glm::vec2{-10, 1}, AttackDirection::Left},
+                                           std::pair{glm::vec2{10, 1}, AttackDirection::Right},
+                                           std::pair{glm::vec2{1, -10}, AttackDirection::Overhead},
+                                           std::pair{glm::vec2{1, 10}, AttackDirection::Thrust}}) {
+        controls.view.look_delta = delta;
+        controls.hold_attack = true;
+        auto intent = controller.decide(0);
+        check(intent.hold_attack && intent.attack_direction == direction,
+              "dominant mouse axis selects the four attack directions");
+        controls.view.look_delta = {0.1F, -0.1F};
+        controls.hold_attack = false;
+        controls.release_attack = true;
+        intent = controller.decide(0);
+        check(intent.release_attack && !intent.attack_direction,
+              "mouse jitter does not propose another attack direction");
+        controls.release_attack = false;
+    }
+    controls.view.mouse_enabled = false;
+    controls.release_attack = true;
+    check(!controller.decide(0).release_attack, "mouse gating suppresses release attacks");
+}
+
 void weapon_mouse_binding()
 {
     auto const world = make_world();
@@ -481,9 +539,16 @@ void weapon_mouse_binding()
     router.update(devices);
     check(!resolve_player_input(view, player, router, {}, true, true).swing_weapon,
           "holding the mouse produces no repeated swing intent");
+    check(resolve_player_input(view, player, router, {}, true, true).hold_attack,
+          "holding left mouse prepares an attack");
     check(!router.pressed(lc1::GameAction::SwingWeapon),
           "holding the mouse does not repeat swings");
     devices.on_key(lc1::Key::MouseLeft, false);
+    router.update(devices);
+    check(resolve_player_input(view, player, router, {}, true, true).release_attack,
+          "releasing left mouse requests the prepared attack");
+    check(!resolve_player_input(view, player, router, {}, true, false).release_attack,
+          "mouse capture cancels the release request");
     devices.begin_frame();
     devices.on_key(lc1::Key::MouseLeft, true);
     router.update(devices);
@@ -502,7 +567,9 @@ int main()
         pointer_pan_and_recenter_priority();
         first_person_pitch_axes();
         animated_eye_mount();
+        villager_eye_forward();
         long_frame_camera_pan();
+        directional_mouse_input();
         weapon_mouse_binding();
         third_person_follow();
         third_person_collision();

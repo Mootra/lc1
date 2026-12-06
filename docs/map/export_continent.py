@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs/map/continent-present.svg"
-OUTPUT = ROOT / "src/game/continent-land.generated.hpp"
+OUTPUT = ROOT / "liblc1/src/game/continent/land.generated.hpp"
 COLUMNS, ROWS = 384, 256
 
 

@@ -1,5 +1,5 @@
-#include "../app/character-preview-renderer.hpp"
-#include "../app/imgui-layer.hpp"
+#include "../lc1/character-preview-renderer.hpp"
+#include "../lc1/imgui-layer.hpp"
 #include "character-input.hpp"
 #include "lc1/game/ui/game-ui.hpp"
 #include "lc1/game/ui/music-browser.hpp"
@@ -1571,7 +1571,7 @@ void player_models_test(lc1::Device const &device)
                  "continuous swing requests cannot restart an attack during cooldown");
             auto const recovery =
                 std::max({lc1::combat::cooldown, bearer->attack_animation_duration(),
-                          weapon->property().attack_duration});
+                          weapon->definition().property().attack_duration});
             apply_character_intent(*bearer, recovery, world.continent(), {});
             auto const sequence = bearer->attack_sequence();
             apply_character_intent(*bearer, 0, world.continent(), swing_intent);
@@ -1650,8 +1650,9 @@ void player_models_test(lc1::Device const &device)
                     armed.output[pixel + 1] != unarmed.output[pixel + 1] ||
                     armed.output[pixel + 2] != unarmed.output[pixel + 2])
                     ++changed;
-            check(changed > 100, std::format("character {} weapon {} changes only {} pixels",
-                                             bearer->id().value, weapon->keyid(), changed));
+            check(changed > 100,
+                  std::format("character {} weapon {} changes only {} pixels", bearer->id().value,
+                              weapon->definition().keyid(), changed));
             save_capture(
                 armed,
                 std::format("artifacts/character-{}-weapon.ppm", bearer->id().value).c_str());
@@ -1845,6 +1846,7 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
           "initial backend creation requires texture registration");
     auto texture = imgui.register_texture(*portrait_renderer.image().view());
     lc1::GameUi ui{{}};
+    state.players.at(lc1::PlayerId{1}).pruning_progress = .5F;
     presentation.set_volume(0);
     lc1::MusicBrowser music{presentation.audio_context()};
     ui.start_game();
@@ -1985,6 +1987,170 @@ void first_person_test(lc1::Device const &device)
                   presentation.scene().draws(),
                   [](auto const &draw) { return draw.view_index_count.has_value(); }),
               "third person restores all meshes and the observer helmet");
+    }
+    device.wait_idle();
+}
+
+void tree_test(lc1::Device const &device)
+{
+    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
+                         "runtime/assets"};
+    auto state = lc1::capture_world(world);
+    state.ore_nodes = {
+        lc1::OreNode{.keyid = 1, .definition = {}, .instance = {.position = {5, 0, 36}}}};
+    auto const player_id = state.players.at(lc1::PlayerId{1}).character_id.value;
+    // Exercise the complete roster and eight trees: hidden cut stages also reserve draw slots.
+    state.trees.clear();
+    for (std::uint32_t i = 0; i < 8; ++i)
+        state.trees.push_back(
+            {.keyid = i + 1,
+             .definition = {},
+             .instance = {.position = {6.0F + static_cast<float>(i) * 10, 0, 26}}});
+    auto definitions = std::make_shared<lc1::WorldDefinitions>(*state.definitions);
+    lc1::ModelConfig axe;
+    axe.path = "builtin:axe";
+    definitions->weapons.insert_or_assign(
+        1007, lc1::WeaponDefinition{
+                  1007, {.attack = 10, .range = 1.1F}, axe, lc1::WeaponAction::ChopTree});
+    auto pickaxe = axe;
+    pickaxe.path = "builtin:pickaxe";
+    definitions->weapons.insert_or_assign(
+        1008, lc1::WeaponDefinition{
+                  1008, {.attack = 10, .range = 1.4F}, pickaxe, lc1::WeaponAction::MineOre});
+    state.definitions = definitions;
+    state.characters.front().main_hand = 1007;
+    state.characters.front().pose.world_transform.position = {5, 0, 27};
+    lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
+                                        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
+    lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e1};
+    auto frame = renderer.make_frame_resources(presentation.object_capacity());
+    lc1::scene::FpsCamera camera;
+    camera.set_position({9, 8, 36});
+    camera.look_at({9, 1, 26});
+    camera.set_aspect_ratio(4.0F / 3.0F);
+    camera.set_zfar(12800);
+    std::filesystem::create_directories("artifacts");
+    std::vector<std::uint8_t> previous;
+    for (auto const stage : {0U, 1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 10U}) {
+        state.trees[0].instance.cuts = std::min(stage, 4U);
+        state.trees[0].instance.fall_time = stage == 4   ? lc1::Tree::fall_duration * 0.5F
+                                            : stage >= 5 ? lc1::Tree::fall_duration
+                                                         : 0;
+        state.trees[0].instance.pruned = stage >= 6;
+        if (stage >= 7)
+            state.trees[0].instance.detached.value()[0] = true;
+        if (stage >= 8)
+            state.trees[0].instance.collected.value()[0] = true;
+        if (stage >= 9)
+            state.trees[0].instance.detached.value()[1] = true;
+        if (stage >= 10)
+            state.trees[0].instance.detached.value()[2] = true;
+        state.characters.front().attack_progress = 0.4F;
+        state.characters.front().attack_direction =
+            stage == 8 ? lc1::AttackDirection::Overhead : lc1::AttackDirection::Left;
+        state.characters.front().attack_phase = stage == 8 ? .95F : .5F;
+        presentation.update(0, {});
+        check(presentation.weapon_model(player_id) != nullptr, "axe has a visible held model");
+        if (stage == 8) {
+            auto const actual = glm::normalize(
+                glm::vec3{presentation.weapon_model(player_id)->state.world_transform[1]});
+            auto const expected =
+                glm::normalize(glm::mat3{state.characters.front().pose.transform().rigid_matrix()} *
+                               lc1::combat::blade_endpoint(lc1::AttackDirection::Overhead, .95F));
+            check(glm::dot(actual, expected) > .999F,
+                  "overhead axe display follows the downward collision sweep");
+        }
+        auto output = presentation.output();
+        output.exposure = 32;
+        auto const image = capture(device, renderer, frame, camera, presentation.scene(),
+                                   {.width = 800, .height = 600}, output);
+        save_capture(image, std::format("artifacts/tree-stage-{}.ppm", stage).c_str());
+        if (stage >= 4)
+            check(image.output != previous,
+                  "felling, pruning, segmentation and collection visibly change the tree");
+        previous = image.output;
+        check(
+            frame.material_sampler_configs.size() == 1 && frame.material_sampler_slots.size() == 1,
+            "shared material sampler configuration uses one reusable slot across draws and frames");
+    }
+    for (auto weapon : {1007U, 1008U})
+        for (float phase : {0.0F, 0.5F, 1.0F}) {
+            auto &actor = state.characters.front();
+            actor.main_hand = weapon;
+            actor.attack_direction = lc1::AttackDirection::Thrust;
+            actor.attack_progress = 0.4F;
+            actor.attack_phase = phase;
+            presentation.update(0, {});
+            auto const *model = presentation.weapon_model(player_id);
+            auto const range = state.definitions->weapons.at(weapon).property().range;
+            auto const displayed_tip =
+                glm::vec3{model->state.world_transform * glm::vec4{0, range, 0, 1}};
+            auto const origin =
+                actor.pose.position() +
+                glm::vec3{0, actor.pose.body.height * lc1::combat::grip_height_scale, 0};
+            auto const expected_tip =
+                origin +
+                actor.pose.heading() * range *
+                    glm::length(lc1::combat::blade_endpoint(lc1::AttackDirection::Thrust, phase));
+            check(glm::length(displayed_tip - expected_tip) < 0.001F,
+                  "axe and pickaxe thrust presentation aligns with the simulation blade endpoint");
+        }
+    auto villager = std::ranges::find_if(state.characters, [](auto const &actor) {
+        return actor.model->path.value() == "models/characters/runtime/villager.glb";
+    });
+    check(villager != state.characters.end(),
+          "villager fixture exists for overhead grip regression");
+    villager->main_hand = 1007;
+    villager->timed_animation.reset();
+    villager->attack_direction = lc1::AttackDirection::Overhead;
+    auto const village_position = villager->pose.position();
+    camera.set_position(village_position + glm::vec3{2.5F, 2, -3.5F});
+    camera.look_at(village_position + glm::vec3{0, 1, 0});
+    unsigned capture_index = 0;
+    for (float phase : {-0.5F, 0.0F, 0.5F, 1.0F, 1.5F}) {
+        villager->attack_phase = phase;
+        auto const time =
+            phase < 0 ? lc1::combat::windup * (phase + 1)
+            : phase <= 1
+                ? glm::mix(lc1::combat::windup, lc1::combat::active_end, phase)
+                : glm::mix(lc1::combat::active_end, lc1::combat::swing_duration, phase - 1);
+        villager->attack_progress = time / lc1::combat::swing_duration;
+        ++villager->attack_sequence;
+        presentation.update(0, {});
+        auto const &body = presentation.character_model(villager->keyid);
+        auto const grip = body.state.definition().find_node("RightHandGrip");
+        check(grip.has_value(), "villager has an authored grip");
+        auto const hand = glm::vec3{body.node_world_matrix(*grip)[3]};
+        auto const weapon =
+            glm::vec3{presentation.weapon_model(villager->keyid)->state.world_transform[3]};
+        check(
+            glm::length(hand - weapon) < 0.001F,
+            "overhead axe stays in the villager grip throughout preparation, strike and recovery");
+        auto output = presentation.output();
+        output.exposure = 32;
+        auto image = capture(device, renderer, frame, camera, presentation.scene(),
+                             {.width = 800, .height = 600}, output);
+        save_capture(image,
+                     std::format("artifacts/villager-overhead-{}.ppm", capture_index++).c_str());
+    }
+    camera.set_position({8, 4, 40});
+    camera.look_at({5, 0.8F, 36});
+    previous.clear();
+    for (unsigned stage = 0; stage < 3; ++stage) {
+        auto &ore = state.ore_nodes[0];
+        ore.instance.remaining = stage == 1 ? 0 : 3;
+        ore.instance.drops[0] = true;
+        ore.instance.drop_positions.value()[0] = std::array{5.0F, 0.0F, 36.7F};
+        presentation.update(0, {});
+        auto output = presentation.output();
+        output.exposure = 32;
+        auto image = capture(device, renderer, frame, camera, presentation.scene(),
+                             {.width = 800, .height = 600}, output);
+        save_capture(image, std::format("artifacts/ore-stage-{}.ppm", stage).c_str());
+        if (stage)
+            check(image.output != previous,
+                  "depletion and recovery visibly change the local ore model");
+        previous = image.output;
     }
     device.wait_idle();
 }
@@ -2478,16 +2644,20 @@ int main(int argc, char **argv)
         bool const player_only = argc == 2 && std::string_view{argv[1]} == "--player-models";
         bool const first_person_only = argc == 2 && std::string_view{argv[1]} == "--first-person";
         bool const particles_only = argc == 2 && std::string_view{argv[1]} == "--particles";
+        bool const materials_only = argc == 2 && std::string_view{argv[1]} == "--materials";
+        bool const trees_only = argc == 2 && std::string_view{argv[1]} == "--trees";
         bool const torch_only = argc == 2 && std::string_view{argv[1]} == "--torch";
         bool const ddgi_only = argc == 2 && std::string_view{argv[1]} == "--ddgi";
         bool const fog_only = argc == 2 && std::string_view{argv[1]} == "--fog";
         bool const village_only = argc == 2 && std::string_view{argv[1]} == "--village";
         bool const showcase_only = argc == 2 && std::string_view{argv[1]} == "--showcase";
-        check(argc == 1 || animation_only || player_only || showcase_only || torch_only ||
-                  particles_only || first_person_only || village_only || fog_only || ddgi_only ||
-                  inventory_only || giantess_only || xinyuehu_only,
+        check(argc == 1 || materials_only || trees_only || animation_only || player_only ||
+                  showcase_only || torch_only || particles_only || first_person_only ||
+                  village_only || fog_only || ddgi_only || inventory_only || giantess_only ||
+                  xinyuehu_only,
               "usage: lc1_pbr_tests "
-              "[--xinyuehu|--giantess|--model-animation|--player-models|--showcase|--torch|--"
+              "[--materials|--trees|--xinyuehu|--giantess|--model-animation|--player-models|--"
+              "showcase|--torch|--"
               "particles|--"
               "first-person|--"
               "village|--fog|--ddgi|--inventory]");
@@ -2500,6 +2670,21 @@ int main(int argc, char **argv)
         instance.setup_debug_messenger();
         lc1::Surface surface{instance, window};
         auto device = lc1::test::make_render_device(instance, *surface.raii());
+        if (materials_only) {
+            mutable_material_tests(device);
+            material_tests(device, vk::SampleCountFlagBits::e1);
+            material_tests(device, vk::SampleCountFlagBits::e4);
+            normal_map_tests(device, vk::SampleCountFlagBits::e1);
+            normal_map_tests(device, vk::SampleCountFlagBits::e4);
+            device.wait_idle();
+            std::cout << "Material mutation and sampling GPU tests passed\n";
+            return 0;
+        }
+        if (trees_only) {
+            tree_test(device);
+            std::cout << "Axe, tree processing and pickup GPU captures passed\n";
+            return 0;
+        }
         if (xinyuehu_only) {
             xinyuehu_test(device);
             device.wait_idle();

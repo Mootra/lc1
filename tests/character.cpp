@@ -216,11 +216,11 @@ void blacksmith_forging()
         continent, {.position = continent.spawn()}, {.keyid = 101, .name = "Customer"}};
     lc1::Character smith{
         continent, {.position = continent.spawn()}, {.keyid = 4, .name = "Blacksmith"}};
-    auto const &iron = pig_iron;
+    auto const &iron = lc1::game::iron;
     auto const &helmet = iron_helmet;
     auto &bag = player.bag();
-    // This recipe needs 3.05 kg of inputs; give the crafting fixture an explicit capacity.
-    bag = Bag{3050};
+    // This recipe needs 4.05 kg of inputs; give the crafting fixture an explicit capacity.
+    bag = Bag{4050};
     check(bag.add(moneta, 5) && bag.add(wood, 1) && bag.add(iron, 1),
           "prepare exact crafting inputs through the public bag interface");
     lc1::DialogCatalog catalog{"runtime/dialogs/catalog.yaml"};
@@ -234,21 +234,21 @@ void blacksmith_forging()
     check(dialog.response_id(0) == "forge", "exact ingredients allow forging");
     check(bag.remove(moneta, 1), "remove one coin before choosing the stale response");
     dialog.respond(player, 0);
-    check(!dialog.displaying_response() && bag.quantity_of(pig_iron.keyid) == 1 &&
+    check(!dialog.displaying_response() && bag.quantity_of(iron.keyid) == 1 &&
               bag.quantity_of(wood.keyid) == 1 && bag.quantity_of(iron_helmet.keyid) == 0,
           "stale unaffordable choice consumes nothing");
     check(dialog.candidate_responses().size() == 1 && dialog.response_id(0) == "cancel",
           "unaffordable crafting still allows exiting");
     check(bag.add(moneta, 1), "restore the missing coin");
-    Bag limited{3050};
+    Bag limited{4050};
     check(limited.add(moneta, 5) && limited.add(wood, 1) && limited.add(iron, 1),
           "prepare a bag exactly at its weight limit");
     auto const &recipe = iron_helmet_recipe();
-    check(recipe.input_weight == 3050 && recipe.output_weight == 2500,
+    check(recipe.input_weight == 4050 && recipe.output_weight == 2500,
           "helmet recipe reports the weight of its inputs and outputs");
     Recipe too_large{recipe.inputs, {{&wood, 10}, {&iron, 18}}};
     check(!craft(limited, too_large) && limited.quantity_of(moneta.keyid) == 5 &&
-              limited.quantity_of(wood.keyid) == 1 && limited.quantity_of(pig_iron.keyid) == 1,
+              limited.quantity_of(wood.keyid) == 1 && limited.quantity_of(iron.keyid) == 1,
           "failure on a later output preserves all materials and weight");
     check(can_craft(limited, recipe) && limited.quantity_of(moneta.keyid) == 5,
           "a full bag can craft when consuming the ingredients frees enough weight");
@@ -259,7 +259,7 @@ void blacksmith_forging()
     dialog.respond(player, 0);
     dialog.respond(player, 0);
     check(bag.quantity_of(iron_helmet.keyid) == 1 && bag.quantity_of(moneta.keyid) == 0 &&
-              bag.quantity_of(wood.keyid) == 0 && bag.quantity_of(pig_iron.keyid) == 0,
+              bag.quantity_of(wood.keyid) == 0 && bag.quantity_of(iron.keyid) == 0,
           "forging consumes exactly one recipe and repeated input cannot duplicate the result");
     check(!craft(bag, iron_helmet_recipe()), "missing materials cannot forge a second helmet");
     auto target_script = script;
@@ -276,12 +276,11 @@ void blacksmith_forging()
     check(target_dialog.response_id(0) == "forge", "availability uses the selected customer bag");
     target_dialog.respond(player, 0);
     check(smith_bag.quantity_of(iron_helmet.keyid) == 1 &&
-              smith_bag.quantity_of(moneta.keyid) == 0 &&
-              smith_bag.quantity_of(pig_iron.keyid) == 0 &&
+              smith_bag.quantity_of(moneta.keyid) == 0 && smith_bag.quantity_of(iron.keyid) == 0 &&
               smith_bag.quantity_of(wood.keyid) == 0 && bag.quantity_of(iron_helmet.keyid) == 1,
           "Craft uses customer independently of the respondent and recruiter");
 
-    check(bag.remove(helmet, 1) && bag.add(wood, 3) && !bag.add(wood, 1),
+    check(bag.remove(helmet, 1) && bag.add(wood, 4) && !bag.add(wood, 1),
           "crafting commits the weight counter together with the stacks");
     Bag overflow{std::numeric_limits<std::uint32_t>::max()};
     auto const max_helmets = std::numeric_limits<std::uint32_t>::max() / helmet.weight;
@@ -323,10 +322,10 @@ void blacksmith_forging()
               custom.max_weight() == 500,
           "recipes consume and produce resources by their record identities");
     Bag weighted{3000};
-    check(weighted.add(wood, 1) && weighted.add(iron, 1) && weighted.total_weight() == 3000 &&
+    check(weighted.add(wood, 1) && weighted.add(pig_iron, 1) && weighted.total_weight() == 3000 &&
               weighted.max_weight() == 3000 && !weighted.add(moneta, 1),
           "mixed resources use unit weights and reject excess weight without mutation");
-    check(weighted.remove(iron, 1) && weighted.total_weight() == 1000 &&
+    check(weighted.remove(pig_iron, 1) && weighted.total_weight() == 1000 &&
               weighted.add(moneta, 200) && weighted.total_weight() == 3000,
           "removing weighted resources releases exactly their weight");
     check(!weighted.add(helmet, std::numeric_limits<std::uint32_t>::max()) &&

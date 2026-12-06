@@ -1,0 +1,191 @@
+#include "lc1/game/world/world-snapshot.hpp"
+
+#include "lc1/game/world/game-world.hpp"
+
+#include "lc1/error.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <format>
+
+namespace lc1 {
+CharacterSnapshot const &WorldSnapshot::character(CharacterId id) const
+{
+    auto const found =
+        std::ranges::lower_bound(characters, id.value, {}, &CharacterSnapshot::keyid);
+    if (found == characters.end() || found->keyid != id.value)
+        throw Error("unknown snapshot character {}", id.value);
+    return *found;
+}
+
+CharacterSnapshot const &WorldSnapshot::player(PlayerId id) const
+{
+    return character(players.at(id).character_id);
+}
+
+Party const &WorldSnapshot::party(std::uint32_t id) const
+{
+    auto const found = std::ranges::lower_bound(parties, id, {}, &Party::keyid);
+    if (found == parties.end() || found->keyid() != id)
+        throw Error("unknown snapshot party {}", id);
+    return *found;
+}
+
+bool WorldSnapshot::can_manage_equipment(PlayerId player_id, CharacterSnapshot const &target) const
+{
+    auto const &actor = player(player_id);
+    CharacterId const target_id{target.keyid};
+    bool const target_is_player = std::ranges::any_of(
+        players, [&](auto const &entry) { return entry.second.character_id == target_id; });
+    return !actor.dead && !target.dead &&
+           party(actor.party_id)
+               .can_manage_equipment(CharacterId{actor.keyid}, target_id, target_is_player);
+}
+
+WorldSnapshot interpolate_world(WorldSnapshot const &previous, WorldSnapshot const &current,
+                                float alpha)
+{
+    assert(alpha >= 0 && alpha <= 1);
+    auto result = current;
+    for (auto &tree : result.trees) {
+        auto const old = std::ranges::find(previous.trees, tree.keyid, &Tree::keyid);
+        if (old == previous.trees.end())
+            continue;
+        if (old->instance.cuts == tree.instance.cuts)
+            tree.instance.fall_time =
+                glm::mix(old->instance.fall_time, tree.instance.fall_time, alpha);
+        for (std::size_t i = 0; i < 3; ++i)
+            tree.instance.log_offset[i] =
+                glm::mix(old->instance.log_offset[i], tree.instance.log_offset[i], alpha);
+    }
+    auto prior = previous.characters.begin();
+    for (auto &character : result.characters) {
+        while (prior != previous.characters.end() && prior->keyid < character.keyid)
+            ++prior;
+        if (prior == previous.characters.end() || prior->keyid != character.keyid)
+            continue;
+        auto const &from = prior->pose;
+        auto const to = character.pose;
+        auto &pose = character.pose;
+        pose.world_transform.position = glm::mix(from.position(), to.position(), alpha);
+        // Upright gameplay transforms rotate only around Y. Cross the yaw seam by
+        // the shortest arc; relative look angles have bounded, non-wrapping ranges.
+        pose.world_transform.rotation.y =
+            from.body_yaw() + std::remainder(to.body_yaw() - from.body_yaw(), 360.0F) * alpha;
+        pose.relative_look_yaw = glm::mix(from.look_yaw(), to.look_yaw(), alpha);
+        pose.relative_look_pitch = glm::mix(from.look_pitch(), to.look_pitch(), alpha);
+        pose.body.height = glm::mix(from.body.height, to.body.height, alpha);
+        pose.body.eye_height = glm::mix(from.body.eye_height, to.body.eye_height, alpha);
+        character.prone_amount = glm::mix(prior->prone_amount, character.prone_amount, alpha);
+        character.crouch_amount = glm::mix(prior->crouch_amount, character.crouch_amount, alpha);
+        auto const &previous_animation = prior->timed_animation;
+        auto &animation = character.timed_animation;
+        if (animation && previous_animation && animation->clip == previous_animation->clip &&
+            animation->seconds >= previous_animation->seconds)
+            animation->seconds = std::lerp(previous_animation->seconds, animation->seconds, alpha);
+    }
+    return result;
+}
+
+WorldSnapshot capture_world(GameWorld const &world)
+{
+    WorldSnapshot snapshot{.definitions = world.definitions()};
+    snapshot.trees.assign(world.trees().begin(), world.trees().end());
+    snapshot.ore_nodes.assign(world.ore_nodes().begin(), world.ore_nodes().end());
+    snapshot.dropped_items.assign(world.dropped_items().begin(), world.dropped_items().end());
+    snapshot.characters.reserve(world.characters().size());
+    for (auto const *character : world.characters()) {
+        std::string speech;
+        auto const *dialog = world.dialogs().find(*character);
+        if (dialog && dialog->speaker() == character)
+            speech = dialog->current_speech_text();
+        snapshot.characters.push_back(
+            {.keyid = character->id().value,
+             .name = character->name(),
+             .faction = world.faction(character->faction()).name(),
+             .pose = *character,
+             .model = character->shared_model_config(),
+             .attack_sequence = character->attack_sequence(),
+             .nod_sequence = character->nod_sequence(),
+             .hit_sequence = character->hit_sequence(),
+             .health = character->health(),
+             .max_health = character->max_health(),
+             .dead = character->dead(),
+             .attack_progress = character->attack_progress(),
+             .attack_direction = character->attack_direction(),
+             .attack_phase = character->attack_phase(),
+             .preparing_attack = character->preparing_attack(),
+             .pointing = character->pointing(),
+             .point_direction = character->point_direction(),
+             .running = character->running(),
+             .moving = character->moving(),
+             .crouch_amount = character->crouch_amount(),
+             .prone_amount = character->prone_amount(),
+             .reaction_time = character->reaction_time(),
+             .timed_animation = character->timed_animation(),
+             .speech = std::move(speech),
+             .dialog_partner =
+                 dialog ? std::optional{(dialog->talker() == character ? dialog->target()
+                                                                       : dialog->talker())
+                                            ->id()
+                                            .value}
+                        : std::nullopt,
+             .age = character->age(),
+             .level = character->level().value(),
+             .party_id = character->party()->keyid(),
+             .companion_order = character->companion_order(),
+             .equipment = {},
+             .main_hand = character->main_hand()
+                              ? std::optional{character->main_hand()->definition().keyid()}
+                              : std::nullopt,
+             .bag = character->bag(),
+             .flashlight_on = character->flashlight_on(),
+             .proportions = character->proportions()});
+        auto &view = snapshot.characters.back();
+        for (auto const &[slot, equipment] : character->equipment())
+            view.equipment.emplace(slot, equipment->keyid());
+    }
+    snapshot.parties.reserve(world.parties().size());
+    for (auto const &[id, party] : world.parties())
+        snapshot.parties.push_back(party);
+    for (auto const &[id, player] : world.players()) {
+        auto const &actor = *player.character;
+        auto &view =
+            snapshot.players.emplace(id, PlayerSnapshot{.character_id = actor.id()}).first->second;
+        view.tree_target = player.tree_target;
+        view.ore_target = player.ore_target;
+        view.pickup_resource = player.pickup_resource;
+        for (auto const &node : world.ore_nodes()) {
+            auto offset = node.position() - actor.position();
+            auto flat = glm::vec3{offset.x, 0, offset.z};
+            if (glm::length(offset) > 3 || glm::length(flat) < 0.001F ||
+                glm::dot(glm::normalize(flat), actor.body_heading()) < 0.70710678F)
+                continue;
+            if (node.instance.remaining)
+                view.ore_hint = "Iron deposit - use a pickaxe";
+            else if (std::ranges::any_of(node.instance.drops, [](bool v) { return v; }))
+                view.ore_hint = "Collect the remaining pig iron";
+            else
+                view.ore_hint = std::format(
+                    "Iron deposit recovers in {:.0f}s",
+                    std::ceil(node.definition.respawn_seconds - node.instance.recovery));
+            break;
+        }
+        if (player.pruning)
+            view.pruning_progress = player.pruning->elapsed / Tree::prune_duration;
+        if (player.interaction_target)
+            view.interaction_target = player.interaction_target->name();
+        if (auto const *dialog = world.dialogs().find(actor)) {
+            view.dialog = DialogSnapshot{.speaker = dialog->speaker()->name(),
+                                         .speech = std::string{dialog->current_speech_text()},
+                                         .responses = dialog->respondent() == &actor
+                                                          ? dialog->candidate_responses()
+                                                          : std::vector<std::string>{}};
+            for (std::size_t i = 0; i < view.dialog->responses.size(); ++i)
+                view.dialog->response_enabled.push_back(dialog->response_available(i));
+        }
+    }
+    return snapshot;
+}
+} // namespace lc1

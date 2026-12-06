@@ -164,13 +164,16 @@ void run(lc1::Device const &device)
     auto buffers = device.raii().allocateCommandBuffers(
         {.commandPool = *pool, .level = vk::CommandBufferLevel::ePrimary, .commandBufferCount = 1});
     lc1::CommandBuffer command_buffer{std::move(buffers.front())};
+    command_buffer.enable_timings(device);
     auto fence = device.raii().createFence({});
     std::vector<Pixel> pixels(extent.width * extent.height);
     // Re-record the same wrapper to cover invalidation of its heap binding cache.
     for (std::uint32_t frame = 0; frame < 2; ++frame) {
         command_buffer.reset();
         auto &commands = command_buffer.raii();
-        commands.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
+        command_buffer.begin(vk::CommandBufferUsageFlagBits::eOneTimeSubmit);
+        command_buffer.timing_context("test");
+        auto const timing = command_buffer.begin_timing("draw and readback");
         command_buffer.bind_descriptor_heap(heap);
         output.transition_layout(
             commands,
@@ -211,13 +214,15 @@ void run(lc1::Device const &device)
                                          .dstStageMask = vk::PipelineStageFlagBits2::eHost,
                                          .dstAccessMask = vk::AccessFlagBits2::eHostRead};
         commands.pipelineBarrier2(vk::DependencyInfo{}.setMemoryBarriers(barrier));
-        commands.end();
+        command_buffer.end_timing(timing);
+        command_buffer.end();
         vk::CommandBufferSubmitInfo const command_info{.commandBuffer = *commands};
         device.raii_queue().submit2(vk::SubmitInfo2{}.setCommandBufferInfos(command_info), *fence);
         if (device.raii().waitForFences(*fence, vk::True,
                                         std::numeric_limits<std::uint64_t>::max()) !=
             vk::Result::eSuccess)
             throw lc1::Error("descriptor heap test fence wait failed");
+        command_buffer.log_timings(0, frame + 1, 0);
         device.raii().resetFences(*fence);
         readback.getAllocation().copyToMemory(0, pixels.data(), pixels.size() * sizeof(Pixel));
         auto check = [&](std::uint32_t x, std::uint32_t y, Pixel expected) {

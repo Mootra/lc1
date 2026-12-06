@@ -60,3 +60,36 @@
     material:
       metallic: 0
       roughness: 0.9
+
+- keyid: 1007
+  attack: 10
+  range: 1.1
+  action: ChopTree
+  model:
+    path: builtin:axe
+    nodes:
+    - name: Grip
+    - name: Axe
+      parent_index: 0
+      mesh_index: 0
+    animations:
+    - name: Swing
+      channels:
+      - node: 0
+        path: Rotation
+        times: [0, 0.12, 0.28, 0.55]
+        values: [[0, 0, 0], [70, 0, 0], [-75, 0, 0], [0, 0, 0]]
+    action_animation: Swing
+    material:
+      metallic: 0.3
+      roughness: 0.6
+
+- keyid: 1008
+  attack: 10
+  range: 1.4
+  action: MineOre
+  model:
+    path: builtin:pickaxe
+    material:
+      metallic: 0.3
+      roughness: 0.6

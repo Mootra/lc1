@@ -1,3 +1,7 @@
+logging:
+  level: info
+  file: ""
+  performance: false
 enable_validation: auto
 local_player: 1
 device_filter: ""

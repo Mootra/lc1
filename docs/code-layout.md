@@ -1,18 +1,19 @@
 # 应用、游戏与引擎的代码边界
 
 目录按职责划分，CMake 目标按依赖方向连接：`lc1` → `lc1_game` → `lc1_engine`。
+应用源码位于 `lc1/`，库代码整体位于 `liblc1/`。各目录维护自己的 `CMakeLists.txt`。
 游戏类型沿用现有 `lc1` 命名空间；渲染场景类型使用 `lc1::scene`，应用入口使用 `lc1::app`。
 模块依赖概览见 [模块依赖图](module-dependencies.md)。
 
 | 位置 | CMake 目标 | 职责 |
 |---|---|---|
-| `app/main.cpp`、`app/application.*` | `lc1` | 进程入口、窗口和 Vulkan 生命周期、输入接入、交换链和每帧调度 |
-| `include/lc1/game/`、`src/game/` | `lc1_game` | 按玩法功能域划分的规则、状态、控制与表现适配代码 |
+| `lc1/main.cpp`、`lc1/application.*` | `lc1` | 进程入口、窗口和 Vulkan 生命周期、输入接入、交换链和每帧调度 |
+| `liblc1/include/lc1/game/`、`liblc1/src/game/` | `lc1_game` | 按玩法功能域划分的规则、状态、控制与表现适配代码 |
 | `game/debug/pbr-showcase.*`，分别位于上述头文件和源码目录 | `lc1_game` | 当前嵌入游戏世界的 PBR 展示，供游戏和 GPU 测试共同使用 |
-| `include/lc1/platform/`、`src/platform/` | `lc1_engine` | 窗口、设备输入与通用输入路由；类型仍使用 `lc1` 命名空间 |
+| `liblc1/include/lc1/platform/`、`liblc1/src/platform/` | `lc1_engine` | 窗口、设备输入与通用输入路由；类型仍使用 `lc1` 命名空间 |
 | 其余引擎模块，包括 `scene/`、`vk/` 及资源模块 | `lc1_engine` | 场景表达、渲染和平台能力 |
 
-`include/lc1/game/` 与 `src/game/` 使用相同的功能域子目录，便于按“要改哪个玩法”而不是
+`liblc1/include/lc1/game/` 与 `liblc1/src/game/` 使用相同的功能域子目录，便于按“要改哪个玩法”而不是
 按“controller/view/model”定位文件：
 
 | 目录 | 职责 |
@@ -46,6 +47,7 @@
 当同一个概念确实需要区分共享定义和独立状态，又没有更清楚的领域名称时，使用 `XDefinition` 和 `XState`。
 例如 `ModelDefinition` 保存节点层级与动画片段，`ModelState` 保存每个场景模型独立的姿态、播放进度和显示设置。
 调用方通过 `Model` 访问资产和状态。`Character` 与 `Recipe` 保持各自的完整语义，无需为命名拆类。
+完整对象通过 composition 组合定义与状态，不继承定义。对象可以持有或借用定义，借用期间定义必须保持有效。
 
 ## 声明与实现
 
@@ -165,7 +167,7 @@ ImGuiLayer 不启用 ImGui 键盘导航，并显式保留 `io.ConfigNavCaptureKe
 快照包含完成的 `tick`；每个 `PlayerSnapshot` 包含该玩家已消费的最新 `input_sequence` 及对应的 `input_tick`；tick 从会话零开始，
 用于描述本次模拟进度，不写入存档格式，也不是网络协议。
 多个渲染帧落在同一 tick 前时，保留最新移动/冲刺/门控状态，累加鼠标位移，
-以奇偶合并飞行和趴下切换，合并跳跃、攻击、点头、交互的按下请求并保留最后一个对话选项。同一 tick 内同类请求合并成一次；
+以奇偶合并飞行和趴下切换，合并跳跃、攻击、点头、交互的按下请求及攻击松开请求并保留最后一个对话选项。同一 tick 内同类请求合并成一次；
 一次性输入消费后清空，持续状态保持到新消息到达。装备和卸下是独立的命令。Connection 随输入一起提交命令，simulation 按每位玩家的提交顺序交给 GameWorld 执行一次。空输入保留待执行的装备命令。视角切换清除旧视角累计的观察位移。
 窗口没有可绘制的交换链图像时，Application 只释放当前本地玩家的持续控制输入，其他玩家和世界仍继续模拟。
 
@@ -232,7 +234,7 @@ FrameLoop 的帧资源在会话之后构造、之前销毁。`GameLocation` 的�
 ## 构建与验证
 
 游戏规则和表现目前仍在同一个 `lc1_game` 静态库中；这次隔离的是源码依赖与运行期构造，
-未声称已提供无图形依赖的独立构建目标。引擎不得包含游戏头文件，app/game 不包含引擎私有实现。
+未声称已提供无图形依赖的独立构建目标。引擎不得包含游戏头文件，lc1/game 不包含引擎私有实现。
 
 `lc1_game_simulation_tests` 覆盖固定 tick、无渲染推进、输入确认、一次性请求、存档、异常传递与停止回收。
 `lc1_game_world_tests` 覆盖无窗口世界装配、交互招募、跟随、存档恢复、完整时间以及
@@ -285,8 +287,8 @@ UI 按 `PlayerId` 从快照查询玩家状态，并直接读取视角和表现�
 装备槽显示角色配置中的实际装备与武器属性；护甲为当前装备护甲值之和。
 `SELECTED ITEM` 详情卡显示所选物品的大图、数量与重量；货币、材料补充用途，装备继续显示其属性。
 生命值读取角色快照；力量、敏捷、背景仍显示缺省提示，不填入示例数值。
-Equip / Unequip 通过会话向模拟线程提交值请求，规则与失败语义见 [资源与穿戴](design/resources.md)。
-角色只有主手一个武器槽；转移、丢弃和预设操作保持禁用。UI 只读取快照，不直接修改角色配置或背包。
+Equip / Unequip 通过会话向模拟线程提交值请求，规则与失败语义见 [装备与手持物品](design/equipment.md)。
+角色只有主手一个武器槽。UI 从自己的背包发出 `DropRequest`，Connection 将命令交给 simulation 消费，`GameWorld` 以当前角色绑定和背包状态结算。规则见[丢弃与拾取](design/drop-and-pick-up-resource.md#当前实现)。转移和预设操作保持禁用。UI 只读取快照，不直接修改角色配置或背包。
 
 面板打开时 `gameplay_enabled()` 返回 false，暂停玩法输入并释放第一人称鼠标捕获。
 B 的关闭操作不受 ImGui 普通键盘捕获影响，但文本输入、保存／读档窗口期间不会切换面板。
@@ -310,7 +312,8 @@ CharacterPreviewRenderer 拥有独立 Renderer、image 和 layout 状态，输�
 ## Runtime logging
 
 沿用 `spdlog` default logger。应用启动时设置 timestamp、level、thread ID，默认 Info；
-通过 `SPDLOG_LEVEL` 调整 level，命令见 [构建指南](../BUILD.md#runtime-logs)。
+通过 `logging.level` 调整 level；`logging.file` 非空才开启文件输出，
+`logging.performance` 显式开启性能采集。配置与文件轮转规则见 [构建指南](../BUILD.md#runtime-logs)。
 thread ID 用于区分主线程的 presentation 与 simulation worker；角色、玩家、队伍记录使用稳定 ID。
 
 Info 记录应用启动、配置来源、存档读写开始与成功摘要、world 装配完成、simulation 启停、

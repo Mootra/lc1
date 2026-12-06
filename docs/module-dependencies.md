@@ -7,7 +7,7 @@
 
 ```mermaid
 flowchart LR
-    app["lc1 · app/"] --> game["lc1_game · game/"]
+    app["lc1 · lc1/"] --> game["lc1_game · game/"]
     game --> engine["lc1_engine · 平台、资源、场景、Vulkan"]
     app --> backend["imgui_backend"]
     game --> imgui["ImGui"]
@@ -56,7 +56,7 @@ flowchart TD
 最终位置。`CompanionOrder` 是 `AiCharacterController` 的模式状态，由 `Party::command` 校验并下达，
 并由存档恢复；`Character` 只通过控制器查询它，不再自己实现跟随。世界按玩家绑定拥有输入值并装配 `PlayerCharacterController`，会话通过绑定句柄提交输入。世界统一通过角色更新控制器；身份边界见[玩家与多人模拟](players.md)。
 
-游戏实现位于 `include/lc1/game/` 与 `src/game/`，按 `character/`、`player/`、`world/`、
+游戏实现位于 `liblc1/include/lc1/game/` 与 `liblc1/src/game/`，按 `character/`、`player/`、`world/`、
 `physics/`、`continent/`、`party/`、`dialog/`、`session/`、`ui/`、`camera/` 功能域组织。
 `game/actions.*` 是游戏动作层，`lc1/platform/input.hpp` 是设备/模板路由层。
 输入解析、更新顺序以及对象间借用见[代码边界](code-layout.md)；角色、对话、存档分别由

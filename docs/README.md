@@ -14,7 +14,8 @@ lc1 是 C++23 / Vulkan 1.4 的本地 RPG / 策略沙盒原型。已有可行走�
 | 修改角色、移动、近战或视角 | [角色与坐标修正](character.md) | [大陆与相机设计](continent.md) |
 | 修改玩家身份、多玩家输入或观察者 | [玩家与多人模拟](players.md) | [代码边界](code-layout.md)、[存档](save-data.md) |
 | 修改设备输入、动作绑定或焦点行为 | [输入约定](input.md) | [会话时序](code-layout.md#每帧时序) |
-| 修改背包、打造、穿戴或手持工具 | [资源与穿戴](design/resources.md) | [存档](save-data.md)、[输入](input.md) |
+| 修改背包或打造 | [资源](design/resources/README.md)、[背包](design/背包物品.md) | [存档](save-data.md) |
+| 修改穿戴或手持工具 | [装备与手持物品](design/equipment.md) | [输入](input.md)、[存档](save-data.md) |
 | 修改资源加载、缓存或卸载 | [资源管理](resources.md) | [Vulkan 分层](vulkan-layers.md) |
 | 修改重力、角色碰撞或运动步长 | [角色物理](physics.md) | [角色与坐标修正](character.md) |
 | 修改地图内容或空间查询 | [世界地图结构](world-map.md) | [轮廓约定](continent-outline.md)、[地图工具](map/README.md) |

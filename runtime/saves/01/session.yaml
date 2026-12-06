@@ -2,3 +2,135 @@ players:
 - keyid: 1
   character: 1
 example: 2
+trees:
+- keyid: 1
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 6
+    - 0
+    - 26
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 2
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -18
+    - 0
+    - 24
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 3
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -26
+    - 0
+    - 40
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 4
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -18
+    - 0
+    - 56
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 5
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 18
+    - 0
+    - 60
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 6
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 76
+    - 0
+    - 88
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 7
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 84
+    - 0
+    - 152
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 8
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -80
+    - 0
+    - 152
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+
+ore_nodes:
+- keyid: 1
+  definition: {radius: 0.6, height: 2.0, respawn_seconds: 60.0}
+  instance:
+    position: [5.0, 0.0, 36.0]
+    remaining: 3
+    produced: 0
+    drops: [false, false, false]
+    recovery: 0.0
+    round: 0

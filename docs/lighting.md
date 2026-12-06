@@ -39,8 +39,8 @@ draw 时覆盖前一次 draw 的数据。camera/lights 在同一帧槽内共享�
 纹理/采样器槽位首次使用时分配，后续在等待该槽 fence 后原位写入。因此改变参数、换纹理或
 resize 不持续消耗新槽位，也不修改其他在途帧的描述符。buffer 的重复查询通过每个帧槽自己的 `DescriptorHeapCache`；会原位重写的 image 槽位
 直接持有索引，不与缓存的资源身份混用。
-主材质在一次 command recording 内按 texture/sampler 身份复用描述符；不同 draw 仍各自上传参数。
-该查找表不跨帧保留，下一帧重新读取绑定，换纹理、换 sampler 或重排 draw 后不会沿用旧绑定。
+主材质在一次 command recording 内按 texture 身份复用 image descriptors。下一帧重新读取纹理绑定，
+每个 draw 仍独立上传材质参数。
 
 `make_frame_resources` 的 object capacity 决定 frame 所需的最少 image/buffer slot 数量。
 每类 heap descriptor 的初始目标为 65,536 个 slot；image/buffer 的实际需求超过目标时按需求分配。
@@ -48,6 +48,11 @@ sampler capacity 按 `maxSamplerHeapSize` 裁剪；image 与 buffer 共用 `maxR
 计算时包含 reserved range、descriptor stride 和分区 alignment。先保留所需 buffer 的空间，
 再为 image 增加余量，剩余空间用于 buffer 余量。所需 image/buffer 无法同时容纳时在分配前明确报错。
 AS capacity 保持为 0；heap 不自动扩容，用尽后继续报告对应 heap full。
+
+材质 sampler descriptors 在每个 frame slot 内按 `SamplerCreateInfo` 共享。每次录制重建配置索引，
+复用已经分配的 slots；同配置的 draw 数量增长不会增加 sampler 数量，配置随帧变化也不会累积旧 slots。
+Renderer 的 sampler heap 预留量遵守 device 的 `maxSamplerHeapSize` 与 reserved range，
+实际不同配置超过容量时仍由分配器报错。
 
 阴影、时间累积、空间滤波和 tone mapping 也都使用 native descriptor heap。
 Frame uniforms 在当前 frame slot 上传一次 camera、lights 和 object transforms，供 HDR、DDGI 和 shadow pass 读取。
@@ -200,7 +205,7 @@ PBR GPU 测试覆盖投影、物体平移、逆转置法线、镜像/非均匀�
 ## 手持手电筒
 
 聚光灯由角色已装备的手电筒及开关状态驱动，不再固定绑定观察者；镜片位置与观察方向决定光束，
-卸下或死亡后关闭。使用与存档契约见 [资源与穿戴](design/resources.md#手电筒)。
+卸下或死亡后关闭。使用与存档契约见 [资源与穿戴](design/equipment.md#手电筒)。
 
 ## 昼夜时间
 

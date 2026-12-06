@@ -1,10 +1,9 @@
 # 存档与继续游戏
 
 角色、队伍、势力、装备和武器从 `runtime/saves/01/` 下的 YAML 读取。大陆地形、区域、地点和道路
-仍由 `Continent` 生成；存档通过 `continent` 的稳定字符串 `id` 和内容 `version` 选择大陆，不重复保存完整地图。文件相对工作目录打开，和 `shaders/` 一致；
-源码中的 `runtime/saves/01/` 和 `runtime/saves/blacksmith/` 是随游戏提供的模板。CMake 目标 `copy_saves`
-只在运行目录中对应槽位尚未创建时复制完整模板。后续构建保留已有槽位，包括手动编辑的文件。
-修改源码模板后，需另建槽位，或备份并移除旧运行槽位以重新安装模板。
+仍由 `Continent` 生成；存档通过 `continent` 的稳定字符串 `id` 和内容 `version` 选择大陆，不重复保存完整地图。文件相对工作目录打开，和 `shaders/` 一致。
+构建目录的整个 `runtime/` 链接到源码树。同一个 checkout 的各个构建目录共用 `runtime/saves/`，
+其中 `01` 和 `blacksmith` 是随游戏提供的可编辑槽位。游戏保存时会直接写入源码树；覆盖这两个槽位会修改 Git 跟踪的文件。
 
 按 F6 或调试面板里的 Save game 按钮打开命名保存窗口，输入名称后点击 Save；
 同名存档显示覆盖提示和 Overwrite save 按钮，保存成功后当前槽位切换到该名称。
@@ -71,10 +70,21 @@ Save 只负责 YAML 记录、文件读写及引用校验；GameWorld 负责运�
 | 字段 | 含义 |
 |---|---|
 | `keyid` | 资源编号，与 ResourceDefinition 共用 |
-| `action` | `MeleeAttack`、`RangedAttack`、`ToggleLight`，缺省为近战 |
+| `action` | `MeleeAttack`、`RangedAttack`、`ToggleLight`、`Torch`、`ChopTree`，缺省为近战 |
 | `attack` | 攻击力 |
 | `range` | 射程，米 |
 | `model` | 模型节点、动画、局部变换和材质，见下文 |
+
+### 树木与倒木
+
+`session.yaml` 的可选 `trees` 数组保存树木；旧存档缺少该字段时为空。
+每项包含 `keyid`、`definition` 和 `instance`：definition 保存 `trunk_radius`、`cuts_required`，
+instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和位移均为三个 float 的数组。
+可选字段 `pruned`、`detached`（三个 bool）、`collected`（三个 bool）保存去枝、各段切下和拾取。
+保留旧 `section_cuts`（两个 0..2 的计数）的读取兼容：旧状态为 `[2, 2]` 时三段均视为已切下。
+缺失时均为 false／0，兼容此前的树木存档。`log_offset` 保留旧存档已移动倒木的位置，当前不再提供拖动操作。
+保存入口检查编号唯一、数值有限、进度范围，以及未倒下不能去枝、未去枝不能分段、对应段未切下不能拾取的一致性。
+重载保留加工进度和已拾取状态。既有运行存档不会自动补入树木或斧头；新内容来自更新后的模板。
 
 ### 队伍 `parties.yaml`
 
@@ -116,7 +126,7 @@ Save 只负责 YAML 记录、文件读写及引用校验；GameWorld 负责运�
 ### 角色与武器的 `model`
 
 模型配置属于武器定义；多个角色可装备同一资源定义，外观资源共享，每个角色保持独立 scene::Model 和动画。
-资源、装备、武器的关联见 [资源与穿戴](design/resources.md)。当前种子完整示例见
+资源、装备、武器的关联见 [装备与手持物品](design/equipment.md)。当前种子完整示例见
 [`characters.yaml`](../runtime/saves/01/characters.yaml) 和 [`weapons.yaml`](../runtime/saves/01/weapons.yaml)。
 
 | 字段 | 含义与默认值 |
@@ -318,7 +328,7 @@ example: 2
 `save_data` 校验这些夹具、语义错误、进度往返、连续替换、写入失败保留旧进度及损坏进度诊断；
 命名存档回归检查槽位枚举、排序、Unicode 路径、同名覆盖、槽位独立性、非法名称与损坏进度诊断。
 `runtime_save_data` 另行检查构建树中的 `runtime/saves/01/` 能否完整加载。
-`character` 检查运行对象招募后的序列化结果，`save_template_install` 检查首次安装和重复构建保留槽位的全部职责文件。以上均为 CPU 测试，不能替代窗口内保存按钮和重启画面的实机验证。
+`character` 检查运行对象招募后的序列化结果。以上均为 CPU 测试，不能替代窗口内保存按钮和重启画面的实机验证。
 
 ## 大陆选择与内容版本
 
@@ -346,3 +356,15 @@ version: 1
 `base_walk_speed`、`run_speed_bonus` 和 `jump_height` 保存移动参数。
 `crouch_amount` 保存 0～1 的下蹲进度，缺省为 0；装配先恢复碰撞高度，再检查出生空间。
 保存不会把已缩放或下蹲后的尺寸写回 `body`。比例调整规则见[角色](character.md#巨大娘比例调整)。
+
+## 采矿点
+
+`session.yaml` 的可选 `ore_nodes` 保存矿点列表，缺省为空。每项包含 `keyid`、`definition` 与 `instance`。
+定义包含 `radius`、`height`、`respawn_seconds`；状态包含 `position`、`remaining`、`produced`、三个 `drops` 标志、已恢复秒数 `recovery`、轮次 `round` 和各掉落的世界位置 `drop_positions`。
+位置、尺寸、计数及恢复时间在 Save 入口校验。未拾取掉落随矿点保存，拾取成功才清除对应标志。游戏暂停时不推进恢复计时；读档继续原有进度。
+旧存档未记录掉落位置时保留旧位置；新采出的每份物品保存实际命中位置，读档不重新计算。
+具体产出与工具规则见 [PigIron](design/resources/pigiron.md)。
+
+### 主动丢弃物品
+
+`session.yaml` 的可选字段 `dropped_items` 保存尚未拾取的物品。每条记录包含资源编号 `resource` 和世界坐标 `position`，代表一件独立物品。旧存档缺少该字段时按空列表读取。

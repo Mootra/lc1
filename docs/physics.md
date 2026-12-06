@@ -2,7 +2,7 @@
 
 当前物理范围是直立角色在静态高度场和轴对齐体块中的运动。
 `CharacterMotion` 是实际执行求解的组件，由每个 `Character` 按值独占；代码位于
-`include/lc1/game/physics/character-motion.hpp` 与 `src/game/physics/character-motion.cpp`。
+`liblc1/include/lc1/game/physics/character-motion.hpp` 与 `liblc1/src/game/physics/character-motion.cpp`。
 角色意图、操作和玩法规则见[角色文档](character.md)，世界更新顺序见[代码边界](code-layout.md#每帧时序)。
 
 ## 所有权与输入
@@ -26,6 +26,12 @@
 
 角色构造验证身体与出生位置，再由组件尝试贴合附近可站立支撑面；空中出生保留为下落状态。
 当前角色间没有相互碰撞，也没有通用刚体、质量、摩擦或冲量模拟。
+世界更新为碰撞视图借用只读 Tree 与 OreNode span；直立树干、树桩、倒木和未拾取木段共享 Tree 提供的 AABB。
+这些体积参与身体净空、水平 sweep、上下支撑、第三人称 camera sweep 和攻击遮挡。叶片与细枝不参与碰撞。
+倒木落定后启用主干碰撞；新体积覆盖角色脚部时，角色在下一次 motion 检查前移到可站立的顶面。
+分段后 Wood 放到地面，拾取成功移除对应体积。当前不模拟倒落过程中的碰撞冲量或 rigid-body 滚动。
+矿点的显示与 AABB 共用 OreNode 的尺寸：采尽后缩为残块，恢复后还原完整矿体；参与同样的身体、支撑、镜头和射线检查。刷新时若矿体覆盖角色，沿用新体积的顶面支撑处理。采矿射线只忽略正在命中的矿点，其余矿点仍遮挡攻击。掉落生铁不新增身体碰撞。
+砍伐和交互规则见 [斧头与倒木](design/resources/wood.md#斧头砍伐与倒木)。
 
 ## 配置与时间
 

@@ -344,7 +344,8 @@ void equipment_and_tool_messages()
         }
     for (auto &state : data.characters)
         if (state.keyid == id)
-            state.bag = {{game::flashlight.keyid, 1}, {game::iron_helmet.keyid, 1}};
+            state.bag = {
+                {game::flashlight.keyid, 1}, {game::iron_helmet.keyid, 1}, {game::wood.keyid, 3}};
     Save::write(slot.directory, data);
     GameSimulation simulation{Save{slot.directory}, "dialogs/catalog.yaml", "runtime/assets"};
     auto connection = simulation.connect(PlayerId{1});
@@ -375,11 +376,59 @@ void equipment_and_tool_messages()
         wait_for(simulation, [&](auto const &state) { return state.tick >= lit->tick + 2; });
     check(lit->player(PlayerId{1}).flashlight_on && later->player(PlayerId{1}).flashlight_on,
           "left-click tool use survives release and is consumed once");
+    connection.submit({}, {}, DropRequest{CharacterId{id}, {game::wood.keyid, 1}});
+    connection.submit({}, {}, DropRequest{CharacterId{id}, {game::wood.keyid, 1}});
+    auto const after_drop = connection.submit({});
+    auto const dropped = wait_for(simulation, [&](auto const &state) {
+        return state.players.at(PlayerId{1}).input_sequence >= after_drop.sequence &&
+               state.tick >= after_drop.tick + 2;
+    });
+    check(dropped->dropped_items.size() == 2 &&
+              dropped->player(PlayerId{1}).bag.quantity_of(game::wood.keyid) == 1,
+          "queued discards survive an empty input frame and each applies once");
+
     auto const save_data = simulation.save_data().get();
     auto const saved_player =
         std::ranges::find(save_data.characters, id, &SerializedCharacter::keyid);
     check(saved_player != save_data.characters.end() && saved_player->flashlight_on.value(),
           "worker save includes flashlight switch state");
+}
+
+void prepared_attack_input()
+{
+    TestSaveSlot slot;
+    lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml",
+                                   "runtime/assets"};
+    auto connection = simulation.connect(lc1::PlayerId{1});
+    lc1::PlayerControls input;
+    input.view.mouse_enabled = true;
+    input.view.look_delta = {-20, 0};
+    input.swing_weapon = true;
+    input.hold_attack = true;
+    auto const pressed = connection.submit(input);
+    auto const prepared = wait_for(simulation, [&](auto const &state) {
+        return state.players.at(lc1::PlayerId{1}).input_sequence >= pressed.sequence &&
+               state.tick >= pressed.tick + 20;
+    });
+    auto const &actor = prepared->player(lc1::PlayerId{1});
+    check(actor.preparing_attack && actor.attack_direction == lc1::AttackDirection::Left &&
+              actor.attack_phase == 0,
+          "simulation holds the selected attack at the end of windup across ticks");
+    input.view.look_delta = {};
+    input.swing_weapon = false;
+    input.hold_attack = false;
+    input.release_attack = true;
+    connection.submit(input);
+    input.release_attack = false;
+    auto const released = connection.submit(input);
+    auto const completed = wait_for(simulation, [&](auto const &state) {
+        return state.players.at(lc1::PlayerId{1}).input_sequence >= released.sequence &&
+               state.tick >= released.tick + 65;
+    });
+    auto const &after = completed->player(lc1::PlayerId{1});
+    check(!after.preparing_attack && after.attack_progress == 1 &&
+              after.attack_sequence == actor.attack_sequence,
+          "release survives subsequent frames and completes the prepared attack once");
 }
 
 void failure_and_shutdown()
@@ -430,6 +479,7 @@ int main()
         one_shot_inputs();
         independent_players();
         equipment_and_tool_messages();
+        prepared_attack_input();
         failure_and_shutdown();
         std::cout << "game simulation tests passed\n";
     }

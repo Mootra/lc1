@@ -1,0 +1,57 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <glm/glm.hpp>
+#include <optional>
+#include <rfl/DefaultVal.hpp>
+#include <vector>
+
+namespace lc1 {
+
+struct TreeDefinition {
+    float trunk_radius = 0.35F;
+    std::uint32_t cuts_required = 4;
+};
+
+struct TreeInstance {
+    std::array<float, 3> position{};
+    std::uint32_t cuts = 0;
+    float fall_time = 0;
+    std::array<float, 3> log_offset{};
+    rfl::DefaultVal<bool> pruned{false};
+    rfl::DefaultVal<std::array<unsigned, 2>> section_cuts{};
+    rfl::DefaultVal<std::array<bool, 3>> collected{};
+    rfl::DefaultVal<std::array<bool, 3>> detached{};
+};
+
+struct TreeBounds {
+    glm::vec3 min, max;
+};
+
+enum class TreeInteractionAction { Prune, Cut, Collect };
+
+struct TreeInteraction {
+    std::uint32_t tree;
+    TreeInteractionAction action;
+    unsigned section = 0;
+};
+
+// Save and snapshot values. The world owns each tree and its independent state.
+struct Tree {
+    static constexpr float prune_duration = 2;
+    static constexpr float fall_duration = 4; // Authored oak Fell animation.
+    std::uint32_t keyid;
+    TreeDefinition definition;
+    TreeInstance instance;
+
+    glm::vec3 position() const;
+    glm::vec3 grip_position() const;
+    bool fallen() const;
+    bool segmented() const;
+    bool section_detached(unsigned section) const;
+    glm::vec3 section_position(unsigned section) const;
+    std::vector<TreeBounds> collision_boxes() const;
+};
+
+} // namespace lc1

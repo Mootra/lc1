@@ -4,13 +4,15 @@ CMakeUserPresets.json
 
 # editor / tooling
 .cache/
-compile_commands.json
+.clice/
 .vscode/
 .vs/
 .idea/
 *.user
+compile_commands.json
 
-# Staged save records
+# Local settings and staged save records
+runtime/user-settings.yaml
 runtime/saves/*/*.yaml.tmp
 runtime/saves/*/.save-ready/
 

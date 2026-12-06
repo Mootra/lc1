@@ -4,14 +4,16 @@ nodes:
   - id: greeting
     speaker: Target
     respondent: Talker
-    text: "Need some smithing? I can forge an Iron Helmet."
+    text: "Need some smithing? I can process pig iron or forge an Iron Helmet."
     choices:
       - {id: ask, text: "Can you forge an Iron Helmet for me?", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: offer}
       - {id: goodbye, text: "Goodbye.", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
+      - {id: process, text: "Process pig iron.", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: process_offer}
+      - {id: salvage, text: "Salvage equipment.", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}
   - id: offer
     speaker: Target
     respondent: Talker
-    text: "One Iron Helmet costs 1 PigIron, 1 Wood and 5 moneta. I need all three, and room in your bag, before I can begin."
+    text: "Here is the Iron Helmet recipe. I need the materials, fee and room in your bag."
     choices:
       - {id: forge, text: "Here are the materials and fee. Forge it.", condition: Always, action: Craft, recipe: iron_helmet, customer: Talker, recruiter: Talker, npc_priority: 0, next: forged}
       - {id: cancel, text: "Not now.", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
@@ -21,3 +23,42 @@ nodes:
     text: "Your Iron Helmet is ready. It is in your bag."
     choices:
       - {id: thanks, text: "Thank you.", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: end}
+  - id: process_offer
+    speaker: Target
+    respondent: Talker
+    text: "I can process one batch."
+    choices:
+      - {id: process_confirm, text: "Confirm processing.", condition: Always, action: Craft, recipe: process_iron, show_unavailable: true, customer: Talker, recruiter: Talker, npc_priority: 0, next: processed}
+      - {id: cancel, text: "Back.", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+  - id: processed
+    speaker: Target
+    respondent: Talker
+    text: "Processing complete. The iron is in your bag."
+    choices:
+      - {id: again, text: "Process another batch.", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: process_offer}
+      - {id: back, text: "Back.", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+  - id: salvage_select
+    speaker: Target
+    respondent: Talker
+    text: "Choose how many helmets to salvage."
+    salvage_item: 4
+    choices:
+      - {id: review, text: "Salvage selected.", condition: Always, action: SalvageReview, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_confirm}
+      - {id: more, text: "Add one.", condition: Always, action: SalvageMore, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: less, text: "Remove one.", condition: Always, action: SalvageLess, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: back, text: "Back.", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+  - id: salvage_confirm
+    speaker: Target
+    respondent: Talker
+    text: "Salvaged equipment cannot be recovered."
+    salvage_item: 4
+    choices:
+      - {id: confirm, text: "Confirm salvage.", condition: Always, action: Salvage, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvaged}
+      - {id: cancel, text: "Cancel.", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: salvage_select}
+  - id: salvaged
+    speaker: Target
+    respondent: Talker
+    text: "Salvage complete. You received {salvage_reward} Moneta."
+    choices:
+      - {id: again, text: "Salvage more equipment.", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: back, text: "Back.", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}

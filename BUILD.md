@@ -61,9 +61,7 @@ A checkout made with LFS smudging disabled contains text pointers instead of usa
 resources; run `git lfs pull` before building or running the game. See
 [resource versioning](docs/resources.md#资源版本管理git-lfs) for the tracking policy.
 Runtime resources are grouped under `models/`, `textures/`, and `fonts/`.
-Unreferenced local resources live under `runtime/assets/unused/`, which is ignored
-by Git and excluded from build output. Builds recreate only the generated assets
-directory so removed resources cannot remain as stale copies.
+Unreferenced local resources live under `runtime/assets/unused/`, which Git ignores.
 The prepared Rumble variant and atlas are included. After changing `models/rumble/source.glb`,
 run `python scripts/prepare-rumble.py` and commit the updated generated assets together.
 
@@ -103,8 +101,10 @@ suit your machine.
    an existing `conan.lock` changes. CMake automatically reconfigures when its inputs
    change; unchanged builds do not explicitly rerun configuration. CMake compiles `lc1_engine`, `lc1_game`, and the `lc1`
    executable, and invokes Slang to generate SPIR-V.
-4. The build also copies assets and dialogue files and installs save templates
-   only when the destination slot directory does not exist. Existing slots preserve all saved files.
+4. CMake configuration links the entire build-tree `runtime/` to the checkout's
+   `runtime/`. Builds from the same checkout share assets, configuration, saves, and
+   user settings. CMake moves any existing build-tree runtime directory to
+   `<build-dir>.runtime-backup` so old saves can be recovered.
 
 [conanfile.py](conanfile.py) manages the main dependencies, including Vulkan-Headers,
 GLFW, GLM, ImGui, model/texture loading, fonts, audio, and YAML support. CMake
@@ -117,10 +117,7 @@ Each target platform and build type has a separate directory, for example:
 build/linux-x86_64/Debug/
 ├── generators/          # Conan toolchain, presets, conanrun.sh, etc.
 ├── shaders/             # Generated shader interfaces and .spv files
-├── runtime/
-│   ├── assets/          # External assets copied from the source tree
-│   ├── dialogs/         # Dialogue data
-│   └── saves/           # Saved games, initialized from templates
+├── runtime -> <checkout>/runtime  # Shared checkout runtime
 ├── compile_commands.json
 └── lc1
 ```
@@ -165,8 +162,8 @@ cd build/linux-x86_64/Debug
 
 ### Startup configuration
 
-Edit [runtime/config.yaml](runtime/config.yaml) to change startup settings. CMake copies
-it to the build tree. Use `make run ARGS='--config-file /absolute/path/custom.yaml'`
+Edit [runtime/config.yaml](runtime/config.yaml) to change startup settings for build trees
+linked to this checkout. Use `make run ARGS='--config-file /absolute/path/custom.yaml'`
 to select a complete alternate file. `make run-gdb` accepts the same argument.
 Relative paths, including the config file path, resolve from the process working
 directory. `make run` uses the build directory, including for Release.
@@ -242,18 +239,34 @@ lc1.exe
 
 ## Runtime logs
 
-The application defaults to Info. Log lines include a timestamp, level and thread ID.
-Set `SPDLOG_LEVEL=debug` for save records, AI/controller bindings, model loading and combat details:
+Configure logging in `runtime/config.yaml` (or the complete file selected by
+`--config-file`). Changes take effect after restart:
 
-```sh
-cd build/linux-x86_64/Debug
-. ./generators/conanrun.sh
-SPDLOG_LEVEL=debug ./lc1 > lc1-debug.log 2>&1
+```yaml
+logging:
+  level: info
+  file: ""
+  performance: false
 ```
 
-Use `SPDLOG_LEVEL=info` for normal operation. Trace includes per-draw diagnostics and can be very noisy.
-Logs go to the console; shell redirection above retains a file. Runtime log ownership and event levels
-are described in [Code layout](docs/code-layout.md#runtime-logging).
+`level` accepts `trace`, `debug`, `info`, `warn`, `error`, `critical`, or `off`.
+It controls both console and file output. `SPDLOG_LEVEL` is no longer read.
+The default disables file output and performance diagnostics. To collect a
+performance reproduction, set `level: debug`, `file: logs/lc1.log`, and
+`performance: true`. A debug level alone does not enable performance collection.
+
+A nonempty file path enables append-only file output alongside the console.
+Relative paths resolve from the process working directory (the build directory
+with `make run`). Files rotate at 10 MiB with three backup files. Logs flush once
+per second and immediately for warnings or higher levels. Startup configuration
+errors before logging is configured are printed only to the console.
+
+Detailed GPU/pass timings and frame `PROBE` summaries use Debug and require
+`performance: true`; slow fence warnings remain Warn regardless of that switch.
+Trace includes per-draw diagnostics and can be very noisy. Timestamp, level and
+thread ID appear on every log line. See [Runtime logging](docs/code-layout.md#runtime-logging)
+for event ownership and [Frame timing diagnostics](docs/vulkan-minimal.md#frame-timing-diagnostics)
+for interpreting timings.
 
 ## Tests and optional configuration
 
@@ -279,6 +292,10 @@ cd build/linux-x86_64/Debug
 `./lc1_pbr_tests --inventory` checks every catalog item for visible 3D geometry and transparent background, then renders
 the character/item preview through the real ImGui Vulkan backend
 and writes `artifacts/inventory.ppm` for layout review. It requires the normal validation-enabled GPU environment.
+
+`./lc1_pbr_tests --materials` checks material mutation, texture sampling and normal maps at 1x and 4x MSAA.
+
+`./lc1_pbr_tests --trees` checks axe rendering and captures oak cut stages, felling and dragging in `artifacts/tree-stage-*.ppm`.
 
 Other explicit GPU targets are `lc1_temporal_shadow_tests`, `lc1_shadow_path_tests`,
 `lc1_descriptor_heap_tests`, and `lc1_descriptor_heap_bulk_tests`. See the
@@ -308,20 +325,48 @@ explicitly to restore the previous behavior.
 - **Debug cannot find validation layers:** confirm that the Conan runtime
   environment was loaded from the build directory, then check that the layer
   dependency was installed.
-- **Missing assets or a failed directory copy:** check that `runtime/assets/`
-  exists and contains the required files. `game_config.asset_root` affects runtime loading;
-  the build still copies that directory from the source tree.
+- **Missing assets:** check that the build tree's `runtime` symlink resolves
+  and that the checkout contains the required files. `game_config.asset_root`
+  selects the asset path at runtime.
+- **Symlink creation fails on Windows:** configure from a terminal with permission
+  to create symlinks.
 - **Duplicate presets or missing preset includes:** inspect the generated
   `CMakeUserPresets.json`. After changing preset generation, rerun Conan installation
   for every included platform and build type.
 - **Cleaning:** `make clean` deletes all of `build/`, including every platform's
-  output, the Wine prefix, and saved progress in build trees. Back up saves you want
-  to keep before cleaning. The Conan package cache is unaffected.
+  output and the Wine prefix. Active saves live in the checkout's `runtime/saves/`.
 
 See the [CI documentation](docs/ci.md) (Chinese) for platform coverage, dependency
 installation policies, and validation scope; consult the
 [workflow](.github/workflows/ci.yml) for the actual commands. CI builds and CPU tests
 do not include launching the game or validating GPU rendering.
+
+## CMake conventions
+
+See the [CMake conventions](docs/develop/cmake-conventions.md) for the shared
+rules. Toolchain checks and compiler options are in
+[cmake/CompilerOptions.cmake](cmake/CompilerOptions.cmake).
+
+- The root [CMakeLists.txt](CMakeLists.txt) adds the
+  [library](liblc1/CMakeLists.txt) and [application](lc1/CMakeLists.txt)
+  directories and configures the runtime link. List sources explicitly on
+  their owning target.
+  Shader generation lives in [shaders/](shaders/), and third-party integration
+  lives in [third-party/](third-party/).
+- Link dependencies through CMake targets supplied by `find_package` or
+  `FetchContent`. Declare includes, definitions, and flags with `target_*` commands.
+  Use `PRIVATE` for implementation requirements, `PUBLIC` for requirements shared
+  with consumers, and `INTERFACE` for consumer-only requirements. Directory-wide
+  settings cover shared toolchain requirements such as UTF-8, large COFF objects,
+  and ASan instrumentation.
+- Declare generated files as custom command outputs and connect their producers
+  to the targets that consume them. A named executable build prepares its own
+  generated inputs, including shaders.
+- The root adds [tests/](tests/CMakeLists.txt) with `add_subdirectory(tests)`
+  under `BUILD_TESTING`. Test executables go next to the application by default.
+  Register CPU tests with `add_test` and give them the application build directory
+  or their fixture directory as `WORKING_DIRECTORY`. GPU integration executables
+  are explicit build targets with `EXCLUDE_FROM_ALL`.
 
 ## Dependency maintenance constraints
 

@@ -1,4 +1,4 @@
-#include "../app/graphics-settings.hpp"
+#include "../lc1/graphics-settings.hpp"
 #include "lc1/error.hpp"
 #include <chrono>
 #include <fstream>

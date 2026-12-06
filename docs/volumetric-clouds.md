@@ -11,9 +11,9 @@
 
 | 组件 | 位置 | 职责 |
 |---|---|---|
-| `CloudSettings` | `include/lc1/vk/render/volumetric-clouds.hpp` | 高度、覆盖率、密度、风、光学与步进参数 |
+| `CloudSettings` | `liblc1/include/lc1/vk/render/volumetric-clouds.hpp` | 高度、覆盖率、密度、风、光学与步进参数 |
 | `make_cloud_shape_noise()` | `src/cloud-noise.cpp` | 生成可平铺的 Perlin-Worley R8 体数据，纯 CPU、确定性 |
-| `VolumetricCloudRenderer` | `src/vk/render/volumetric-clouds.cpp` | 持有形态、细节体纹理与两个 shader，注册并录制两个 pass |
+| `VolumetricCloudRenderer` | `liblc1/src/vk/render/volumetric-clouds.cpp` | 持有形态、细节体纹理与两个 shader，注册并录制两个 pass |
 | `shaders/clouds.slang` | 视线步进 + 光照步进 | 输出 `float4(辐亮度, 透射率)` |
 | `shaders/clouds-composite.slang` | 合成 | 输出 `cloud.rgb + cloud.a * scene.rgb` |
 

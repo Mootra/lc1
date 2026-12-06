@@ -37,6 +37,10 @@
   companion_order: None
   bag_capacity: 20000
   bag:
+  - keyid: 1008
+    quantity: 1
+  - keyid: 1007
+    quantity: 1
   - keyid: 1
     quantity: 10
   - keyid: 2
@@ -136,9 +140,11 @@
   party: 6
   level: 1
   equipment: []
-  main_hand: 1001
+  main_hand: 1007
   model:
     path: models/characters/runtime/villager.glb
+    eyes_offset:
+      rotation_degrees: [0, 180, 0]
     first_person_hidden_nodes: [head]
   x: -3
   y: 0
@@ -149,7 +155,9 @@
   patrol: true
   companion_order: None
   bag_capacity: 10000
-  bag: []
+  bag:
+  - keyid: 1001
+    quantity: 1
   health_lost: 0.0
   flashlight_on: false
 
