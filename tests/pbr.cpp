@@ -2022,6 +2022,41 @@ void tree_test(lc1::Device const &device)
     state.characters.front().pose.world_transform.position = {5, 0, 27};
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
+    auto villager = std::ranges::find_if(state.characters, [](auto const &actor) {
+        return actor.model->path.value() == "models/characters/runtime/villager.glb";
+    });
+    check(villager != state.characters.end(), "villager fixture has an authored weapon grip");
+    auto const grip =
+        presentation.character_model(villager->keyid).state.definition().find_node("RightHandGrip");
+    check(grip.has_value(), "villager has an authored grip");
+    auto const initial_villager = *villager;
+    villager->timed_animation.reset();
+    for (auto weapon : {1001U, 1007U, 1008U}) {
+        villager->main_hand = weapon;
+        villager->attack_direction = lc1::AttackDirection::Thrust;
+        for (float phase : {-0.5F, 0.0F, 0.5F, 1.0F, 1.5F}) {
+            villager->attack_phase = phase;
+            auto const time =
+                phase < 0 ? lc1::combat::windup * (phase + 1)
+                : phase <= 1
+                    ? glm::mix(lc1::combat::windup, lc1::combat::active_end, phase)
+                    : glm::mix(lc1::combat::active_end, lc1::combat::swing_duration, phase - 1);
+            villager->attack_progress = time / lc1::combat::swing_duration;
+            ++villager->attack_sequence;
+            presentation.update(0, {});
+            auto const &body = presentation.character_model(villager->keyid);
+            auto const *held = presentation.weapon_model(villager->keyid);
+            check(held != nullptr, "thrust weapon is visible");
+            check(glm::length(glm::vec3{held->state.world_transform[3] -
+                                        body.node_world_matrix(*grip)[3]}) < 0.001F,
+                  "thrust weapon stays in the animated grip throughout the attack");
+            if (phase >= 0 && phase <= 1)
+                check(glm::dot(glm::normalize(glm::vec3{held->state.world_transform[1]}),
+                               villager->pose.heading()) > .999F,
+                      "thrust weapon points forward during the strike");
+        }
+    }
+    *villager = initial_villager;
     lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e1};
     auto frame = renderer.make_frame_resources(presentation.object_capacity());
     lc1::scene::FpsCamera camera;
@@ -2073,33 +2108,6 @@ void tree_test(lc1::Device const &device)
             frame.material_sampler_configs.size() == 1 && frame.material_sampler_slots.size() == 1,
             "shared material sampler configuration uses one reusable slot across draws and frames");
     }
-    for (auto weapon : {1007U, 1008U})
-        for (float phase : {0.0F, 0.5F, 1.0F}) {
-            auto &actor = state.characters.front();
-            actor.main_hand = weapon;
-            actor.attack_direction = lc1::AttackDirection::Thrust;
-            actor.attack_progress = 0.4F;
-            actor.attack_phase = phase;
-            presentation.update(0, {});
-            auto const *model = presentation.weapon_model(player_id);
-            auto const range = state.definitions->weapons.at(weapon).property().range;
-            auto const displayed_tip =
-                glm::vec3{model->state.world_transform * glm::vec4{0, range, 0, 1}};
-            auto const origin =
-                actor.pose.position() +
-                glm::vec3{0, actor.pose.body.height * lc1::combat::grip_height_scale, 0};
-            auto const expected_tip =
-                origin +
-                actor.pose.heading() * range *
-                    glm::length(lc1::combat::blade_endpoint(lc1::AttackDirection::Thrust, phase));
-            check(glm::length(displayed_tip - expected_tip) < 0.001F,
-                  "axe and pickaxe thrust presentation aligns with the simulation blade endpoint");
-        }
-    auto villager = std::ranges::find_if(state.characters, [](auto const &actor) {
-        return actor.model->path.value() == "models/characters/runtime/villager.glb";
-    });
-    check(villager != state.characters.end(),
-          "villager fixture exists for overhead grip regression");
     villager->main_hand = 1007;
     villager->timed_animation.reset();
     villager->attack_direction = lc1::AttackDirection::Overhead;
@@ -2118,8 +2126,6 @@ void tree_test(lc1::Device const &device)
         ++villager->attack_sequence;
         presentation.update(0, {});
         auto const &body = presentation.character_model(villager->keyid);
-        auto const grip = body.state.definition().find_node("RightHandGrip");
-        check(grip.has_value(), "villager has an authored grip");
         auto const hand = glm::vec3{body.node_world_matrix(*grip)[3]};
         auto const weapon =
             glm::vec3{presentation.weapon_model(villager->keyid)->state.world_transform[3]};

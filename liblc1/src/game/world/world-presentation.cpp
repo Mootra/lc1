@@ -565,15 +565,6 @@ void WorldPresentation::update_instances()
                     glm::angleAxis(glm::radians(state.pose.body_yaw()), glm::vec3{0, 1, 0});
                 orientation =
                     glm::mat4_cast(yaw * glm::rotation(glm::vec3{0, 1, 0}, glm::normalize(blade)));
-                if (state.attack_direction == AttackDirection::Thrust) {
-                    auto const range =
-                        world_->definitions->weapons.at(*state.main_hand).property().range;
-                    // Match the simulation sweep origin instead of the animated hand's lateral
-                    // offset.
-                    hand = state.pose.position() +
-                           glm::vec3{0, state.pose.body.height * combat::grip_height_scale, 0} +
-                           yaw * glm::vec3{0, 0, range * (1 - glm::length(blade))};
-                }
                 models.weapon->model->state.reset_pose();
             }
             models.weapon->model->state.world_transform =
