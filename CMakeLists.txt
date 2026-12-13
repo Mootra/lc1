@@ -324,7 +324,13 @@ add_library(lc1_game STATIC
     src/game/session/game-session.cpp
     src/game/session/save.cpp
 
+    src/game/ui/character-panel.cpp
+    src/game/ui/debug-panel.cpp
+    src/game/ui/equipment-panel.cpp
     src/game/ui/game-ui.cpp
+    src/game/ui/hud.cpp
+    src/game/ui/item-list.cpp
+    src/game/ui/widgets.cpp
     src/game/ui/music-browser.cpp
 
     src/game/debug/pbr-showcase.cpp

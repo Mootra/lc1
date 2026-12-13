@@ -1,61 +1,14 @@
 #pragma once
 
-#include "lc1/game/player/equipment-request.hpp"
-#include "lc1/game/player/player-character-controller.hpp"
-#include "lc1/game/world/world-snapshot.hpp"
-#include "lc1/platform/window.hpp"
+#include "lc1/game/ui/character-panel.hpp"
+#include "lc1/game/ui/game-ui-context.hpp"
 #include "lc1/vk/render/text-pass.hpp"
-#include "lc1/vk/render/volumetric-clouds.hpp"
 #include "lc1/vk/resources/gpu-font.hpp"
 #include <array>
 #include <filesystem>
-#include <optional>
-#include <span>
 
 namespace lc1 {
-class MusicBrowser;
-struct FogSettings;
-class PlayerView;
-class WorldPresentation;
 struct GameLocation;
-
-struct GameUiContext {
-    WorldSnapshot const &world;
-    PlayerId player_id;
-    WorldPresentation const &presentation;
-    PlayerView const &player_view;
-    Window const &window;
-    MusicBrowser &music;
-    std::span<std::string const> saves;
-    std::string_view current_save;
-    float debug_flight_speed = 1;
-    // Live renderer configuration; null when the caller does not render clouds.
-    CloudSettings *clouds = nullptr;
-    FogSettings *fog = nullptr;
-    std::uint64_t character_preview_texture = 0;
-};
-
-struct GameUiActions {
-    std::optional<std::string> save;
-    std::optional<std::string> load;
-    bool refresh_saves = false;
-    bool start = false;
-    bool quit = false;
-    std::optional<float> volume;
-    std::optional<float> time_rate;
-    std::optional<int> grass_density;
-    std::optional<float> debug_flight_speed;
-    std::optional<EquipmentRequest> equipment;
-    std::optional<CharacterId> control_target;
-    std::optional<ProportionsRequest> proportions;
-};
-
-struct CharacterPreviewRequest {
-    CharacterId character;
-    float yaw;
-    float zoom;
-    std::optional<std::uint32_t> resource;
-};
 
 class GameUi {
   public:
@@ -91,7 +44,7 @@ class GameUi {
                                               GameLocation location) const;
 
   private:
-    void player_info(GameUiContext const &info, GameUiActions &actions);
+    void debug_panel(GameUiContext const &info, GameUiActions &actions);
     void persist_ui_scale() const;
 
     enum class State { MainMenu, InSettings, InGame };
@@ -104,19 +57,9 @@ class GameUi {
     bool save_open_ = false;
     bool load_open_ = false;
     bool player_info_opened_ = false;
-    std::optional<std::uint32_t> selected_party_;
-    std::optional<CharacterId> selected_character_;
-    std::optional<std::uint32_t> selected_resource_;
-    std::array<char, 64> inventory_search_{};
+
+    CharacterPanel character_panel_;
     std::optional<CharacterPreviewRequest> character_preview_;
-    float preview_yaw_ = -20;
-    float preview_zoom_ = 1;
-    bool preview_item_ = false;
-    int inventory_category_ = 0;
-    int selected_slot_ = -1;
-    float slot_position_ = 0;
-    float slot_target_ = 0;
-    std::vector<std::uint32_t> inventory_order_;
 };
 
 } // namespace lc1
