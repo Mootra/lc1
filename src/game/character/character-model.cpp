@@ -436,14 +436,14 @@ scene::ModelDefinition::Source make_character_model(CharacterBody const &body)
     auto const turn = glm::angleAxis(glm::radians(10.0F), glm::vec3{0, 1, 0});
     auto const opposite = glm::conjugate(turn);
     glm::quat const rest{1, 0, 0, 0};
-    scene::AnimationDefinition idle{
+    scene::AnimationClip idle{
         .name = "Idle",
         .channels = {{.node = 1,
                       .path = scene::AnimationChannel::Path::Rotation,
                       .times = {0, 1, 2, 3, 4},
                       .values = std::vector<glm::quat>{rest, turn, rest, opposite, rest}}}};
     auto const down = glm::angleAxis(glm::radians(-25.0F), glm::vec3{1, 0, 0});
-    scene::AnimationDefinition nod{
+    scene::AnimationClip nod{
         .name = "Nod",
         .channels = {{.node = 1,
                       .path = scene::AnimationChannel::Path::Rotation,

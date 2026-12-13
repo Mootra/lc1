@@ -41,7 +41,7 @@ AnimationChannel translation()
     return {.times = {0, 2}, .values = std::vector<glm::vec3>{{0, 0, 0}, {4, 0, 0}}};
 }
 
-ModelDefinition::Source animated_model(AnimationDefinition clip)
+ModelDefinition::Source animated_model(AnimationClip clip)
 {
     return {std::vector<Mesh>{},
             {{.transform = {.translation = {7, 0, 0}}},
@@ -317,7 +317,7 @@ void player_nod_clip()
 {
     auto const model = lc1::make_character_model(lc1::CharacterBody{});
     auto const clips = model.definition().animations();
-    auto const clip = std::ranges::find(clips, "Nod", &AnimationDefinition::name);
+    auto const clip = std::ranges::find(clips, "Nod", &AnimationClip::name);
     check(clip != clips.end() && clip->duration() > 0, "placeholder provides a playable nod clip");
     ModelState player{model.definition()};
     ModelState npc{model.definition()};

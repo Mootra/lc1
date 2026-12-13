@@ -102,9 +102,9 @@ struct CatalogFile {
 
 } // namespace
 
-DialogDefinition DialogDefinition::load(std::filesystem::path const &path)
+DialogScript DialogScript::load(std::filesystem::path const &path)
 {
-    auto script = read_yaml<DialogDefinition>(path);
+    auto script = read_yaml<DialogScript>(path);
     try {
         script.validate();
     }
@@ -115,7 +115,7 @@ DialogDefinition DialogDefinition::load(std::filesystem::path const &path)
     return script;
 }
 
-void DialogDefinition::validate() const
+void DialogScript::validate() const
 {
     if (version != 2)
         fail("unsupported dialog script version {}", version);
@@ -181,17 +181,17 @@ DialogCatalog::DialogCatalog(std::filesystem::path const &path)
             fail("invalid dialog distances or timing settings");
         for (auto const &source : file.scripts) {
             auto const relative = std::filesystem::path{source.file}.lexically_normal();
-            if (source.id.empty() || definitions_.contains(source.id))
+            if (source.id.empty() || scripts_.contains(source.id))
                 fail("empty or duplicate dialog id '{}'", source.id);
             if (source.file.empty() || relative.is_absolute() || relative.has_root_path() ||
                 relative == "." || std::ranges::find(relative, "..") != relative.end())
                 fail("dialog '{}' needs a relative file within the catalog directory", source.id);
-            definitions_.emplace(source.id, DialogDefinition::load(path.parent_path() / relative));
+            scripts_.emplace(source.id, DialogScript::load(path.parent_path() / relative));
         }
-        if (definitions_.empty())
+        if (scripts_.empty())
             fail("dialog catalog must contain scripts");
         for (auto const &rule : file.rules) {
-            definition(rule.dialog);
+            script(rule.dialog);
             if (rule.trigger != DialogTrigger::Interaction && rule.trigger != DialogTrigger::Nearby)
                 fail("unknown dialog trigger");
             if (rule.conditions.empty())
@@ -211,7 +211,7 @@ DialogCatalog::DialogCatalog(std::filesystem::path const &path)
 std::u32string DialogCatalog::codepoints() const
 {
     std::u32string result;
-    for (auto const &[id, script] : definitions_) {
+    for (auto const &[id, script] : scripts_) {
         for (auto const &node : script.nodes) {
             result.append(text::decode_utf8(node.text));
             for (auto const &choice : node.choices)
@@ -221,10 +221,10 @@ std::u32string DialogCatalog::codepoints() const
     return result;
 }
 
-DialogDefinition const &DialogCatalog::definition(std::string_view id) const
+DialogScript const &DialogCatalog::script(std::string_view id) const
 {
-    auto const found = definitions_.find(id);
-    if (found == definitions_.end())
+    auto const found = scripts_.find(id);
+    if (found == scripts_.end())
         fail("unknown dialog id '{}'", id);
     return found->second;
 }
@@ -242,7 +242,7 @@ std::string_view DialogCatalog::select(Character const &talker, Character const 
     return {};
 }
 
-Dialog::Dialog(DialogDefinition const &definition) : definition_(&definition)
+Dialog::Dialog(DialogScript const &script) : script_(&script)
 {
 }
 
@@ -252,7 +252,7 @@ bool Dialog::start(Character &talker, Character &target)
         return false;
     state_.target = &target;
     state_.talker = &talker;
-    enter(definition_->entry);
+    enter(script_->entry);
     return true;
 }
 
@@ -265,14 +265,14 @@ Character *Dialog::speaker() const
 {
     if (!state_.target)
         return nullptr;
-    auto const &node = definition_->nodes[state_.node_index];
+    auto const &node = script_->nodes[state_.node_index];
     return participant(state_.pending_choice ? node.respondent : node.speaker);
 }
 
 Character *Dialog::respondent() const
 {
     return state_.target && !state_.pending_choice
-               ? participant(definition_->nodes[state_.node_index].respondent)
+               ? participant(script_->nodes[state_.node_index].respondent)
                : nullptr;
 }
 
@@ -310,7 +310,7 @@ void Dialog::respond(Character &character, int response_index)
         static_cast<std::size_t>(response_index) >= state_.visible_choices.size())
         return;
     auto const choice_index = state_.visible_choices[response_index];
-    auto const &choice = definition_->nodes[state_.node_index].choices[choice_index];
+    auto const &choice = script_->nodes[state_.node_index].choices[choice_index];
     // Resolve the previously displayed choice before checking its current eligibility.
     if (!available(choice)) {
         refresh();
@@ -354,8 +354,7 @@ void Dialog::update(float delta_seconds, bool automatic_response, float line_sec
         return;
     // At most one transition per update, even after a long frame.
     if (state_.pending_choice) {
-        auto const &next =
-            definition_->nodes[state_.node_index].choices[*state_.pending_choice].next;
+        auto const &next = script_->nodes[state_.node_index].choices[*state_.pending_choice].next;
         if (next == "end")
             clear();
         else
@@ -366,7 +365,7 @@ void Dialog::update(float delta_seconds, bool automatic_response, float line_sec
         return;
     refresh();
     std::size_t best = 0;
-    auto const &choices = definition_->nodes[state_.node_index].choices;
+    auto const &choices = script_->nodes[state_.node_index].choices;
     for (std::size_t i = 1; i < state_.visible_choices.size(); ++i)
         if (choices[state_.visible_choices[i]].npc_priority >
             choices[state_.visible_choices[best]].npc_priority)
@@ -376,8 +375,8 @@ void Dialog::update(float delta_seconds, bool automatic_response, float line_sec
 
 void Dialog::enter(std::string_view node_id)
 {
-    auto const node = std::ranges::find(definition_->nodes, node_id, &DialogNode::id);
-    state_.node_index = static_cast<std::size_t>(node - definition_->nodes.begin());
+    auto const node = std::ranges::find(script_->nodes, node_id, &DialogNode::id);
+    state_.node_index = static_cast<std::size_t>(node - script_->nodes.begin());
     state_.pending_choice.reset();
     refresh();
 }
@@ -404,7 +403,7 @@ std::string Dialog::expand(std::string_view text) const
 
 void Dialog::refresh()
 {
-    auto const &node = definition_->nodes[state_.node_index];
+    auto const &node = script_->nodes[state_.node_index];
     state_.current_speech_text = expand(node.text);
     state_.candidate_responses.clear();
     state_.visible_choices.clear();
@@ -419,7 +418,7 @@ void Dialog::refresh()
 
 std::string_view Dialog::current_node_id() const
 {
-    return state_.target ? std::string_view{definition_->nodes[state_.node_index].id}
+    return state_.target ? std::string_view{script_->nodes[state_.node_index].id}
                          : std::string_view{};
 }
 
@@ -427,7 +426,7 @@ std::string_view Dialog::response_id(std::size_t index) const
 {
     if (index >= state_.visible_choices.size())
         return {};
-    return definition_->nodes[state_.node_index].choices[state_.visible_choices[index]].id;
+    return script_->nodes[state_.node_index].choices[state_.visible_choices[index]].id;
 }
 
 void Dialog::clear()
@@ -507,7 +506,7 @@ bool DialogSystem::start(Character &talker, Character &target, DialogTrigger tri
     sessions_.push_back({.id = std::string{id},
                          .talker = &talker,
                          .target = &target,
-                         .dialog = Dialog{catalog_.definition(id)}});
+                         .dialog = Dialog{catalog_.script(id)}});
     auto &session = sessions_.back();
     try {
         participant_sessions_.emplace(&talker, &session);

@@ -8,7 +8,7 @@
 
 namespace lc1::scene {
 
-struct AnimationState {
+struct AnimationPlayback {
     std::size_t animation = 0;
     double time = 0.0;
     bool looping = true;
@@ -48,7 +48,7 @@ class ModelState {
     void reset_pose();
     void play_animation(std::size_t animation, bool looping = true);
     void update_animation(float delta_seconds);
-    std::optional<AnimationState> playback() const;
+    std::optional<AnimationPlayback> playback() const;
     // Binding must belong to this instance's shared model, which has validated its indices.
     std::vector<Vertex> skin_vertices(SkinnedMesh const &mesh) const;
 
@@ -69,7 +69,7 @@ class ModelState {
   private:
     ModelDefinition const *definition_;
     std::vector<NodeTransform> local_transforms_;
-    std::optional<AnimationState> playback_;
+    std::optional<AnimationPlayback> playback_;
 };
 
 } // namespace lc1::scene

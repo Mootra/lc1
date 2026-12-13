@@ -80,7 +80,7 @@ void ModelState::play_animation(std::size_t animation, bool looping)
     for (auto const &transform : pose)
         transform.matrix();
     local_transforms_ = std::move(pose);
-    playback_ = AnimationState{.animation = animation, .looping = looping};
+    playback_ = AnimationPlayback{.animation = animation, .looping = looping};
 }
 
 void ModelState::update_animation(float delta_seconds)
@@ -151,7 +151,7 @@ std::vector<Vertex> ModelState::skin_vertices(SkinnedMesh const &mesh,
     return vertices;
 }
 
-std::optional<AnimationState> ModelState::playback() const
+std::optional<AnimationPlayback> ModelState::playback() const
 {
     return playback_;
 }

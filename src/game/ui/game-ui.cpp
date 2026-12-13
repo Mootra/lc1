@@ -275,10 +275,10 @@ void item_summary(game::ResourceDefinition const &resource, std::uint32_t quanti
     ImGui::EndGroup();
 }
 
-std::vector<game::ResourceState> inventory_items(game::Bag const &bag, int category,
+std::vector<game::ResourceStack> inventory_items(game::Bag const &bag, int category,
                                                  std::vector<std::uint32_t> const &order)
 {
-    std::vector<game::ResourceState> items;
+    std::vector<game::ResourceStack> items;
     for (auto const &[keyid, quantity] : bag.quantities()) {
         auto const *resource = game::find_resource(keyid);
         bool const equipment = resource->category == game::ResourceCategory::Equipment;
@@ -372,7 +372,7 @@ game::ResourceDefinition const *inventory_panel(CharacterSnapshot const &person,
                     if (auto const *payload = ImGui::AcceptDragDropPayload("INVENTORY_ORDER")) {
                         auto const source = *static_cast<std::uint32_t const *>(payload->Data);
                         if (source != item.keyid &&
-                            std::ranges::find(items, source, &game::ResourceState::keyid) !=
+                            std::ranges::find(items, source, &game::ResourceStack::keyid) !=
                                 items.end()) {
                             order.clear();
                             for (auto const &entry : items)

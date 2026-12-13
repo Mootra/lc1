@@ -21,7 +21,7 @@ struct AnimationChannel {
     std::variant<std::vector<glm::vec3>, std::vector<glm::quat>> values;
 };
 
-struct AnimationDefinition {
+struct AnimationClip {
     std::string name{};
     std::vector<AnimationChannel> channels;
 

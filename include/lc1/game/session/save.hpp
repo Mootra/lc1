@@ -81,7 +81,7 @@ struct SerializedSession {
     std::uint32_t example; // 0 means this save has no AI demonstration.
 };
 
-using SerializedResourceStack = game::ResourceState;
+using SerializedResourceStack = game::ResourceStack;
 
 struct SerializedCharacter {
     std::uint32_t keyid;

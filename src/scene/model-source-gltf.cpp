@@ -465,9 +465,9 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
     if (source.scenes.empty() && std::ranges::any_of(mapping, [](auto const &v) { return !v; }))
         fail("glTF hierarchy contains an unreachable cycle");
 
-    std::vector<AnimationDefinition> animations;
+    std::vector<AnimationClip> animations;
     for (auto const &animation : source.animations) {
-        AnimationDefinition clip{.name = animation.name, .channels = {}};
+        AnimationClip clip{.name = animation.name, .channels = {}};
         for (auto const &channel : animation.channels) {
             auto const &target = element(source.nodes, channel.target_node);
             auto const mapped = mapping[static_cast<std::size_t>(channel.target_node)];

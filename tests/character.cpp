@@ -226,7 +226,7 @@ void blacksmith_forging()
     lc1::DialogCatalog catalog{"runtime/dialogs/catalog.yaml"};
     check(catalog.select(player, smith, lc1::DialogTrigger::Interaction) == "blacksmith",
           "authored smith rule takes precedence over generic interactions");
-    auto const script = lc1::DialogDefinition::load("runtime/dialogs/blacksmith.yaml");
+    auto const script = lc1::DialogScript::load("runtime/dialogs/blacksmith.yaml");
     lc1::Dialog dialog{script};
     dialog.start(player, smith);
     dialog.respond(player, 0);
@@ -342,7 +342,7 @@ void blacksmith_forging()
 void dialog_script_validation()
 {
     auto const path = std::filesystem::path{"runtime/dialogs/recruit.yaml"};
-    auto const script = lc1::DialogDefinition::load(path);
+    auto const script = lc1::DialogScript::load(path);
     auto invalid = [&](auto change, std::string_view message) {
         auto copy = script;
         change(copy);
@@ -394,7 +394,7 @@ void dialog_script_validation()
             auto output = std::ofstream{temporary.path};
             output << text;
         }
-        rejects([&] { lc1::DialogDefinition::load(temporary.path); }, message);
+        rejects([&] { lc1::DialogScript::load(temporary.path); }, message);
     };
     malformed(original + "unexpected: true\n", "unknown YAML fields are rejected");
     auto replaced = [&](std::string_view from, std::string_view to) {
@@ -411,7 +411,7 @@ void dialog_script_validation()
     malformed(replaced("        action: Recruit", "        typo: Recruit"),
               "nested unknown fields are rejected");
     malformed("nodes: [", "malformed YAML is rejected");
-    rejects([&] { lc1::DialogDefinition::load(temporary.path / "missing"); },
+    rejects([&] { lc1::DialogScript::load(temporary.path / "missing"); },
             "missing files are rejected");
 }
 
@@ -505,7 +505,7 @@ void companion_orders()
     check(lc1::serialize_character(member).companion_order == lc1::CompanionOrder::Wait,
           "wait is distinguishable from a stopped patrol");
 
-    auto const script = lc1::DialogDefinition::load("runtime/dialogs/companion.yaml");
+    auto const script = lc1::DialogScript::load("runtime/dialogs/companion.yaml");
     lc1::Dialog dialog{script};
     check(dialog.start(leader, member), "leaders can talk to their members");
     auto choose_id = [&](std::string_view id) {
@@ -590,7 +590,7 @@ void recruitment_dialog()
     npc.set_controller(&npc_ai);
 
     // Exercise authored transitions and reordered choices before changing party state.
-    auto script = lc1::DialogDefinition::load("runtime/dialogs/recruit.yaml");
+    auto script = lc1::DialogScript::load("runtime/dialogs/recruit.yaml");
     script.nodes.resize(1);
     script.nodes[0].choices[0].id = "recruit";
     script.nodes[0].choices[0].action = lc1::DialogAction::Recruit;
@@ -624,7 +624,7 @@ void recruitment_dialog()
     check(!branching.target() && branching.current_node_id().empty(),
           "goodbye in the first position does not recruit");
 
-    auto const recruitment_script = lc1::DialogDefinition::load("runtime/dialogs/recruit.yaml");
+    auto const recruitment_script = lc1::DialogScript::load("runtime/dialogs/recruit.yaml");
     lc1::Dialog dialog{recruitment_script};
     dialog.start(player, npc);
     check(dialog.target() == &npc && dialog.candidate_responses().size() == 2,
