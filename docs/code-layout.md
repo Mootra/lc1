@@ -332,10 +332,12 @@ thread ID 用于区分主线程的 presentation 与 simulation worker；角色�
 Info 记录应用启动、配置来源、选中的 GPU 和画质设置、存档读写开始与成功摘要、world 装配完成、simulation 启停、
 NPC spawn/remove、死亡、控制权转移、队伍招募与 Follow/Wait 变化。
 读写和装配的 `elapsed_ms` 使用 steady clock；成功摘要只在对应操作完成后输出，不能把开始日志当作成功。
-Debug 记录 GPU 未通过筛选的原因、窗口标题变化、视角切换和相机锁定状态变化。
+Debug 记录 GPU 未通过筛选的原因、Swapchain 创建和重建、窗口标题变化、视角切换和相机锁定状态变化。
 Debug 提供存档逐对象明细、controller/route 绑定、model cache miss 的加载路径与耗时、伤害、
 被拒绝的控制权转移原因，以及 save snapshot 对应的 tick。
 命令重复且未改变状态时不输出新的 AI order 日志；普通 tick、pose 和输入更新不增加日志。
+GLFW 错误使用 Error。Vulkan validation 的 warning 和 error 分别使用 Warn 和 Error。
+如果日志级别过滤了 validation 消息，callback 会把消息写到 stderr。遇到 validation error 时，程序会刷新日志并立即终止。
 已有逐 draw 输出使用 Trace，避免开启 Debug 后淹没 gameplay 事件。
 
 `throw Error("format {}", value)` 在 constructor 中格式化消息并捕获调用位置，format string 在编译期检查。

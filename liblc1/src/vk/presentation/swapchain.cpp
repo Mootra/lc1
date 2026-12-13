@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <limits>
-#include <print>
+#include <spdlog/spdlog.h>
 #include <vector>
 
 namespace lc1 {
@@ -141,8 +141,8 @@ void Swapchain::recreate(SwapchainConfig const &config, vk::Extent2D extent)
         images_[i].render_finished = device_->raii().createSemaphore(vk::SemaphoreCreateInfo{});
     }
 
-    std::println("[lc1] swapchain: {}x{}, {} images, {}", extent_.width, extent_.height,
-                 raw_images.size(), present_mode_name(config.present_mode));
+    spdlog::debug("[swapchain] extent={}x{} images={} present_mode={}", extent_.width,
+                  extent_.height, raw_images.size(), present_mode_name(config.present_mode));
 }
 
 } // namespace lc1

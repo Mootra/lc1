@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <print>
+#include <spdlog/spdlog.h>
 #include <string_view>
 #include <vector>
 
@@ -22,28 +22,23 @@ VKAPI_ATTR vk::Bool32 VKAPI_CALL debug_callback(vk::DebugUtilsMessageSeverityFla
                                                 vk::DebugUtilsMessengerCallbackDataEXT const *data,
                                                 void * /*user_data*/)
 {
-    // hpp hands this over as the FlagBits enum even though the ABI is a
-    // bitmask, so widen it before testing individual bits.
-    auto const severity_flags = vk::DebugUtilsMessageSeverityFlagsEXT{severity};
-
-    char const *label = "info";
-    if (severity_flags & vk::DebugUtilsMessageSeverityFlagBitsEXT::eError) {
-        label = "ERROR";
-    }
-    else if (severity_flags & vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning) {
-        label = "warning";
-    }
-
+    // The messenger subscribes only to warnings and errors.
+    bool const error = severity == vk::DebugUtilsMessageSeverityFlagBitsEXT::eError;
+    auto const level = error ? spdlog::level::err : spdlog::level::warn;
     // pMessageIdName carries the VUID -- by far the most useful field here.
-    std::println(stderr, "[vk {}] {}\n    {}", label,
-                 data->pMessageIdName != nullptr ? data->pMessageIdName : "(no id)",
-                 data->pMessage != nullptr ? data->pMessage : "(no message)");
+    auto const *id = data->pMessageIdName != nullptr ? data->pMessageIdName : "(no id)";
+    auto const *message = data->pMessage != nullptr ? data->pMessage : "(no message)";
+    if (spdlog::should_log(level))
+        spdlog::log(level, "[vk] {}: {}", id, message);
+    else
+        // Validation diagnostics must remain visible even when logging is off.
+        std::fprintf(stderr, "[vk %s] %s: %s\n", error ? "ERROR" : "warning", id, message);
 
-    if (severity_flags & vk::DebugUtilsMessageSeverityFlagBitsEXT::eError) {
+    if (error) {
         // A validation error means we are already in undefined territory. Stop
         // at the first one rather than scrolling past hundreds of cascading
         // reports.
-        std::fflush(stderr);
+        spdlog::default_logger()->flush();
         std::abort();
     }
     return VK_FALSE;

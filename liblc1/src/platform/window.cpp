@@ -1,9 +1,8 @@
 #include "lc1/platform/window.hpp"
 
 #include <array>
-#include <cstdio>
 #include <optional>
-#include <print>
+#include <spdlog/spdlog.h>
 #include <string>
 #include <utility>
 
@@ -14,7 +13,7 @@ namespace {
 // through it as well.
 void glfw_error_callback(int code, char const *description)
 {
-    std::println(stderr, "[glfw] error {}: {}", code, description);
+    spdlog::error("[glfw] error {}: {}", code, description);
 }
 
 // Key -> GLFW key code, one row per keyboard Key. Listed explicitly rather than derived
