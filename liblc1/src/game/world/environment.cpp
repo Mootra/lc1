@@ -1,0 +1,58 @@
+#include "lc1/game/world/environment.hpp"
+#include "lc1/scene/scene.hpp"
+#include <cmath>
+#include <numbers>
+#include <utility>
+
+namespace lc1 {
+float EnvironmentZone::weight(glm::vec3 position) const
+{
+    return 1.0F - glm::smoothstep(inner_radius, outer_radius,
+                                  glm::distance(glm::vec2{position.x, position.z}, center));
+}
+
+Environment::Environment(EnvironmentDefinition definition)
+    : definition_(std::move(definition)), time_of_day_(definition_.initial_hour),
+      time_rate_(definition_.time_rate), fog_(definition_.fog)
+{
+}
+
+void Environment::update(float delta_seconds, glm::vec3 position, scene::SceneLight &sun,
+                         scene::Scene &scene)
+{
+    // One game hour per real minute at 1x: 24 minutes per day.
+    time_of_day_ =
+        std::fmod(time_of_day_ + static_cast<double>(delta_seconds) * time_rate_ / 60.0, 24.0);
+    // At 06:00 the sun rises in +X, reaches its zenith at noon and sets at 18:00.
+    auto const angle = (time_of_day_ - 6.0) * std::numbers::pi / 12.0;
+    auto const altitude = static_cast<float>(std::sin(angle));
+    sun.parameters.direction = glm::vec3{-static_cast<float>(std::cos(angle)), -altitude, 0.0F};
+    auto light = definition_.daylight;
+    for (auto const &zone : definition_.zones) {
+        auto const weight = zone.weight(position);
+        light.color = glm::mix(light.color, zone.daylight.color, weight);
+        light.intensity = glm::mix(light.intensity, zone.daylight.intensity, weight);
+        light.sky_radiance = glm::mix(light.sky_radiance, zone.daylight.sky_radiance, weight);
+    }
+    sun.parameters.color = light.color;
+    sun.parameters.intensity = light.intensity * std::max(altitude, 0.F);
+    sun.enabled = sun.enabled && altitude > 0;
+    // The visible sky follows the same sun the cloud layer is lit by: daylight blue
+    // towards noon, a warm band while the sun crosses the horizon, and near-black at
+    // night. A flat painted colour is what made the layer look pasted on.
+    auto const rise = glm::smoothstep(0.0F, 0.28F, altitude);
+    auto const twilight =
+        glm::smoothstep(-0.10F, 0.05F, altitude) * (1.0F - glm::smoothstep(0.10F, 0.28F, altitude));
+    auto const &sky = definition_.sky;
+    scene.set_sky(
+        scene::Sky{.color = sky.night + sky.day * rise + sky.twilight * (0.55F * twilight)});
+    scene.set_fog(fog_.enabled ? std::optional{scene::DistanceFog{
+                                     .radiance = fog_.radiance * std::max(altitude, 0.F),
+                                     .start = fog_.start,
+                                     .end = fog_.end}}
+                               : std::nullopt);
+    scene.set_diffuse_gi(scene::DiffuseGi{
+        .center = position + glm::vec3{0, 6, 0},
+        .sky_radiance = sun.enabled ? light.sky_radiance * altitude : glm::vec3{0}});
+}
+} // namespace lc1

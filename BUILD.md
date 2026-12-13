@@ -172,7 +172,7 @@ directory. `make run` uses the build directory, including for Release.
   Set `true` or `false` to override. Conan's `with_validation_layers` controls layer installation.
 - `local_player` selects the [local player binding](docs/players.md). `device_filter`
   matches a substring of the GPU name. An empty string allows all usable devices.
-- `game_config` sets the asset root, dialogue root, [save root and initial slot name](docs/save-data.md),
+- `game_config` sets the asset root, [presentation root](runtime/presentation) (`presentation_root`), dialogue root, [save root and initial slot name](docs/save-data.md),
   and UI settings file.
 
 `--device SUBSTRING` filters GPUs by device name. Pass options through `make run`

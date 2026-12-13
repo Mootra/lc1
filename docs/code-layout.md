@@ -77,8 +77,21 @@
 `Character` 位于 `game/character/character.*`，内部唯一的 `scene::Transform` 保存脚底位置和身体朝向。
 它不保存 Scene 或模型实例借用；接受攻击后推进近战轨迹与伤害规则，并发布表现所需状态。`Party` 同样只处理成员、招募和命令，不负责绘制。
 
+`GameSession` 在启动和读档时把 `game_config.presentation_root` 传给 `WorldPresentation`。配置目录默认是 [runtime/presentation](../runtime/presentation)。每次创建会话时读取一次，运行时调整不会写回 YAML 或存档。
+
+| 配置 | 用途 |
+|---|---|
+| [maps.yaml](../runtime/presentation/maps.yaml) | `EnvironmentDefinition` 根据大陆 ID 选择[环境、区域、光源和特效位置](lighting.md#地图环境)，解析地标并保存音源定义 |
+| [effects.yaml](../runtime/presentation/effects.yaml) | `ParticleSystem` 持有火把、炉火和烟雾参数，合并角色与地图粒子后一次提交给 Scene |
+| [items.yaml](../runtime/presentation/items.yaml) | `ItemPresentation` 按资源编号装配[物品模型](resources.md#物品模型)，维护掉落物实例并生成预览 |
+
+`WorldPresentation` 持有这些组件和 `CharacterPresentation`。所有组件都使用同一个持久 Scene。
+`ModelResources` 持有模型和纹理，生命周期覆盖 Scene 和借用它们的组件。角色同步完成后，
+`CharacterPresentation` 选择动画，Scene 统一推进一次，再由角色表现层应用姿态修正、更新装备挂点和手持光源。
+`Environment` 只在表现层推进光照时钟。它持有的只读 `EnvironmentDefinition` 比借用音源和区域的 `Soundscape` 长寿。
+
 WorldPresentation 作为世界表现的协调者持有 AudioPresentation，只转交最终相机和音量请求，不实现 OpenAL 操作或混音规则。
-声音的逻辑描述与播放资源分开：Soundscape 只根据大陆内容和 listener 位置生成 ambience，
+声音的逻辑描述与播放资源分开：Soundscape 根据音源定义和 listener 位置生成 ambience，
 AudioPresentation 负责文件解码、OpenAL source/listener、总音量和资源生命周期。当前声音为会话期固定的循环 emitter，
 数量和顺序在 Soundscape 构造后不变；AudioPresentation 按对应顺序持有 source，每帧只更新位置与 gain，不重新加载或开始播放。
 wind 跟随 listener，hammer 与 bell 固定在地图地标；离开村庄时整体淡出。原有音量曲线和混音参数保持不变。
@@ -94,8 +107,8 @@ Application 通过 `GameSession::world()`、`world_presentation()`、`player_vie
 角色与武器的模型、节点和材质由对应 YAML 记录指定，相同配置共享 GPU 资源；
 种子中的 NPC 使用占位模型，玩家使用木桶，玩家和 NPC 的已装备近战武器跟随各自模型的持握挂点，
 素材路径及动画行为见[角色文档](character.md#本地模型试用)。CPU 几何在上传后释放；Scene 为每个角色拥有独立的 `ModelState`；
-`WorldPresentation` 保存角色 ID 到角色/武器场景实例的关联；`Character` 处理挥砍 intent 并发布攻击序号；
-`WorldPresentation` 装配模型、设置初始待机动画并提交角色世界变换，Scene 推进动画、查询挂点并展开 DrawItem；角色仍是玩法变换的唯一权威。
+`CharacterPresentation` 保存角色 ID 到角色/武器场景实例的关联；`Character` 处理挥砍 intent 并发布攻击序号；
+`CharacterPresentation` 装配模型、设置初始待机动画并提交角色世界变换，Scene 推进动画、查询挂点并展开 DrawItem；角色仍是玩法变换的唯一权威。
 模型与实例的索引及借用约定见[资源文档](resources.md#模型资源与实例)。`scene::Object` 仍可用于其他渲染场景，不再是角色世界姿态的所有者。
 
 CPU 侧的 `game/debug/world-setup.*` 装配示例内容。`game/world/world-setup.hpp` 定义 scenario 的输入数据，供 `GameWorld` 和展示代码引用。

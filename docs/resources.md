@@ -1,6 +1,6 @@
 # 资源加载与借用生命周期
 
-当前游戏表现对象直接构造并持有资源，`WorldPresentation` 按模型配置和纹理路径缓存资源；见[模块依赖图](module-dependencies.md)。音频资源由 WorldPresentation 内的 AudioPresentation 持有，Soundscape 只描述逻辑声音；生命周期见[代码边界](code-layout.md#本地会话的职责)。
+当前游戏表现对象直接构造并持有资源，其成员 `ModelResources` 按模型配置和纹理路径缓存资源；见[模块依赖图](module-dependencies.md)。音频资源由 WorldPresentation 内的 AudioPresentation 持有，Soundscape 只描述逻辑声音；生命周期见[代码边界](code-layout.md#本地会话的职责)。
 本页规定资源接口的所有权与卸载约束，应用成员顺序见[代码边界](code-layout.md#生命周期与资源)。
 
 - CPU 资源按类型加载，GPU 资源接收对应的 CPU 数据并完成上传，例如 `GpuTexture` 接收 `Image`、
@@ -51,9 +51,9 @@ Scene 通过 `unordered_map<T const*, unique_ptr<T>>` 独占拥有灯光参数�
 Scene 不拥有 GPU 资产，也不认识角色等玩法类型。
 返回的指针在对应条目删除或场景销毁时失效；添加、rehash 或删除其他条目不使其失效。
 
-`WorldPresentation` 在装配时注册地形、展示物、角色和各角色可使用武器定义的模型实例，决定播放哪个动画。
+`WorldPresentation` 在装配时注册地形和展示物。`CharacterPresentation` 注册角色及装备实例并选择动画。
 `Character` 和 `Weapon` 不保存模型实例借用，模拟线程不访问 Scene。
-`WorldPresentation` 按角色 ID 保存角色/武器实例关联，从主线程快照单向提交姿态，
+`CharacterPresentation` 按角色 ID 保存角色/武器实例关联，从主线程快照单向提交姿态，
 并在攻击序号变化时播放武器动作。Scene 继续独占实例，GPU 资源与材质仍由表现层拥有。
 角色名单变化时按 ID 保留旧实例，为新增角色创建实例并移除离场角色的实例和灯光。
 GPU 资产保留至会话结束，以供尚在执行的帧读取。物品定义在会话内固定，主手关联可随快照切换。
@@ -72,6 +72,12 @@ Scene 的 `Model` 从同一资产初始化姿态并取得 GPU 网格，表现层
 禁用／隐藏不会删除条目，`draw_count()` 按全部模型（含隐藏模型）的带网格节点总数计算帧容量。Renderer 在注册渲染图时生成这些列表，
 与相机值一起放进不可变帧快照；随后修改 Scene 不改变已生成的矩阵和灯光。
 材质和 GPU 资源仍按借用约束存活，Scene 的删除操作不等待 GPU，也不释放借用的资产。
+
+## 物品模型
+
+[items.yaml](../runtime/presentation/items.yaml) 为资源目录里的每个 `keyid` 提供一个默认模型。每项指定 `path`，可选 `material` 使用 [ModelConfig 的材质字段](save-data.md#角色与武器的-model)。路径相对 `asset_root`，`builtin:` 前缀选择程序生成的几何。存档里的武器定义提供模型路径时，优先使用它的完整 `ModelConfig`，让手持、预览和地面实例共享同一份资产。
+
+`keep_upright` 可让高于宽度和深度的物品落地时保持直立。`preview_yaw_degrees` 只调整预览朝向。铁盔的佩戴尺寸保存在掉落物记录中，预览与掉落物分别拥有自己的 `ModelState`。木材和生铁的采集实例也复用对应物品的模型。
 
 ## 模型资源与实例
 
@@ -140,7 +146,7 @@ GLB 导入按 primitive 保留 PBR 材质和对应的内嵌贴图，从 `bufferV
 `GpuModel` 按图片索引和色彩空间共享 GPU 纹理，`Scene` 按网格选材质。程序装配仍可通过
 `Model.material` 指定整模材质。GLB 当前沿用不透明绘制和默认采样器，材质扩展与 AO 不参与绘制。
 
-当前 `WorldPresentation` 按角色与武器的 YAML 模型配置加载 GPU 资源；相同配置共享资源与材质，
+`ModelResources` 按角色与武器的 YAML 模型配置加载 GPU 资源；相同配置共享资源与材质，
 占位几何另外按身体尺寸区分，YAML 外部贴图按规范路径和色彩空间共享，并逐槽覆盖 GLB 贴图。
 刚性模型的 CPU 几何在 GpuModel 构造返回前释放；蒙皮资产保留绑定姿态几何和权重；
 在 Scene 中为每个角色创建独立 `ModelState`，游戏层只保存借用指针。

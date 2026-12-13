@@ -77,7 +77,7 @@ character.move(continent, {0.0F, 0.0F, -0.5F});
 
 构造时校验出生点、身体参数和世界变换。世界变换保持直立、单位缩放；
 模型尺寸通过资源校正处理，实际碰撞尺寸通过 `CharacterBody` 设置。
-`WorldPresentation` 读取 `character.transform().model_matrix()` 生成绘制项；角色不提供绘制接口。
+`CharacterPresentation` 从角色快照读取姿态并更新 Scene 实例；角色不提供绘制接口。
 角色可通过存档的 `body` 配置不同体型，缺省沿用默认人体尺寸；占位网格使用同一体型，外部模型的资源尺度须与之匹配。
 
 `move(continent, displacement)` 接受以米为单位的 `vec3` 世界位移，当前要求 y 为零。
@@ -202,7 +202,7 @@ AI 从绑定的对话系统查询活动对话，按内部状态暂停巡逻、�
 
 Scene 拥有每个角色的 `ModelState`，借用共享 `ModelDefinition` 中的节点和动画片段；
 `Character` 不借用 Scene；接受挥砍请求后增加 `attack_sequence`，由表现层读取快照触发武器动画。
-`WorldPresentation` 装配模型、设置初始待机动画并提交世界变换，Scene 负责推进动画、挂点查询与绘制展开。
+`CharacterPresentation` 装配模型、设置初始待机动画并提交世界变换，Scene 负责推进动画、挂点查询与绘制展开。
 角色共用 `CharacterAnimation` 动作枚举。每个模型通过 `animation_bindings` 绑定自身支持的子集。
 `Idle` 循环待机，`Walk` 用于普通移动，`Sprint` 用于加速跑。
 按 F2 经角色 intent 增加 `nod_sequence`，所有观察者播放一次 `Action`（再次按下从头播放）。
@@ -282,7 +282,7 @@ Scene 拥有每个角色的 `ModelState`，借用共享 `ModelDefinition` 中的
 受击或死亡中断对话，硬直中和死亡角色不能开始新对话。
 
 快照复制血量、最大血量、受击序号、死亡状态与反应时间，人物属性面板读取真实血量。
-`WorldPresentation` 将 `character_reaction_transform()` 叠加到角色的绘制世界矩阵：
+`CharacterPresentation` 将 `character_reaction_transform()` 叠加到角色的绘制世界矩阵：
 受击用 0.3 秒后仰并回正，死亡用 0.6 秒向前倒地、抬升半宽以贴近平地，结束后保持最后姿势。
 受击与死亡分别使用 `HitReact` 和 `Death` 绑定，缺少片段时沿用程序化刚性动画。
 死亡时停止原有待机和点头，受击与死亡均停止武器动作；武器和眼睛继续跟随最终挂点。
@@ -298,13 +298,13 @@ Scene 拥有每个角色的 `ModelState`，借用共享 `ModelDefinition` 中的
 原始模型 `models/rumble/source.glb` 供 `scripts/prepare-rumble.py` 重新生成运行时变体。
 
 `01` 和 `blacksmith` 的 seed 把角色 12 绑定到 `village_square`。村民在出生点附近沿四个路点活动，走路、短跑并在路点停留。替换模型会改变可用动画，角色与路线的绑定来自[存档的 session 配置](save-data.md#会话-sessionyaml)。
-对话暂停巡逻，读档后从保存位置前往最近路点。template 中的村民装备长剑。
+对话暂停巡逻，读档后从保存位置前往最近路点。村民的初始主手由存档的 `characters.yaml` 指定。
 村民通过模型旁的 `villager.motion.yaml` 绑定 22 段片段。模拟按共享动作选择片段，播放时长从 GLB 读取。
 起停与走跑过渡按着地步相衔接，转身按片段进度改变身体朝向。
-位移使用素材标定速度和游戏碰撞。表现层按快照采样骨骼，手部挂点带动长剑。
+位移使用素材标定速度和游戏碰撞。表现层按快照采样骨骼，手部挂点带动主手模型。
 `Slash` 的命中窗口对应约 0.33–0.50 秒，`HitReact` 中断当前动作，`Death` 保持末帧。
 
-武器使用本地 `models/kingdom/weapon_set_kingdom.blend` 中 pfunked 的 `KingdomLongsword`，
+长剑使用本地 `models/kingdom/weapon_set_kingdom.blend` 中 pfunked 的 `KingdomLongsword`，
 经 `scripts/export-kingdom-longsword.py` 提取为同目录的 `KingdomLongsword.obj`。
 导出仅包含静态网格；`weapons.yaml` 中的模型节点定义局部旋转、缩放和握柄对齐，材质与挥动动画也由 YAML 指定。
 Scene 独立拥有武器实例，表现层按角色 ID 保存关联；`Weapon` 不保存实例借用。会话构造时为有模型的武器定义预留显示实例，只有当前主手对应的实例可见。
@@ -400,7 +400,7 @@ B 人物面板选中 10 号巨大娘后显示 `Giant body scale`（0.001～100 �
 
 ## Remiel 次级运动
 
-`WorldPresentation` 仅为路径 `models/remiel-swimsuit/remiel.glb` 的实例创建独立的
+`CharacterPresentation` 仅为路径 `models/remiel-swimsuit/remiel.glb` 的实例创建独立的
 `RemielMotion`；不改变共享模型、其他角色、玩法碰撞或存档。
 采样现有动画后叠加待机呼吸、轻微转头与重心变化，并以约 65 ms 的指数姿态滤波
 柔化走跑、挥手、蹲起切换；零时间更新直接呈现采样姿态，死亡时不延迟死亡动画。

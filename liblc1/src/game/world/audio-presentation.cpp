@@ -3,9 +3,9 @@
 #include <algorithm>
 
 namespace lc1 {
-AudioPresentation::AudioPresentation(Continent const &continent,
+AudioPresentation::AudioPresentation(EnvironmentDefinition const &environment,
                                      std::filesystem::path const &asset_root)
-    : soundscape_(continent)
+    : soundscape_(environment)
 {
     for (auto const &emitter : soundscape_.emitters()) {
         auto &source = sources_.emplace_back(context_);

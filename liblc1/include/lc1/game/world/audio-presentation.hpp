@@ -7,7 +7,9 @@ namespace lc1 {
 // Main-thread playback owner, independent of graphics and simulation resources.
 class AudioPresentation {
   public:
-    AudioPresentation(Continent const &continent, std::filesystem::path const &asset_root);
+    // The immutable environment and its clip names outlive this presentation.
+    AudioPresentation(EnvironmentDefinition const &environment,
+                      std::filesystem::path const &asset_root);
     AudioPresentation(AudioPresentation const &) = delete;
     AudioPresentation &operator=(AudioPresentation const &) = delete;
     AudioPresentation(AudioPresentation &&) = delete;

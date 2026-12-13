@@ -6,11 +6,11 @@
 #include <vector>
 
 namespace lc1 {
-class Continent;
+struct EnvironmentDefinition;
 
 // Logical looping ambience; no decoded buffers or playback handles.
 struct SoundEmitter {
-    std::string_view clip; // Asset-root-relative ID with static storage.
+    std::string_view clip; // Asset-root-relative ID borrowed from environment.
     glm::vec3 position{};
     float gain = 0;
     float reference_distance = 1;
@@ -18,12 +18,13 @@ struct SoundEmitter {
 
 class Soundscape {
   public:
-    explicit Soundscape(Continent const &continent);
+    explicit Soundscape(EnvironmentDefinition const &environment);
     void update(glm::vec3 listener_position);
     // Membership and order stay fixed for this soundscape's lifetime.
     std::span<SoundEmitter const> emitters() const;
 
   private:
+    EnvironmentDefinition const *environment_; // Required immutable borrow, outlives Soundscape.
     std::vector<SoundEmitter> emitters_;
 };
 } // namespace lc1

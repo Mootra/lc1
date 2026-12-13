@@ -1,0 +1,35 @@
+# Rates are in particles/second. Ranges give [minimum, maximum].
+torch:
+  tip: [0, 0.46, 0]
+  emission_rate: 120000
+  radius: 0.055
+  lifetime: [0.021, 0.049]
+  speed: [6.3, 11.2]
+  acceleration: 0.7
+  width: [0.035, 0.06]
+  start_color: [12, 5.5, 0.5]
+  end_color: [4, 0.25, 0.015]
+  opacity: 0.85
+  spark_probability: 0.008
+  spark_lifetime: [0.056, 0.105]
+  spark_speed: [12.6, 26.6]
+  spark_acceleration: -0.6
+  spark_color: [8, 2.2, 0.2]
+  light: {color: [1, 0.38, 0.07], intensity: 18, radius: 0.08, height: 0.14}
+furnace:
+  emission_rate: 1800
+  radii: [0.5, 0.65]
+  lifetime: [0.315, 0.7]
+  speed: [0.91, 1.68]
+  acceleration: 0.7
+  width: [0.055, 0.09]
+  start_color: [12, 5.5, 0.5]
+  end_color: [4, 0.25, 0.015]
+  opacity: 0.85
+smoke:
+  count: 10
+  cycles_per_second: 0.12
+  drift: [3.5, 7, 0.35]
+  width: [0.55, 1.95]
+  radiance: [0.08, 0.085, 0.09]
+  opacity: 0.14

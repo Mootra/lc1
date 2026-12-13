@@ -20,14 +20,15 @@ std::string slot_name(std::filesystem::path const &directory)
 } // namespace
 
 GameSession::GameSession(Device const &device, std::filesystem::path const &asset_root,
-                         GameSimulation &simulation, std::filesystem::path const &save_directory,
-                         OutputSettings output, Window *window, PlayerId player,
-                         CloudSettings &clouds, std::filesystem::path const &ui_settings_file)
+                         std::filesystem::path const &presentation_root, GameSimulation &simulation,
+                         std::filesystem::path const &save_directory, OutputSettings output,
+                         Window *window, PlayerId player, CloudSettings &clouds,
+                         std::filesystem::path const &ui_settings_file)
     : window_(window), clouds_(&clouds),
       input_router_(default_game_bindings(), GameInputContext::Gameplay), simulation_(&simulation),
       connection_(simulation.connect(player)), snapshot_(*simulation_->snapshot()),
-      world_presentation_(device, asset_root, simulation_->continent(), snapshot_, output, player,
-                          simulation_->dialog_catalog()),
+      world_presentation_(device, asset_root, presentation_root, simulation_->continent(),
+                          snapshot_, output, player, simulation_->dialog_catalog()),
       player_view_(simulation_->continent(),
                    snapshot_.player(connection_.player_id()).pose.position()),
       music_(world_presentation_.audio_context()), ui_(ui_settings_file),

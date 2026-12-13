@@ -1,36 +1,24 @@
 #include "lc1/game/world/soundscape.hpp"
-#include "lc1/game/continent/continent.hpp"
-#include "lc1/game/continent/village.hpp"
-
-#include <glm/glm.hpp>
+#include "lc1/game/world/environment.hpp"
 
 namespace lc1 {
-Soundscape::Soundscape(Continent const &continent)
+Soundscape::Soundscape(EnvironmentDefinition const &environment) : environment_(&environment)
 {
-    auto const *tower = continent.location(village::tower);
-    if (!continent.location(village::smithy) || !tower)
-        return;
-    auto const center = (tower->bounds.min + tower->bounds.max) * 0.5F;
-    emitters_ = {
-        {.clip = "audio/village/wind.wav"},
-        {.clip = "audio/village/hammer.wav", .position = village::hearth, .reference_distance = 8},
-        {.clip = "audio/village/bell.wav",
-         .position = {center.x, 17, center.y},
-         .reference_distance = 18}};
+    for (auto const &sound : environment.sounds)
+        emitters_.push_back({.clip = sound.clip,
+                             .position = sound.position,
+                             .reference_distance = sound.reference_distance});
 }
 
 void Soundscape::update(glm::vec3 listener_position)
 {
-    if (emitters_.empty())
-        return;
-    float const presence =
-        1 - glm::smoothstep(65.0F, 130.0F,
-                            glm::distance(glm::vec2{listener_position.x, listener_position.z},
-                                          glm::vec2{0, 130}));
-    emitters_[0].position = listener_position;
-    emitters_[0].gain = 0.35F * presence;
-    emitters_[1].gain = 0.7F * presence;
-    emitters_[2].gain = 0.8F * presence;
+    for (std::size_t i = 0; i < emitters_.size(); ++i) {
+        auto const &sound = environment_->sounds[i];
+        auto &emitter = emitters_[i];
+        if (sound.follow_listener)
+            emitter.position = listener_position + sound.position;
+        emitter.gain = sound.gain * environment_->zones[sound.zone].weight(listener_position);
+    }
 }
 
 std::span<SoundEmitter const> Soundscape::emitters() const

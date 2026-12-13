@@ -1,31 +1,15 @@
 #pragma once
 
-#include "lc1/game/world/audio-presentation.hpp"
-
-#include "lc1/game/character/character-model.hpp"
 #include "lc1/game/continent/view.hpp"
 #include "lc1/game/debug/pbr-showcase.hpp"
-#include "lc1/game/world/world-snapshot.hpp"
-#include "lc1/scene/camera.hpp"
-#include "lc1/scene/gpu-model.hpp"
-#include "lc1/scene/model-state.hpp"
-#include "lc1/scene/scene.hpp"
+#include "lc1/game/world/audio-presentation.hpp"
+#include "lc1/game/world/character-presentation.hpp"
 #include "lc1/vk/render/output-settings.hpp"
 #include "lc1/vk/resources/gpu-font.hpp"
-
-#include <array>
-#include <map>
-#include <tuple>
 
 namespace lc1 {
 
 class DialogCatalog;
-
-struct FogSettings {
-    bool enabled = true;
-    float start = 300;
-    float end = 2000;
-};
 
 struct WorldPresentationInput {
     bool cycle_lighting = false;
@@ -39,11 +23,6 @@ struct GameLocation {
     std::string_view place;
 };
 
-struct CharacterPreview {
-    scene::Scene scene;
-    scene::FpsCamera camera;
-};
-
 // Manages GPU resources.
 //
 // Owns presentation resources. Device, continent and snapshot outlive this presentation;
@@ -51,8 +30,9 @@ struct CharacterPreview {
 class WorldPresentation {
   public:
     WorldPresentation(Device const &device, std::filesystem::path const &asset_root,
-                      Continent const &continent, WorldSnapshot const &world, OutputSettings output,
-                      PlayerId observer, DialogCatalog const &dialogs);
+                      std::filesystem::path const &presentation_root, Continent const &continent,
+                      WorldSnapshot const &world, OutputSettings output, PlayerId observer,
+                      DialogCatalog const &dialogs);
 
     WorldPresentation(WorldPresentation const &) = delete;
     WorldPresentation &operator=(WorldPresentation const &) = delete;
@@ -98,69 +78,11 @@ class WorldPresentation {
     std::uint32_t object_capacity() const;
 
   private:
-    void update_lighting();
-    void update_instances();
-    void update_dropped_items();
-    void update_particles(float delta_seconds);
-    void sync_character_models();
-
+    void update_scene(float delta_seconds, bool first_person);
     // Main-thread snapshot and immutable continent borrows; both outlive this presentation.
     WorldSnapshot const *world_;
     Continent const *continent_;
     PlayerId observer_;
-    Device const *device_;
-    std::filesystem::path asset_root_;
-
-    struct WeaponModel {
-        scene::Model *model;
-        std::optional<std::size_t> attack_animation;
-        WeaponAction action;
-        bool operator==(WeaponModel const &) const = default;
-    };
-
-    struct CharacterModels {
-        std::uint32_t keyid;
-        scene::Model *character;
-        std::optional<WeaponModel> weapon;
-        std::optional<std::size_t> mount;
-        std::uint64_t attack_sequence;
-        std::uint64_t nod_sequence;
-        std::uint64_t hit_sequence = 0;
-        bool dead = false;
-        std::map<std::uint32_t, WeaponModel> weapons;
-        scene::SceneLight *hand_light = nullptr;
-
-        struct FlameParticle {
-            glm::vec3 position;
-            glm::vec3 velocity;
-            float age;
-            float lifetime;
-            float variation;
-            bool spark;
-        };
-
-        std::vector<FlameParticle> particles;
-        glm::vec3 previous_tip{};
-        float emission = 0;
-        std::uint32_t particle_sequence = 0;
-        bool burning = false;
-        scene::Model *helmet = nullptr;
-        std::optional<std::size_t> head_mount;
-        std::optional<std::size_t> eyes_mount;
-        glm::mat4 eyes_offset{1};
-        std::array<std::optional<std::size_t>, character_animation_count> animations{};
-        std::optional<std::size_t> crouch_animation;
-        std::optional<std::size_t> prone_animation{};
-        std::vector<std::pair<std::size_t, scene::NodeTransform>> proportion_pose{};
-        std::optional<RemielMotion> remiel_motion{};
-
-        std::optional<std::size_t> animation(CharacterAnimation action) const
-        {
-            return animations[static_cast<std::size_t>(action)];
-        }
-
-        std::optional<std::size_t> locomotion(bool moving, bool running) const;
-    };
 
     struct TreeModels {
         std::array<scene::Model *, 10> stages;
@@ -171,66 +93,27 @@ class WorldPresentation {
 
     std::map<std::uint32_t, TreeModels> tree_models_;
     std::map<std::uint32_t, std::array<scene::Model *, 4>> ore_models_;
-    std::vector<CharacterModels> character_models_;
     GpuFont const font_;
     GpuTexture const white_;
     ContinentView const continent_view_;
     demo::PbrShowcase showcase_;
 
-    struct ModelResources {
-        ModelConfig config;
-        CharacterBody body;
-        scene::GpuModel model;
-        MaterialInfo material;
-
-        ModelResources(Device const &device, std::filesystem::path const &asset_root,
-                       ModelConfig const &config, CharacterBody const &body,
-                       MaterialInfo const &material);
-    };
-
-    ModelResources &resources_for(Device const &device, std::filesystem::path const &asset_root,
-                                  ModelConfig const &config, CharacterBody const &body);
-
-    std::map<std::pair<std::filesystem::path, TextureColorSpace>, std::unique_ptr<GpuTexture>>
-        model_textures_;
-    std::vector<std::unique_ptr<ModelResources>> model_resources_;
+    Environment environment_;
+    ParticleSystem particles_;
+    ModelResources resources_;
+    // Scene instances borrow the assets above. The presentation components below borrow scene
+    // entries.
+    scene::Scene scene_;
+    ItemPresentation items_;
+    CharacterPresentation characters_;
     // Required scene-owned borrows, valid until scene_ is destroyed.
     std::vector<scene::Model *> showcase_models_;
     std::vector<scene::SceneLight *> lights_;
-
-    float flame_time_ = 0;
-
-    // Declared after assets: scene instances borrow their meshes and materials.
-    struct PreviewItem {
-        scene::GpuModel model;
-        MaterialInfo material;
-
-        PreviewItem(Device const &device, scene::ModelDefinition::Source model)
-            : model(device, std::move(model))
-        {
-        }
-    };
-
-    struct ItemModel {
-        scene::Model model;
-        glm::mat4 ground_transform;
-    };
-
-    using DropLocation = std::tuple<std::array<float, 3>, std::uint32_t, float>;
-
-    std::vector<std::unique_ptr<PreviewItem>> procedural_items_;
-    std::map<std::uint32_t, ItemModel> item_models_;
-    std::map<DropLocation, scene::Model *> dropped_models_;
-    scene::Scene scene_;
     OutputSettings output_;
     std::size_t lighting_mode_ = 0;
-    bool first_person_ = false;
     bool showcase_animated_ = true;
     float showcase_time_ = 0.0F;
-    double time_of_day_ = 9.0; // Hours, wrapped to [0, 24).
-    float time_rate_ = 1.0F;
     int grass_density_ = 4;
-    FogSettings fog_settings_;
     std::vector<std::pair<scene::Model *, int>> grass_models_;
     scene::SceneLight *sun_ = nullptr; // Scene-owned, valid until scene_ is destroyed.
     AudioPresentation audio_;

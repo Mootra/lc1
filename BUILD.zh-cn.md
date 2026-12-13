@@ -144,7 +144,7 @@ cd build/linux-x86_64/Debug
 - `enable_validation: auto` 在 Debug 开启 Vulkan 验证，在 Release 关闭。设置为 `true` 或 `false`
   可显式覆盖。Conan 的 `with_validation_layers` 控制验证层的安装。
 - `local_player` 选择[本地玩家绑定](docs/players.md)。`device_filter` 按名称子串筛选 GPU，空字符串匹配所有可用设备。
-- `game_config` 设置资源根目录、对话目录、[存档根目录和启动槽位名](docs/save-data.md)以及 UI 设置文件。
+- `game_config` 设置资源根目录、[表现配置目录](runtime/presentation)（`presentation_root`）、对话目录、[存档根目录和启动槽位名](docs/save-data.md)以及 UI 设置文件。
 
 ## Windows 构建
 

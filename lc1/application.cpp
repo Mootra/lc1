@@ -43,6 +43,7 @@ ApplicationConfig read_config(int argc, char const *const *argv)
 
         struct GameConfig {
             std::string asset_root;
+            std::string presentation_root;
             std::string dialog_root;
             std::string save_root;
             std::string default_save;
@@ -77,8 +78,8 @@ ApplicationConfig read_config(int argc, char const *const *argv)
     }
 
     auto const &game = config.game_config;
-    if (game.asset_root.empty() || game.dialog_root.empty() || game.save_root.empty() ||
-        game.ui_settings_file.empty())
+    if (game.asset_root.empty() || game.presentation_root.empty() || game.dialog_root.empty() ||
+        game.save_root.empty() || game.ui_settings_file.empty())
         throw Error("config file {}: game_config paths must not be empty", path.string());
 
     configure_logging(config.logging);
@@ -91,6 +92,7 @@ ApplicationConfig read_config(int argc, char const *const *argv)
         .game_config =
             {
                 .asset_root = path_from_utf8(game.asset_root),
+                .presentation_root = path_from_utf8(game.presentation_root),
                 .dialog_root = path_from_utf8(game.dialog_root),
                 .initial_save_directory =
                     Save::slot_directory(path_from_utf8(game.save_root), game.default_save),
@@ -279,11 +281,11 @@ Application::Application(int argc, char const *const *argv)
                                            config_.game_config.asset_root),
       },
       game_{
-          std::make_unique<GameSession>(device_, config_.game_config.asset_root, *simulation_,
-                                        config_.game_config.initial_save_directory,
-                                        output_settings(surface_format_.format), &window_,
-                                        config_.local_player, renderer_.cloud_settings(),
-                                        config_.game_config.ui_settings_file),
+          std::make_unique<GameSession>(
+              device_, config_.game_config.asset_root, config_.game_config.presentation_root,
+              *simulation_, config_.game_config.initial_save_directory,
+              output_settings(surface_format_.format), &window_, config_.local_player,
+              renderer_.cloud_settings(), config_.game_config.ui_settings_file),
       },
       frame_object_capacity_(game_->world_presentation().object_capacity()),
       frame_loop_(std::make_unique<FrameLoop<ApplicationFrame>>(
@@ -367,9 +369,9 @@ void Application::load_game(std::filesystem::path const &directory)
             Save{directory}, config_.game_config.dialog_root / "catalog.yaml",
             config_.game_config.asset_root);
         auto next = std::make_unique<GameSession>(
-            device_, config_.game_config.asset_root, *simulation, directory,
-            game_->world_presentation().output(), &window_, config_.local_player,
-            renderer_.cloud_settings(), config_.game_config.ui_settings_file);
+            device_, config_.game_config.asset_root, config_.game_config.presentation_root,
+            *simulation, directory, game_->world_presentation().output(), &window_,
+            config_.local_player, renderer_.cloud_settings(), config_.game_config.ui_settings_file);
         auto const capacity = next->world_presentation().object_capacity();
         auto frames =
             std::make_unique<FrameLoop<ApplicationFrame>>(device_, config_.performance, [&] {

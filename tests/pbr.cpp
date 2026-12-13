@@ -1062,6 +1062,7 @@ void xinyuehu_test(lc1::Device const &device)
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,
                                         "runtime/assets",
+                                        "runtime/presentation",
                                         world.continent(),
                                         state,
                                         {.exposure = 4, .encoding = lc1::OutputEncoding::Srgb},
@@ -1127,6 +1128,7 @@ void giantess_test(lc1::Device const &device)
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,
                                         "runtime/assets",
+                                        "runtime/presentation",
                                         world.continent(),
                                         state,
                                         {.exposure = 4, .encoding = lc1::OutputEncoding::Srgb},
@@ -1465,7 +1467,7 @@ void player_models_test(lc1::Device const &device)
     auto state = lc1::capture_world(world);
     {
         lc1::WorldPresentation presentation{
-            device, "runtime/assets",  world.continent(),        state,
+            device, "runtime/assets",  "runtime/presentation",   world.continent(), state,
             {},     lc1::PlayerId{73}, world.dialogs().catalog()};
         auto &rumble_state = state.characters.front();
         auto const &rumble_pose = presentation.character_model(rumble_state.keyid).state;
@@ -1544,9 +1546,16 @@ void player_models_test(lc1::Device const &device)
             auto const animation = timed ? body.definition().find_animation(
                                                bearer->model_config().animation_name(timed->clip))
                                          : std::nullopt;
+            auto const recovery =
+                std::max({lc1::combat::cooldown, bearer->attack_animation_duration(),
+                          weapon->definition().property().attack_duration});
             if (animation) {
                 check(body.playback() && body.playback()->animation == *animation,
                       "body plays the configured clip requested by the simulation");
+                // Active tool swings override hand rotation until recovery.
+                apply_character_intent(*bearer, recovery, world.continent(), {});
+                check(bearer->attack_progress() >= 1,
+                      "body-driven swing completes before mount check");
                 continue;
             }
             check(pose.playback() && pose.playback()->time == 0,
@@ -1569,9 +1578,6 @@ void player_models_test(lc1::Device const &device)
             presentation.update(0, {});
             near(pose.playback()->time, phase * clip_duration,
                  "continuous swing requests cannot restart an attack during cooldown");
-            auto const recovery =
-                std::max({lc1::combat::cooldown, bearer->attack_animation_duration(),
-                          weapon->definition().property().attack_duration});
             apply_character_intent(*bearer, recovery, world.continent(), {});
             auto const sequence = bearer->attack_sequence();
             apply_character_intent(*bearer, 0, world.continent(), swing_intent);
@@ -1805,8 +1811,9 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
     lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
                          "runtime/assets"};
     auto state = lc1::capture_world(world);
-    lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
-                                        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
+    lc1::WorldPresentation presentation{
+        device, "runtime/assets", "runtime/presentation",   world.continent(), state,
+        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
     auto const id = state.players.at(lc1::PlayerId{1}).character_id;
     auto &wearer = *std::ranges::find(state.characters, id.value, &lc1::CharacterSnapshot::keyid);
     wearer.pose.body.half_width = 0.42F;
@@ -1985,8 +1992,9 @@ void first_person_test(lc1::Device const &device)
     lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
                          "runtime/assets"};
     auto state = lc1::capture_world(world);
-    lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
-                                        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
+    lc1::WorldPresentation presentation{
+        device, "runtime/assets", "runtime/presentation",   world.continent(), state,
+        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
     auto const capacity = presentation.object_capacity();
     lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e4};
     std::array frames{renderer.make_frame_resources(capacity),
@@ -2081,8 +2089,9 @@ void tree_test(lc1::Device const &device)
     state.definitions = definitions;
     state.characters.front().main_hand = 1007;
     state.characters.front().pose.world_transform.position = {5, 0, 27};
-    lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
-                                        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
+    lc1::WorldPresentation presentation{
+        device, "runtime/assets", "runtime/presentation",   world.continent(), state,
+        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
     auto villager = std::ranges::find_if(state.characters, [](auto const &actor) {
         return actor.model->path.value() == "models/characters/runtime/villager.glb";
     });
@@ -2227,8 +2236,9 @@ void torch_test(lc1::Device const &device)
     lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
                          "runtime/assets"};
     auto state = lc1::capture_world(world);
-    lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
-                                        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
+    lc1::WorldPresentation presentation{
+        device, "runtime/assets", "runtime/presentation",   world.continent(), state,
+        {},     lc1::PlayerId{1}, world.dialogs().catalog()};
     presentation.update(0, {});
     auto const capacity = presentation.object_capacity();
     auto const unlit_draws = presentation.scene().draws().size();
@@ -2372,6 +2382,7 @@ void village_test(lc1::Device const &device)
     lc1::WorldPresentation presentation{
         device,
         "runtime/assets",
+        "runtime/presentation",
         world.continent(),
         state,
         {.exposure = 2, .bloom_strength = 0.08F, .encoding = lc1::OutputEncoding::Srgb},

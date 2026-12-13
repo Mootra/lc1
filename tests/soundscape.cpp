@@ -1,6 +1,7 @@
 #include "lc1/game/world/soundscape.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/world/audio-presentation.hpp"
+#include "lc1/game/world/environment.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -21,10 +22,12 @@ int main(int argc, char **argv)
 {
     try {
         auto const continent = lc1::Continent::make_present();
+        auto const environment =
+            lc1::EnvironmentDefinition::load("runtime/presentation/maps.yaml", continent);
         if (argc == 3 && std::string_view{argv[1]} == "--backend") {
             // CTest selects OpenAL Soft's null backend; this never needs a speaker or GPU.
             for (int reload = 0; reload < 2; ++reload) {
-                lc1::AudioPresentation presentation{continent, argv[2]};
+                lc1::AudioPresentation presentation{environment, argv[2]};
                 presentation.update({0, 2, 130}, {0, 0, -1}, {0, 1, 0});
                 presentation.set_volume(0);
                 presentation.update({1000, 2, 1000}, {1, 0, 0}, {0, 1, 0});
@@ -42,19 +45,11 @@ int main(int argc, char **argv)
             return EXIT_SUCCESS;
         }
         check(argc == 1, "usage: soundscape [--backend asset-root]");
-        lc1::Continent const plain{{.origin = {0, 0},
-                                    .tile_size = 16,
-                                    .tiles = {{lc1::TileData{}}},
-                                    .spawn = {1, 0, 1},
-                                    .patches = {},
-                                    .blocks = {},
-                                    .locations = {},
-                                    .roads = {},
-                                    .height_samples = {}}};
+        lc1::EnvironmentDefinition const plain{};
         lc1::Soundscape empty{plain};
         empty.update({0, 0, 0});
         check(empty.emitters().empty(), "maps without village landmarks have no village ambience");
-        lc1::Soundscape sounds{continent};
+        lc1::Soundscape sounds{environment};
         glm::vec3 const listener{0, 2, 130};
         sounds.update(listener);
         auto const near =

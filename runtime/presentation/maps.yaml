@@ -1,0 +1,32 @@
+# Both maps use the same starter buildings. Positions are in metres, colors in linear HDR.
+- continents: [present, prototype]
+  environment:
+    initial_hour: 9
+    time_rate: 1
+    daylight:
+      color: [1, 0.95, 0.9]
+      intensity: 1.2
+      sky_radiance: [0.02, 0.02625, 0.035]
+    sky:
+      day: [0.22, 0.34, 0.55]
+      twilight: [0.6, 0.3, 0.15]
+      night: [0.01, 0.014, 0.03]
+    fog: {enabled: true, start: 300, end: 2000, radiance: [0.24, 0.28, 0.31]}
+  zones:
+    - center: [0, 130]
+      inner_radius: 65
+      outer_radius: 130
+      daylight:
+        color: [0.7, 0.8, 1]
+        intensity: 0.6
+        sky_radiance: [0.01625, 0.02, 0.02625]
+      sounds:
+        - {clip: audio/village/wind.wav, anchor: Listener, offset: [0, 0, 0], gain: 0.35, reference_distance: 1}
+        - {clip: audio/village/hammer.wav, anchor: Hearth, offset: [0, 0, 0], gain: 0.7, reference_distance: 8}
+        - {clip: audio/village/bell.wav, anchor: Tower, offset: [0, 17, 0], gain: 0.8, reference_distance: 18}
+  sphere_lights:
+    - {anchor: Spawn, offset: [3, 10, 0], color: [1, 0.5, 0.5], intensity: 128, radius: 1, shadow_samples: 2}
+    - {anchor: Hearth, offset: [0, 0.35, 0], color: [1, 0.28, 0.045], intensity: 28, radius: 0.4, shadow_samples: 2}
+  effects:
+    - {effect: Furnace, anchor: Hearth, offset: [0, 0, 0]}
+    - {effect: Smoke, anchor: Chimney, offset: [0, 0, 0]}

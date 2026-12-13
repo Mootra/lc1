@@ -220,7 +220,7 @@ void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_a
     pose.set_local_transform(*lower, lower_transform);
 }
 
-scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
+scene::ModelDefinition::Source make_inventory_model(std::string_view name)
 {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
@@ -246,9 +246,9 @@ scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
                 indices.push_back(base + index);
         }
     };
-    if (resource == 7)
+    if (name == "iron")
         box({-0.4F, -0.12F, -0.2F}, {0.4F, 0.12F, 0.2F}, {0.32F, 0.36F, 0.4F});
-    else if (resource == 5) {
+    else if (name == "body-armor") {
         box({-0.28F, -0.38F, -0.12F}, {0.28F, 0.28F, 0.12F}, {0.35F, 0.4F, 0.45F});
         for (float side : {-1.0F, 1.0F}) {
             auto const offset = glm::translate(glm::mat4{1}, glm::vec3{side * 0.29F, 0.22F, 0});
@@ -256,22 +256,22 @@ scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
         }
         box({-0.28F, -0.25F, -0.14F}, {0.28F, -0.19F, 0.14F}, {0.22F, 0.1F, 0.04F});
     }
-    else if (resource == 6) {
+    else if (name == "boots") {
         for (float x : {-0.16F, 0.16F}) {
             box({x - 0.1F, -0.3F, -0.12F}, {x + 0.1F, 0.3F, 0.12F}, {0.22F, 0.1F, 0.035F});
             box({x - 0.1F, -0.3F, -0.3F}, {x + 0.1F, -0.12F, 0.12F}, {0.28F, 0.14F, 0.05F});
         }
     }
-    else if (resource == 1008) {
+    else if (name == "pickaxe") {
         box({-0.025F, -0.15F, -0.025F}, {0.025F, 0.7F, 0.025F}, {0.28F, 0.12F, 0.04F});
         box({-0.04F, 0.55F, -0.35F}, {0.04F, 0.65F, 0.35F}, {0.45F, 0.48F, 0.5F});
     }
-    else if (resource == 1007) {
+    else if (name == "axe") {
         box({-0.025F, -0.15F, -0.025F}, {0.025F, 0.7F, 0.025F}, {0.28F, 0.12F, 0.04F});
         box({-0.06F, 0.51F, -0.055F}, {0.06F, 0.68F, 0.055F}, {0.3F, 0.32F, 0.34F});
         box({-0.035F, 0.46F, -0.24F}, {0.035F, 0.73F, -0.055F}, {0.55F, 0.58F, 0.6F});
     }
-    else if (resource == 1004) {
+    else if (name == "bow") {
         for (int i = 0; i < 16; ++i) {
             float const angle = -1.3F + (static_cast<float>(i) + 0.5F) * 2.6F / 16;
             auto transform = glm::translate(
@@ -283,7 +283,7 @@ scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
         box({0.13F, -0.48F, -0.004F}, {0.14F, 0.48F, 0.004F}, {0.8F, 0.75F, 0.6F});
     }
     else
-        throw Error("no inventory model for resource {}", resource);
+        throw Error("unknown builtin inventory model {}", name);
     return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};
 }
 

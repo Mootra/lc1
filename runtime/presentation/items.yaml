@@ -1,0 +1,16 @@
+# A model supplied by the save's weapon definition takes precedence.
+- {keyid: 1, path: models/inventory/moneta.glb}
+- {keyid: 2, path: models/inventory/wood.glb}
+- {keyid: 3, path: models/inventory/pig-iron.glb}
+- {keyid: 4, path: models/equipment/iron-helmet.glb, keep_upright: true, preview_yaw_degrees: 180}
+- {keyid: 5, path: "builtin:body-armor", material: {metallic: 0.8, roughness: 0.7}}
+- {keyid: 6, path: "builtin:boots", material: {metallic: 0, roughness: 0.7}}
+- {keyid: 7, path: "builtin:iron", material: {metallic: 0, roughness: 0.7}}
+- {keyid: 1001, path: models/kingdom/KingdomLongsword.obj}
+- {keyid: 1002, path: models/kingdom/KingdomLongsword.obj}
+- {keyid: 1003, path: models/kingdom/KingdomLongsword.obj}
+- {keyid: 1004, path: "builtin:bow", material: {metallic: 0, roughness: 0.7}}
+- {keyid: 1005, path: "builtin:flashlight"}
+- {keyid: 1006, path: "builtin:torch"}
+- {keyid: 1007, path: "builtin:axe"}
+- {keyid: 1008, path: "builtin:pickaxe"}

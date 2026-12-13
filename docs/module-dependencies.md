@@ -46,6 +46,16 @@ flowchart TD
     world --> continent[Continent]
     world --> dialog[DialogSystem]
     world --> save["Save / SerializedWorld"]
+    view --> env[Environment]
+    view --> actor[CharacterPresentation]
+    view --> item[ItemPresentation]
+    view --> fx[ParticleSystem]
+    actor --> fx
+    actor --> item
+    actor --> models[ModelResources]
+    item --> models
+    env --> defs[EnvironmentDefinition]
+    soundscape --> defs
     view --> audio_presentation[AudioPresentation]
     audio_presentation --> soundscape[Soundscape]
     audio_presentation --> audio["AudioContext · 由 AudioPresentation 拥有"]

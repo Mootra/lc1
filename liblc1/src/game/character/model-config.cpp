@@ -234,14 +234,15 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
                                                      std::filesystem::path const &asset_root,
                                                      CharacterBody const &body)
 {
-    auto imported = config.path.value() == "builtin:flashlight" ? make_flashlight_model()
-                    : config.path.value() == "builtin:torch"    ? make_torch_model()
-                    : config.path.value() == "builtin:pickaxe"  ? make_inventory_model(1008)
-                    : config.path.value() == "builtin:axe"      ? make_inventory_model(1007)
-                    : config.path.value().empty()
-                        ? make_character_model(body)
-                        : scene::ModelDefinition::load_from_file(
-                              asset_root / path_from_utf8(config.path.value()));
+    constexpr std::string_view builtin = "builtin:";
+    auto imported =
+        config.path.value() == "builtin:flashlight" ? make_flashlight_model()
+        : config.path.value() == "builtin:torch"    ? make_torch_model()
+        : config.path.value().starts_with(builtin)
+            ? make_inventory_model(std::string_view{config.path.value()}.substr(builtin.size()))
+        : config.path.value().empty() ? make_character_model(body)
+                                      : scene::ModelDefinition::load_from_file(
+                                            asset_root / path_from_utf8(config.path.value()));
     auto const &material = config.material.value();
     auto const parameters = material.material().parameters;
     auto embedded = std::move(imported).embedded_materials();

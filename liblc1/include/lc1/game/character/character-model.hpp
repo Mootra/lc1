@@ -4,6 +4,7 @@
 #include "lc1/scene/model-state.hpp"
 
 #include <array>
+#include <string_view>
 
 namespace lc1 {
 
@@ -44,7 +45,7 @@ void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_a
 scene::ModelDefinition::Source make_character_model(CharacterBody const &body);
 scene::ModelDefinition::Source make_flashlight_model();
 scene::ModelDefinition::Source make_torch_model();
-scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource);
+scene::ModelDefinition::Source make_inventory_model(std::string_view name);
 // Visual-only rigid recoil (0.3 s) and forward fall (0.6 s, final pose held).
 glm::mat4 character_reaction_transform(bool dead, float elapsed, CharacterBody const &body);
 

@@ -103,6 +103,11 @@ add_test(NAME game_simulation
     COMMAND lc1_game_simulation_tests
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
+lc1_add_test_executable(lc1_environment_tests lc1_game environment.cpp)
+add_test(NAME environment
+    COMMAND lc1_environment_tests "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/environment.yaml"
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
 lc1_add_test_executable(lc1_soundscape_tests lc1_game soundscape.cpp)
 add_test(NAME soundscape
     COMMAND lc1_soundscape_tests
@@ -174,6 +179,7 @@ if(MINGW)
         lc1_model_loading_tests
         lc1_tangent_tests
         lc1_game_simulation_tests
+        lc1_environment_tests
         lc1_soundscape_tests
         lc1_game_world_tests
         lc1_player_view_tests
