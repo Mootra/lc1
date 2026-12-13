@@ -222,18 +222,6 @@ void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_a
 
 scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
 {
-    if (resource == 1) {
-        std::array const profile{glm::vec2{0, -0.035F},    glm::vec2{0.38F, -0.035F},
-                                 glm::vec2{0.4F, -0.02F},  glm::vec2{0.4F, 0.02F},
-                                 glm::vec2{0.38F, 0.035F}, glm::vec2{0, 0.035F}};
-        return revolved_model(profile, {0.8F, 0.5F, 0.12F});
-    }
-    if (resource == 2) {
-        std::array const profile{glm::vec2{0, -0.5F},      glm::vec2{0.13F, -0.5F},
-                                 glm::vec2{0.16F, -0.45F}, glm::vec2{0.16F, 0.45F},
-                                 glm::vec2{0.13F, 0.5F},   glm::vec2{0, 0.5F}};
-        return revolved_model(profile, {0.32F, 0.16F, 0.055F});
-    }
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
     auto box = [&](glm::vec3 low, glm::vec3 high, glm::vec3 color,
@@ -258,7 +246,7 @@ scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
                 indices.push_back(base + index);
         }
     };
-    if (resource == 3 || resource == 7)
+    if (resource == 7)
         box({-0.4F, -0.12F, -0.2F}, {0.4F, 0.12F, 0.2F}, {0.32F, 0.36F, 0.4F});
     else if (resource == 5) {
         box({-0.28F, -0.38F, -0.12F}, {0.28F, 0.28F, 0.12F}, {0.35F, 0.4F, 0.45F});
@@ -339,60 +327,6 @@ scene::ModelDefinition::Source make_flashlight_model()
                 vertices.push_back(
                     {.position = position, .normal = normal, .color = color, .uv = {0.5F, 0.5F}});
             indices.insert(indices.end(), {cap, cap + (front ? 2U : 1U), cap + (front ? 1U : 2U)});
-        }
-    }
-    return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};
-}
-
-// Unit-radius iron helmet: flared brim, straight band and a low polygon dome.
-scene::ModelDefinition::Source make_helmet_model()
-{
-    std::vector<Vertex> vertices;
-    std::vector<std::uint32_t> indices;
-    constexpr unsigned sides = 24;
-    constexpr std::array profile{glm::vec2{1.18F, 0.0F},  glm::vec2{1.18F, 0.06F},
-                                 glm::vec2{1.0F, 0.10F},  glm::vec2{1.0F, 0.35F},
-                                 glm::vec2{0.87F, 0.70F}, glm::vec2{0.5F, 0.98F},
-                                 glm::vec2{0.0F, 1.08F}};
-    for (std::size_t ring = 1; ring < profile.size(); ++ring) {
-        for (unsigned side = 0; side < sides; ++side) {
-            float const a = glm::two_pi<float>() * static_cast<float>(side) / sides;
-            float const b = glm::two_pi<float>() * static_cast<float>(side + 1) / sides;
-            auto const lower = profile[ring - 1];
-            auto const upper = profile[ring];
-            std::array const points{
-                glm::vec3{lower.x * std::cos(a), lower.y, lower.x * std::sin(a)},
-                glm::vec3{upper.x * std::cos(a), upper.y, upper.x * std::sin(a)},
-                glm::vec3{upper.x * std::cos(b), upper.y, upper.x * std::sin(b)},
-                glm::vec3{lower.x * std::cos(b), lower.y, lower.x * std::sin(b)}};
-            std::array<glm::vec2, 2> profile_normals;
-            for (unsigned endpoint = 0; endpoint < 2; ++endpoint) {
-                auto const index = ring - 1 + endpoint;
-                auto slope = upper - lower;
-                // Smooth the dome across rings, but keep brim/band creases sharp.
-                if (index >= 3 && ring >= 4) {
-                    if (index == profile.size() - 1) {
-                        profile_normals[endpoint] = {0, 1};
-                        continue;
-                    }
-                    slope = profile[index + 1] - profile[index - 1];
-                }
-                profile_normals[endpoint] = glm::normalize(glm::vec2{slope.y, -slope.x});
-            }
-            auto const base = static_cast<std::uint32_t>(vertices.size());
-            for (unsigned corner = 0; corner < points.size(); ++corner) {
-                auto const n = profile_normals[corner == 1 || corner == 2 ? 1 : 0];
-                auto const angle = corner < 2 ? a : b;
-                vertices.push_back({.position = points[corner],
-                                    .normal = {n.x * std::cos(angle), n.y, n.x * std::sin(angle)},
-                                    .color = {0.42F, 0.46F, 0.5F},
-                                    .uv = {0.5F, 0.5F}});
-            }
-            if (ring == profile.size() - 1)
-                indices.insert(indices.end(), {base, base + 1, base + 3});
-            else
-                for (auto const index : {0U, 1U, 2U, 0U, 2U, 3U})
-                    indices.push_back(base + index);
         }
     }
     return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};

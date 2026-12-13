@@ -1807,8 +1807,11 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
-    presentation.update(0.1F, {.first_person = true});
     auto const id = state.players.at(lc1::PlayerId{1}).character_id;
+    auto &wearer = *std::ranges::find(state.characters, id.value, &lc1::CharacterSnapshot::keyid);
+    wearer.pose.body.half_width = 0.42F;
+    presentation.update(0.1F, {.first_person = true});
+    auto const drop_position = state.character(id).pose.position() + glm::vec3{0, 0, -1};
     lc1::PlayerView player_view{world.continent(), state.character(id).pose.position()};
     auto preview = presentation.character_preview(id, -20, 1);
     auto &preview_scene = preview.scene;
@@ -1823,8 +1826,66 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
     std::array<lc1::app::CharacterPreviewRenderer::Frame, 2> portrait_frames;
     auto camera = preview.camera;
 
+    auto const undropped = presentation.scene().draws();
     for (auto const *resource : lc1::game::resources) {
         auto item = presentation.item_preview(resource->keyid, -20, 1);
+        auto const meshes = item.scene.draws();
+        if (resource == &lc1::game::iron_helmet) {
+            check(meshes.front().material->base_color.texture != nullptr &&
+                      std::ranges::any_of(
+                          preview_scene.draws(),
+                          [&](auto const &draw) { return draw.mesh == meshes.front().mesh; }),
+                  "the worn and previewed helmet share the GLB's textured geometry");
+        }
+        auto const fit = resource == &lc1::game::iron_helmet
+                             ? std::optional{wearer.pose.body.half_width}
+                             : std::nullopt;
+        lc1::DroppedItem const drop{
+            resource->keyid, {drop_position.x, drop_position.y, drop_position.z}, fit};
+        state.dropped_items = {drop, drop};
+        presentation.update(0, {.first_person = true});
+        auto const placed = presentation.scene().draws();
+        check(placed.size() == undropped.size() + meshes.size(),
+              "co-located units of the same resource contribute one model instance");
+        for (auto const &mesh : meshes) {
+            auto const on_ground = std::ranges::find_if(placed, [&](auto const &draw) {
+                if (draw.mesh != mesh.mesh || draw.view_index_count)
+                    return false;
+                auto const &bounds = draw.mesh->bounds();
+                auto const center =
+                    glm::vec3{draw.model_matrix * glm::vec4{(bounds[0] + bounds[1]) * 0.5F, 1}};
+                return glm::distance(center, drop_position) < 0.5F;
+            });
+            check(on_ground != placed.end(),
+                  "the drop uses the preview geometry and is visible near the discard position");
+            if (resource->category == lc1::game::ResourceCategory::Equipment) {
+                auto equipped_matrix = mesh.model_matrix;
+                if (fit) {
+                    auto const worn = preview_scene.draws();
+                    equipped_matrix =
+                        std::ranges::find(worn, mesh.mesh, &lc1::DrawItem::mesh)->model_matrix;
+                }
+                else if (wearer.main_hand == resource->keyid) {
+                    auto const *held = presentation.weapon_model(id.value);
+                    check(held != nullptr, "the equipped weapon has a visible model");
+                    auto const held_meshes = held->state.mesh_placements();
+                    auto const held_mesh = std::ranges::find_if(held_meshes, [&](auto const &part) {
+                        return &held->asset->meshes()[part.mesh] == mesh.mesh;
+                    });
+                    check(held_mesh != held_meshes.end(),
+                          "equipped and dropped weapons share geometry");
+                    equipped_matrix = held_mesh->model_matrix;
+                }
+                for (int axis = 0; axis < 3; ++axis)
+                    near(glm::length(glm::vec3{on_ground->model_matrix[axis]}),
+                         glm::length(glm::vec3{equipped_matrix[axis]}),
+                         "drop placement preserves the equipped model scale");
+            }
+        }
+        state.dropped_items.clear();
+        presentation.update(0, {.first_person = true});
+        check(presentation.scene().draws().size() == undropped.size(),
+              "collecting the last item removes the world model");
         auto item_frame =
             renderer.make_frame_resources(static_cast<std::uint32_t>(item.scene.draw_count()));
         auto const image = capture(device, renderer, item_frame, item.camera, item.scene,

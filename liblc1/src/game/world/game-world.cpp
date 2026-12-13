@@ -498,8 +498,11 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
             if (!ground)
                 continue;
             // Allocation can fail before the already-checked removal from the bag.
+            auto const fit = stack.keyid == game::iron_helmet.keyid
+                                 ? std::optional{actor.half_width()}
+                                 : std::nullopt;
             dropped_items_.insert(dropped_items_.end(), stack.quantity,
-                                  DroppedItem{stack.keyid, {feet.x, ground->height, feet.z}});
+                                  DroppedItem{stack.keyid, {feet.x, ground->height, feet.z}, fit});
             actor.bag().remove(*resource, stack.quantity);
         }
         if (!actor.dead() && !actor.reacting_to_hit() && !actor.debug_flying() &&

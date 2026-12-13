@@ -299,7 +299,7 @@ B 的关闭操作不受 ImGui 普通键盘捕获影响，但文本输入、保�
 
 预览请求包含角色 ID、可选物品资源 ID、旋转角和缩放值。`WorldPresentation::character_preview()` 复制当前姿态，
 借用原有模型、材质和装备 GPU 资产，归一化到预览原点并恢复完整头部可见性；不修改游戏场景或模拟状态。
-`item_preview()` 为武器和头盔复用原模型，货币、木材、生铁、胸甲、靴子和弓使用独立程序展示模型。
+掉落和 `item_preview()` 共享物品模型。铁盔、Moneta、木材、生铁及长剑从 assets 加载，其余物品使用已有的模型配置或程序网格。
 人物和物品使用同一离屏目标，透明背景由 ImGui 合成到面板，不增加底色矩形。
 Application 在面板实际可见时向 WorldPresentation 请求 preview scene，交给 `CharacterPreviewRenderer`
 渲染 512×768 离屏图片。WorldPresentation 按人物和装备的网格范围自动取景；

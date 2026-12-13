@@ -171,6 +171,22 @@ void discard_and_pick_up()
     check(world.dropped_items().size() == 1 && world.dropped_items().front().point() == feet &&
               world.player(player_id).bag().quantity_of(wood.keyid) == 1,
           "loading preserves only the uncollected item and the picked-up inventory");
+
+    auto &wearer = world.player(player_id);
+    auto proportions = wearer.proportions();
+    proportions.scale = 1.6F;
+    check(wearer.set_proportions(world.continent(), proportions), "enlarge the helmet wearer");
+    auto const fitted_half_width = wearer.half_width();
+    wearer.bag() = Bag{iron_helmet.weight};
+    check(wearer.bag().add(iron_helmet, 1), "prepare a helmet fitted to a larger character");
+    world.update(0, {}, {}, {{player_id, {wearer.id(), {iron_helmet.keyid, 1}}}});
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    auto const fitted =
+        std::ranges::find(world.dropped_items(), iron_helmet.keyid, &DroppedItem::resource);
+    check(fitted != world.dropped_items().end() && fitted->fit_half_width.value() &&
+              std::abs(*fitted->fit_half_width.value() - fitted_half_width) < 0.001F,
+          "a dropped helmet retains its wearer's fit across save and load");
 }
 
 void iron_helmet_salvage()

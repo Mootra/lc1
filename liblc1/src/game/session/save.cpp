@@ -364,10 +364,13 @@ void Save::validate_references()
     for (auto const &[_, character] : characters_)
         validate_model_config(character.model.value());
 
-    for (auto const &item : session_.dropped_items.value())
+    for (auto const &item : session_.dropped_items.value()) {
+        auto const fit = item.fit_half_width.value();
         if (!game::find_resource(item.resource) ||
-            !std::ranges::all_of(item.position, [](float v) { return std::isfinite(v); }))
+            !std::ranges::all_of(item.position, [](float v) { return std::isfinite(v); }) ||
+            (fit && (!std::isfinite(*fit) || *fit <= 0)))
             throw Error("invalid dropped item: {}", item.resource);
+    }
 
     std::unordered_set<std::uint32_t> ore_ids;
     for (auto const &node : session_.ore_nodes.value()) {

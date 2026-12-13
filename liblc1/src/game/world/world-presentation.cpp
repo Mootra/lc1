@@ -28,6 +28,11 @@ namespace {
 constexpr float daylight_intensity = 1.2F;
 constexpr float overcast_daylight_intensity = 0.6F;
 
+float helmet_scale(float fit_half_width)
+{
+    return fit_half_width / CharacterBody{}.half_width;
+}
+
 constexpr std::array lighting_names{"All",  "Directional", "Point",
                                     "Spot", "Sphere",      "Emission Only"};
 
@@ -52,6 +57,23 @@ std::u32string font_codepoints(WorldSnapshot const &world, DialogCatalog const &
     return codepoints;
 }
 
+std::array<glm::vec3, 2> model_bounds(scene::Model const &model)
+{
+    glm::vec3 low{std::numeric_limits<float>::max()};
+    glm::vec3 high{std::numeric_limits<float>::lowest()};
+    for (auto const &instance : model.state.mesh_placements()) {
+        auto const &bounds = model.asset->meshes()[instance.mesh].bounds();
+        for (int corner = 0; corner < 8; ++corner) {
+            glm::vec3 const point{bounds[(corner & 1) != 0].x, bounds[(corner & 2) != 0].y,
+                                  bounds[(corner & 4) != 0].z};
+            auto const world = glm::vec3{instance.model_matrix * glm::vec4{point, 1}};
+            low = glm::min(low, world);
+            high = glm::max(high, world);
+        }
+    }
+    return {low, high};
+}
+
 CharacterPreview make_preview(std::vector<scene::Model> models, float zoom)
 {
     CharacterPreview result;
@@ -69,16 +91,9 @@ CharacterPreview make_preview(std::vector<scene::Model> models, float zoom)
         model.state.view_visible = true;
         model.state.use_view_indices = false;
         model.state.view_hidden_nodes.clear();
-        for (auto const &instance : model.state.mesh_placements()) {
-            auto const &bounds = model.asset->meshes()[instance.mesh].bounds();
-            for (int corner = 0; corner < 8; ++corner) {
-                glm::vec3 const point{bounds[(corner & 1) != 0].x, bounds[(corner & 2) != 0].y,
-                                      bounds[(corner & 4) != 0].z};
-                auto const world = glm::vec3{instance.model_matrix * glm::vec4{point, 1}};
-                low = glm::min(low, world);
-                high = glm::max(high, world);
-            }
-        }
+        auto const bounds = model_bounds(model);
+        low = glm::min(low, bounds[0]);
+        high = glm::max(high, bounds[1]);
         preview.add_model(std::move(model));
     }
     auto const center = (low + high) * 0.5F;
@@ -167,14 +182,68 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
              TextureColorSpace::Srgb},
       continent_view_{device, white_, continent},
       showcase_{device, continent.spawn() + demo::showcase_offset(continent.identity())},
-      helmet_model_(device, make_helmet_model()), output_(output), audio_(continent, asset_root)
+      output_(output), audio_(continent, asset_root)
 {
     fog_settings_.enabled = continent.location(village::smithy) != nullptr;
-    for (auto const id : {1U, 2U, 3U, 5U, 6U, 7U, 1004U}) {
-        auto item = std::make_unique<PreviewItem>(device, make_inventory_model(id));
-        item->material.parameters.metallic_factor = id == 1 || id == 3 || id == 5 ? 0.8F : 0.0F;
-        item->material.parameters.roughness_factor = id == 1 ? 0.3F : 0.7F;
-        preview_items_.emplace(id, std::move(item));
+    for (auto const *resource : game::resources) {
+        auto const id = resource->keyid;
+        ModelConfig config;
+        if (auto found = world.definitions->weapons.find(id);
+            found != world.definitions->weapons.end())
+            config = found->second.model_config();
+        if (config.path.value().empty()) {
+            if (id == game::moneta.keyid)
+                config.path = "models/inventory/moneta.glb";
+            else if (id == game::wood.keyid)
+                config.path = "models/inventory/wood.glb";
+            else if (id == game::pig_iron.keyid)
+                config.path = "models/inventory/pig-iron.glb";
+            else if (id == game::iron_helmet.keyid)
+                config.path = "models/equipment/iron-helmet.glb";
+            else if (id == game::sword.keyid || id == game::sword_2.keyid ||
+                     id == game::sword_3.keyid)
+                config.path = "models/kingdom/KingdomLongsword.obj";
+            else if (id == game::flashlight.keyid)
+                config.path = "builtin:flashlight";
+            else if (id == game::torch.keyid)
+                config.path = "builtin:torch";
+            else if (id == game::axe.keyid)
+                config.path = "builtin:axe";
+            else if (id == game::pickaxe.keyid)
+                config.path = "builtin:pickaxe";
+        }
+        scene::GpuModel const *mesh;
+        MaterialInfo const *material;
+        if (config.path.value().empty()) {
+            auto item = std::make_unique<PreviewItem>(device, make_inventory_model(id));
+            item->material.parameters.metallic_factor = id == game::body_armor.keyid ? 0.8F : 0.0F;
+            item->material.parameters.roughness_factor = 0.7F;
+            mesh = &item->model;
+            material = &item->material;
+            procedural_items_.push_back(std::move(item));
+        }
+        else {
+            auto const &item = resources_for(device, asset_root, config, {});
+            mesh = &item.model;
+            material = item.model.has_embedded_materials() ? nullptr : &item.material;
+        }
+
+        scene::Model model{.asset = mesh, .material = material};
+        auto const unplaced = model_bounds(model);
+        auto const size = unplaced[1] - unplaced[0];
+        auto const scale = resource->category == game::ResourceCategory::Equipment
+                               ? 1.0F
+                               : std::min(2.5F, 0.45F / std::max({size.x, size.y, size.z}));
+        if (size.y > std::max(size.x, size.z) && id != game::iron_helmet.keyid)
+            model.state.world_transform =
+                glm::rotate(glm::mat4{1}, glm::half_pi<float>(), glm::vec3{1, 0, 0});
+        auto const bounds = model_bounds(model);
+        auto const center = (bounds[0] + bounds[1]) * 0.5F;
+        auto const ground =
+            glm::translate(glm::mat4{1}, glm::vec3{-center.x, -bounds[0].y, -center.z} * scale) *
+            glm::scale(model.state.world_transform, glm::vec3{scale});
+        model.state.world_transform = glm::mat4{1};
+        item_models_.emplace(id, ItemModel{std::move(model), ground});
     }
     for (auto const &tree : world.trees) {
         TreeModels models{};
@@ -379,8 +448,9 @@ void WorldPresentation::sync_character_models()
                 equipped = weapon;
             }
         }
-        auto *helmet = scene_.add_model({.asset = &helmet_model_, .material = &helmet_material_});
-        helmet->state.visible = false;
+        auto helmet_model = item_models_.at(game::iron_helmet.keyid).model;
+        helmet_model.state.visible = false;
+        auto *helmet = scene_.add_model(std::move(helmet_model));
         auto *hand_light = scene_.add_light(
             to_light(scene::SpotLight{.base = {.color = {1.0F, 0.95F, 0.8F}, .intensity = 64},
                                       .position = character.pose.position(),
@@ -446,8 +516,57 @@ std::optional<std::size_t> WorldPresentation::CharacterModels::locomotion(bool m
     return animation(CharacterAnimation::Idle);
 }
 
+void WorldPresentation::update_dropped_items()
+{
+    auto const observer = world_->player(observer_).pose.position();
+    std::set<DropLocation> visible;
+    for (auto const &item : world_->dropped_items) {
+        if (glm::distance(observer, item.point()) > 25.0F)
+            continue;
+        auto const scale =
+            item.resource == game::iron_helmet.keyid
+                ? helmet_scale(item.fit_half_width.value().value_or(CharacterBody{}.half_width))
+                : 1.0F;
+        visible.emplace(item.position, item.resource, scale);
+    }
+
+    for (auto entry = dropped_models_.begin(); entry != dropped_models_.end();) {
+        if (visible.contains(entry->first))
+            ++entry;
+        else {
+            scene_.remove_model(entry->second);
+            entry = dropped_models_.erase(entry);
+        }
+    }
+    std::optional<std::array<float, 3>> pile;
+    unsigned index = 0;
+    for (auto const &location : visible) {
+        auto const &[position, resource, scale] = location;
+        if (pile != position) {
+            pile = position;
+            index = 0;
+        }
+        auto const &asset = item_models_.at(resource);
+        auto [entry, added] = dropped_models_.try_emplace(location, nullptr);
+        if (added)
+            entry->second = scene_.add_model(asset.model);
+        glm::vec3 point{position[0], position[1], position[2]};
+        // Different item types at one location share the pickup point without intersecting.
+        if (index != 0) {
+            auto const angle = static_cast<float>(index) * 2.4F;
+            auto const radius = 0.24F * std::sqrt(static_cast<float>(index));
+            point += glm::vec3{radius * std::cos(angle), 0, radius * std::sin(angle)};
+        }
+        entry->second->state.world_transform =
+            glm::scale(glm::translate(glm::mat4{1}, point), glm::vec3{scale}) *
+            asset.ground_transform;
+        ++index;
+    }
+}
+
 void WorldPresentation::update_instances()
 {
+    update_dropped_items();
     for (auto const &node : world_->ore_nodes) {
         auto const &models = ore_models_.at(node.keyid);
         models[0]->state.visible = true;
@@ -514,18 +633,28 @@ void WorldPresentation::update_instances()
         auto const head = state.equipment.find(EquipmentType::Head);
         models.helmet->state.visible =
             head != state.equipment.end() && head->second == game::iron_helmet.keyid;
-        auto const radius = state.pose.body.half_width * 1.08F;
-        auto const head_transform =
-            models.head_mount
-                ? models.character->node_world_matrix(*models.head_mount)
-                : models.character->state.world_transform *
-                      glm::translate(glm::mat4{1},
-                                     glm::vec3{0, state.pose.body.height * (2.0F / 3.0F), 0});
-        models.helmet->state.world_transform =
-            head_transform *
-            glm::translate(glm::mat4{1},
-                           glm::vec3{0, state.pose.body.height / 3.0F - radius * 0.8F, 0}) *
-            glm::scale(glm::mat4{1}, glm::vec3{radius});
+        if (models.helmet->state.visible) {
+            auto const scale = helmet_scale(state.pose.body.half_width);
+            auto mount = body * reaction *
+                         glm::translate(glm::mat4{1}, glm::vec3{0, state.pose.body.eye_height, 0});
+            glm::vec3 offset{0, 0.025F, 0.08F};
+            if (models.eyes_mount)
+                mount =
+                    models.character->node_world_matrix(*models.eyes_mount) * models.eyes_offset;
+            else if (models.head_mount) {
+                mount = models.character->node_world_matrix(*models.head_mount);
+                offset = {0, 0.08F, 0};
+            }
+            // The asset's visor faces +Z. The character/camera forward axis is -Z.
+            auto const rigid_mount =
+                glm::mat4{glm::vec4{glm::normalize(glm::vec3{mount[0]}), 0},
+                          glm::vec4{glm::normalize(glm::vec3{mount[1]}), 0},
+                          glm::vec4{glm::normalize(glm::vec3{mount[2]}), 0}, mount[3]};
+            models.helmet->state.world_transform =
+                glm::scale(glm::rotate(glm::translate(rigid_mount, offset * scale),
+                                       glm::pi<float>(), glm::vec3{0, 1, 0}),
+                           glm::vec3{scale});
+        }
         if (models.weapon) {
             auto hand = models.mount
                             ? glm::vec3{models.character->node_world_matrix(*models.mount)[3]}
@@ -586,20 +715,6 @@ std::vector<WorldTextItem> WorldPresentation::world_labels(scene::FpsCamera cons
         labels.push_back({.text = "Patrol House",
                           .center = center,
                           .line_height = 0.5F,
-                          .color = label_color,
-                          .normal = camera.position() - center});
-    }
-
-    std::set<std::array<float, 3>> marked;
-    auto const observer = world_->player(observer_).pose.position();
-    for (auto const &item : world_->dropped_items) {
-        auto const point = item.point();
-        if (glm::distance(observer, point) > 4.0F || !marked.insert(item.position).second)
-            continue;
-        auto const center = point + glm::vec3{0, 0.25F, 0};
-        labels.push_back({.text = "Dropped items",
-                          .center = center,
-                          .line_height = 0.16F,
                           .color = label_color,
                           .normal = camera.position() - center});
     }
@@ -940,26 +1055,11 @@ CharacterPreview WorldPresentation::item_preview(std::uint32_t resource, float y
 {
     auto const rotation = glm::rotate(glm::mat4{1}, glm::radians(yaw), glm::vec3{0, 1, 0}) *
                           glm::rotate(glm::mat4{1}, glm::radians(25.0F), glm::vec3{1, 0, 0});
-    if (resource == game::iron_helmet.keyid) {
-        scene::Model model{.asset = &helmet_model_, .material = &helmet_material_};
-        model.state.world_transform = rotation;
-        return make_preview({std::move(model)}, zoom);
-    }
-    if (auto found = preview_items_.find(resource); found != preview_items_.end()) {
-        scene::Model model{.asset = &found->second->model, .material = &found->second->material};
-        model.state.world_transform = rotation;
-        return make_preview({std::move(model)}, zoom);
-    }
-    for (auto const &character : character_models_) {
-        if (auto const found = character.weapons.find(resource); found != character.weapons.end()) {
-            auto model = *found->second.model;
-            model.state.reset_pose();
-            model.state.world_transform = rotation;
-            model.state.visible = true;
-            return make_preview({std::move(model)}, zoom);
-        }
-    }
-    throw Error("missing item preview {}", resource);
+    auto model = item_models_.at(resource).model;
+    model.state.world_transform = rotation;
+    if (resource == game::iron_helmet.keyid)
+        model.state.world_transform = glm::rotate(rotation, glm::pi<float>(), glm::vec3{0, 1, 0});
+    return make_preview({std::move(model)}, zoom);
 }
 
 void WorldPresentation::update_particles(float delta_seconds)

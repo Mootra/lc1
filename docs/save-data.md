@@ -365,6 +365,6 @@ version: 1
 旧存档未记录掉落位置时保留旧位置；新采出的每份物品保存实际命中位置，读档不重新计算。
 具体产出与工具规则见 [PigIron](design/resources/pigiron.md)。
 
-### 主动丢弃物品
+## 主动丢弃物品
 
-`session.yaml` 的可选字段 `dropped_items` 保存尚未拾取的物品。每条记录包含资源编号 `resource` 和世界坐标 `position`，代表一件独立物品。旧存档缺少该字段时按空列表读取。
+`session.yaml` 的可选字段 `dropped_items` 保存尚未拾取的物品。每条记录包含资源编号 `resource` 和世界坐标 `position`，代表一件独立物品。铁盔条目可用 `fit_half_width` 保存丢弃者的半身宽，字段缺失时使用默认体型。旧存档缺少 `dropped_items` 时按空列表读取。

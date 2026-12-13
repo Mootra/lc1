@@ -15,6 +15,7 @@
 
 #include <array>
 #include <map>
+#include <tuple>
 
 namespace lc1 {
 
@@ -99,6 +100,7 @@ class WorldPresentation {
   private:
     void update_lighting();
     void update_instances();
+    void update_dropped_items();
     void update_particles(float delta_seconds);
     void sync_character_models();
 
@@ -197,9 +199,6 @@ class WorldPresentation {
     std::vector<scene::SceneLight *> lights_;
 
     float flame_time_ = 0;
-    scene::GpuModel helmet_model_;
-    MaterialInfo helmet_material_{
-        .parameters = {.metallic_factor = 1.0F, .roughness_factor = 0.35F}};
 
     // Declared after assets: scene instances borrow their meshes and materials.
     struct PreviewItem {
@@ -212,7 +211,16 @@ class WorldPresentation {
         }
     };
 
-    std::map<std::uint32_t, std::unique_ptr<PreviewItem>> preview_items_;
+    struct ItemModel {
+        scene::Model model;
+        glm::mat4 ground_transform;
+    };
+
+    using DropLocation = std::tuple<std::array<float, 3>, std::uint32_t, float>;
+
+    std::vector<std::unique_ptr<PreviewItem>> procedural_items_;
+    std::map<std::uint32_t, ItemModel> item_models_;
+    std::map<DropLocation, scene::Model *> dropped_models_;
     scene::Scene scene_;
     OutputSettings output_;
     std::size_t lighting_mode_ = 0;
