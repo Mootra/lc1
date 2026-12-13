@@ -17,7 +17,7 @@
 | 身体宽高、眼睛高度 | 每个角色的 `CharacterBody` |
 | 行走和奔跑速度 | `Character::walk_speed()` / `run_speed()`，由基础速度配置与敏捷计算 |
 | 模型原点、单位、坐标轴的校正 | `ModelDefinition` 的根节点变换，随实例姿态参与绘制 |
-| CPU 顶点和索引 | `ModelData` |
+| CPU 顶点和索引 | `ModelDefinition::Source` |
 | GPU 顶点、索引和 BLAS | `WorldPresentation` 拥有共享 `GpuModel`；蒙皮变形缓冲与 BLAS 由每个帧槽独立拥有 |
 | 绘制资源引用 | `WorldPresentation` 生成的 `DrawItem`，借用资源 |
 | 玩家输入和控制决策 | `PlayerCharacterController` 解释输入并产生 `CharacterIntent`；角色不包含 `GameInputRouter`、`Window` 或相机 |
@@ -37,10 +37,10 @@
 ## 身份与队伍关系
 
 `CharacterInit` 只是构造参数，不作为 runtime aggregate 留在 `Character` 内。
-角色直接拥有各自的身份、属性、装备槽、health、motion 和 action state；当前没有需要共享的 Character definition，因此不增加 `CharacterDefinition` / `CharacterInstance`。
+角色直接拥有各自的身份、属性、装备槽、health、motion 和 action state；当前没有需要共享的 Character definition，因此不增加 `CharacterDefinition` / `CharacterState`。
 调用方通过 `id()`、`level()`、`health()`、`equipment()` 等查询读取，通过 gameplay 操作修改状态。
 `ModelConfig` 是资源选择与导入配置；构造时补齐已解析的 animation bindings，再以不可变对象保存。
-`model()` 返回只读借用，`model_definition()` 提供同一对象的 shared ownership，供 snapshot 保持生命周期。
+`model_config()` 返回只读借用，`shared_model_config()` 提供同一对象的 shared ownership，供 snapshot 保持生命周期。
 这只共享只读外观配置；每个角色的动作、健康值和模型播放 state 仍独立。
 角色禁止复制、移动；注册表和对话中的角色借用因此保持对象地址稳定。
 `CharacterId` 是角色 `keyid` 的强类型值，与 `PlayerId` 独立，不包含指针、槽位或代数。
@@ -130,7 +130,7 @@ XZ 坐标上重叠。`ContinentBlock::walkable_top` 标记可站立的体块顶�
 ## 模型校正
 
 模型原点、单位和坐标轴校正由 `ModelDefinition` 的根节点 `NodeTransform` 表达。
-`ModelData` 的文件加载和单网格构造不接受 correction 参数，也不修改 CPU 顶点与索引；
+`ModelDefinition::Source` 的文件加载和单网格构造不接受 correction 参数，也不修改 CPU 顶点与索引；
 需要校正时，使用多网格构造入口提供一个校正根节点，让几何节点成为它的子节点。
 节点使用平移、四元数旋转和缩放，组合约定见[资源管理](resources.md#模型资源与实例)。
 
@@ -200,7 +200,7 @@ AI 从绑定的对话系统查询活动对话，按内部状态暂停巡逻、�
 
 ## 动画与蒙皮边界
 
-Scene 拥有每个角色的 `ModelInstance`，借用共享 `ModelDefinition` 中的节点和动画片段；
+Scene 拥有每个角色的 `ModelState`，借用共享 `ModelDefinition` 中的节点和动画片段；
 `Character` 不借用 Scene；接受挥砍请求后增加 `attack_sequence`，由表现层读取快照触发武器动画。
 `WorldPresentation` 装配模型、设置初始待机动画并提交世界变换，Scene 负责推进动画、挂点查询与绘制展开。
 角色共用 `CharacterAnimation` 动作枚举。每个模型通过 `animation_bindings` 绑定自身支持的子集。
@@ -347,7 +347,7 @@ Remiel 的走路循环为 2 秒，仅调整视觉步频，不改变角色的配�
 
 ## 背包负重
 
-`Resource::weight` 定义单件重量，使用 `uint32_t` 整数克；相同资源 ID 的定义必须一致。
+`ResourceDefinition::weight` 定义单件重量，使用 `uint32_t` 整数克；相同资源 ID 的定义必须一致。
 当前初始值为钱币 10 g、木材 1000 g、生铁 2000 g、铁盔 2500 g，属于可调整的玩法参数。
 `Bag` 构造时显式指定上限，角色配置为 10000 g（10 kg），通过 `total_weight()` 和 `max_weight()` 查询。
 添加按数量乘单件重量检查负重，同时检查数量溢出；乘法使用 64 位中间值。
@@ -356,14 +356,11 @@ Remiel 的走路循环为 2 秒，仅调整视觉步频，不改变角色的配�
 现有铁盔配方原料总重 12.2 kg，超过默认背包上限，默认背包无法凑齐该配方。
 UI 可以换算 kg 显示；列表只读真实背包，按编号从内置目录取名称和重量。
 
-资源定义为普通 `struct Resource { keyid, name, category, weight }`，不使用资源子类或
+资源定义为普通 `struct ResourceDefinition { keyid, name, category, weight }`，不使用资源子类或
 `ResourceType` 枚举。内置定义集中在 `game/resources/catalog.hpp`，新增普通资源只需增加记录。
-`Bag` 的条目只保存 `ResourceStack { keyid, quantity }`，不保存定义借用：`add` 和 `remove`
-按调用方传入的只读定义计算重量，所以同一编号的定义必须一致，背包因此不附带任何生命周期要求，
-条目可以直接比较、复制和写入存档。`catalog.hpp` 的 `find_resource(keyid)` 是唯一的编号到定义
-解析入口，编号按升序排列并由 `static_assert` 保证唯一，解析使用二分查找；调用方在入口校验编号
-存在，之后可以假定解析成功。名称由 `Resource` 的 `std::string` 拥有，内置定义使用 `inline const`，
-配方仍借用这些进程期常量。
+`Bag` 按资源编号记录数量，UI 和存档使用 `ResourceState { keyid, quantity }` 传递每项的值。
+`add` 和 `remove` 只在调用时借用定义计算重量，同一编号必须对应相同克重。
+`catalog.hpp` 的 `find_resource(keyid)` 按编号查找进程期只读定义，配方借用这些定义。
 资源分类仍为枚举，配方用对应定义构造；列表显示定义名称，按 ID 排序。未引入 YAML 资源加载或新存档格式。
 
 ## 装备与手持物品

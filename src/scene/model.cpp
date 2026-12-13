@@ -2,16 +2,16 @@
 #include "lc1/error.hpp"
 
 namespace lc1::scene {
-ModelDefinition const &Model::definition(GpuModel const *model)
+ModelDefinition const &Model::definition(GpuModel const *asset)
 {
-    if (!model)
+    if (!asset)
         fail("scene model requires a GPU model");
-    return model->definition();
+    return asset->definition();
 }
 
 glm::mat4 Model::node_world_matrix(std::size_t node) const
 {
-    return pose.node_world_matrix(node, world_transform);
+    return state.node_world_matrix(node);
 }
 
 } // namespace lc1::scene

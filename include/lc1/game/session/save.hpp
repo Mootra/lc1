@@ -9,7 +9,7 @@
 #include "lc1/game/continent/identity.hpp"
 #include "lc1/game/party/companion-order.hpp"
 #include "lc1/game/player/player-id.hpp"
-#include "lc1/game/resources/resource-stack.hpp"
+#include "lc1/game/resources/resource.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -43,13 +43,13 @@ struct SerializedFaction {
 };
 
 struct SerializedEquipment {
-    std::uint32_t keyid; // Same identity as Resource, not an instance id.
+    std::uint32_t keyid; // Same identity as ResourceDefinition, not an instance id.
     EquipmentType type;
     float armor;
 };
 
 struct SerializedWeapon {
-    std::uint32_t keyid; // Same identity as Resource, not an instance id.
+    std::uint32_t keyid; // Same identity as ResourceDefinition, not an instance id.
     float attack;
     float range;
     rfl::DefaultVal<ModelConfig> model;
@@ -81,7 +81,7 @@ struct SerializedSession {
     std::uint32_t example; // 0 means this save has no AI demonstration.
 };
 
-using SerializedResourceStack = game::ResourceStack;
+using SerializedResourceStack = game::ResourceState;
 
 struct SerializedCharacter {
     std::uint32_t keyid;

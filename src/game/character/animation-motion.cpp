@@ -74,7 +74,7 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
         auto const binding = config.animation_bindings.value().find(name);
         auto const &clip =
             binding == config.animation_bindings.value().end() ? entry.clip : binding->second;
-        auto const index = model.definition().find_animatinon(clip);
+        auto const index = model.definition().find_animation(clip);
         if (!index)
             fail("model is missing animation {} for {}", clip, name);
         auto const duration = model.definition().animations()[*index].duration();

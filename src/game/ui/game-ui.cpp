@@ -3,7 +3,7 @@
 #include "lc1/game/party/faction.hpp"
 #include "lc1/game/party/party.hpp"
 #include "lc1/game/resources/catalog.hpp"
-#include "lc1/game/resources/resource-stack.hpp"
+#include "lc1/game/resources/resource.hpp"
 #include "lc1/game/ui/music-browser.hpp"
 #include "lc1/game/world/world-presentation.hpp"
 #include "lc1/text/text-layout.hpp"
@@ -171,7 +171,7 @@ void character_stats(WorldSnapshot const &world, CharacterSnapshot const &person
 }
 
 // Resolution-independent inventory artwork shared by rows, tooltips and detail cards.
-void item_icon(game::Resource const &resource, ImVec2 origin, float size)
+void item_icon(game::ResourceDefinition const &resource, ImVec2 origin, float size)
 {
     auto *draw = ImGui::GetWindowDrawList();
     auto const p = [=](float x, float y) {
@@ -257,7 +257,7 @@ void item_icon(game::Resource const &resource, ImVec2 origin, float size)
     }
 }
 
-void item_summary(game::Resource const &resource, std::uint32_t quantity)
+void item_summary(game::ResourceDefinition const &resource, std::uint32_t quantity)
 {
     auto const origin = ImGui::GetCursorScreenPos();
     float const available = ImGui::GetContentRegionAvail().x;
@@ -275,10 +275,10 @@ void item_summary(game::Resource const &resource, std::uint32_t quantity)
     ImGui::EndGroup();
 }
 
-std::vector<game::ResourceStack> inventory_items(game::Bag const &bag, int category,
+std::vector<game::ResourceState> inventory_items(game::Bag const &bag, int category,
                                                  std::vector<std::uint32_t> const &order)
 {
-    std::vector<game::ResourceStack> items;
+    std::vector<game::ResourceState> items;
     for (auto const &[keyid, quantity] : bag.quantities()) {
         auto const *resource = game::find_resource(keyid);
         bool const equipment = resource->category == game::ResourceCategory::Equipment;
@@ -301,10 +301,11 @@ std::vector<game::ResourceStack> inventory_items(game::Bag const &bag, int categ
     return items;
 }
 
-game::Resource const *inventory_panel(CharacterSnapshot const &person, ImVec2 size, int &category,
-                                      std::optional<std::uint32_t> &resource_id,
-                                      std::vector<std::uint32_t> &order,
-                                      std::array<char, 64> &search)
+game::ResourceDefinition const *inventory_panel(CharacterSnapshot const &person, ImVec2 size,
+                                                int &category,
+                                                std::optional<std::uint32_t> &resource_id,
+                                                std::vector<std::uint32_t> &order,
+                                                std::array<char, 64> &search)
 {
     auto const &bag = person.bag;
     auto const *selected =
@@ -371,7 +372,7 @@ game::Resource const *inventory_panel(CharacterSnapshot const &person, ImVec2 si
                     if (auto const *payload = ImGui::AcceptDragDropPayload("INVENTORY_ORDER")) {
                         auto const source = *static_cast<std::uint32_t const *>(payload->Data);
                         if (source != item.keyid &&
-                            std::ranges::find(items, source, &game::ResourceStack::keyid) !=
+                            std::ranges::find(items, source, &game::ResourceState::keyid) !=
                                 items.end()) {
                             order.clear();
                             for (auto const &entry : items)
@@ -427,7 +428,7 @@ game::Resource const *inventory_panel(CharacterSnapshot const &person, ImVec2 si
     return selected;
 }
 
-bool draw_character_preview(CharacterSnapshot const &person, game::Resource const *item,
+bool draw_character_preview(CharacterSnapshot const &person, game::ResourceDefinition const *item,
                             bool &preview_item, ImVec2 size, std::uint64_t texture, float &yaw,
                             float &zoom)
 {
@@ -469,9 +470,9 @@ bool draw_character_preview(CharacterSnapshot const &person, game::Resource cons
     return visible;
 }
 
-void equipment_details(CharacterSnapshot const &person, ImVec2 size, game::Resource const *resource,
-                       int &slot, float &slot_position, float &slot_target,
-                       GameUiContext const &info, GameUiActions &actions)
+void equipment_details(CharacterSnapshot const &person, ImVec2 size,
+                       game::ResourceDefinition const *resource, int &slot, float &slot_position,
+                       float &slot_target, GameUiContext const &info, GameUiActions &actions)
 {
     auto const armor = resource ? info.world.definitions->equipments.find(resource->keyid)
                                 : info.world.definitions->equipments.end();
@@ -525,12 +526,12 @@ void equipment_details(CharacterSnapshot const &person, ImVec2 size, game::Resou
         ImGui::EndChild();
         ImGui::SetCursorPos(start);
         constexpr std::array types{EquipmentType::Head, EquipmentType::Body, EquipmentType::Foot};
-        auto const worn_armor = [&](EquipmentType type) -> game::Resource const * {
+        auto const worn_armor = [&](EquipmentType type) -> game::ResourceDefinition const * {
             auto const found = person.equipment.find(type);
             return found == person.equipment.end() ? nullptr : game::find_resource(found->second);
         };
         auto const *main_hand = person.main_hand ? game::find_resource(*person.main_hand) : nullptr;
-        game::Resource const *current = nullptr;
+        game::ResourceDefinition const *current = nullptr;
         if (slot == 3)
             current = main_hand;
         else if (slot >= 0 && slot < 3)

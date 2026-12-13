@@ -84,9 +84,9 @@ class Character {
     CharacterLevel level() const;
     std::map<EquipmentType, Equipment *> const &equipment() const;
     Weapon *main_hand() const;
-    ModelConfig const &model() const;
+    ModelConfig const &model_config() const;
 
-    std::shared_ptr<ModelConfig const> const &model_definition() const { return model_; }
+    std::shared_ptr<ModelConfig const> const &shared_model_config() const;
 
     std::optional<AnimationMotion> const &animation_motion() const;
     float attack_animation_duration() const;
@@ -191,8 +191,8 @@ class Character {
     game::Bag const &bag() const;
 
     // Definitions borrow the world's immutable tables, which outlive this character.
-    bool equip(game::Resource const &resource, Equipment &equipment);
-    bool equip(game::Resource const &resource, Weapon &weapon);
+    bool equip(game::ResourceDefinition const &resource, Equipment &equipment);
+    bool equip(game::ResourceDefinition const &resource, Weapon &weapon);
     bool unequip(EquipmentType slot);
     bool unequip_weapon();
 

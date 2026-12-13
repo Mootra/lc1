@@ -20,7 +20,7 @@ SerializedCharacter serialize_character(Character const &character)
                                .equipment = {},
                                .main_hand =
                                    character.main_hand() ? character.main_hand()->keyid() : 0,
-                               .model = character.model(),
+                               .model = character.model_config(),
                                .body = character.body(),
                                .proportions = character.proportions(),
                                .base_walk_speed = character.base_walk_speed(),

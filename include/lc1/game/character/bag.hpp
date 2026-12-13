@@ -16,13 +16,13 @@ class Bag {
     // definition is borrowed for the call, not for the entry's lifetime. Definitions sharing a
     // keyid must agree on weight, because removal weighs what the caller passes. Returns false
     // for insufficient capacity.
-    bool add(Resource const &resource, std::uint32_t quantity);
+    bool add(ResourceDefinition const &resource, std::uint32_t quantity);
 
-    bool remove(Resource const &resource, std::uint32_t quantity);
+    bool remove(ResourceDefinition const &resource, std::uint32_t quantity);
 
     // Take one item out before returning one. Either side can be empty.
-    bool can_exchange(Resource const *taken, Resource const *returned) const;
-    bool exchange(Resource const *taken, Resource const *returned);
+    bool can_exchange(ResourceDefinition const *taken, ResourceDefinition const *returned) const;
+    bool exchange(ResourceDefinition const *taken, ResourceDefinition const *returned);
 
     std::uint32_t quantity_of(std::uint32_t keyid) const;
 

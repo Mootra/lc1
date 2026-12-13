@@ -90,7 +90,7 @@ WorldSnapshot capture_world(GameWorld const &world)
              .name = character->name(),
              .faction = world.faction(character->faction()).name(),
              .pose = *character,
-             .model = character->model_definition(),
+             .model = character->shared_model_config(),
              .attack_sequence = character->attack_sequence(),
              .nod_sequence = character->nod_sequence(),
              .hit_sequence = character->hit_sequence(),

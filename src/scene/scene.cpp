@@ -144,12 +144,12 @@ void Scene::remove_light(SceneLight const *light)
 
 Model *Scene::add_model(Model model)
 {
-    if (!model.model || &model.pose.model() != &model.model->definition())
+    if (!model.asset || &model.state.definition() != &model.asset->definition())
         fail("scene model pose does not match its GPU model");
-    if (!model.material && !model.model->has_embedded_materials())
+    if (!model.material && !model.asset->has_embedded_materials())
         fail("scene model requires a material");
-    if (!model.view_hidden_nodes.empty() &&
-        model.view_hidden_nodes.size() != model.pose.model().nodes().size())
+    if (!model.state.view_hidden_nodes.empty() &&
+        model.state.view_hidden_nodes.size() != model.state.definition().nodes().size())
         throw Error("view visibility mask must match the model nodes");
     auto owned = std::make_unique<ModelEntry>(ModelEntry{.model = std::move(model)});
     auto *pointer = &owned->model;
@@ -166,8 +166,8 @@ void Scene::update_animations(float delta_seconds)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0.0F)
         fail("scene animation delta must be finite and nonnegative");
-    for (auto const &[pointer, model] : models_)
-        model->model.pose.update_animation(delta_seconds);
+    for (auto const &[pointer, entry] : models_)
+        entry->model.state.update_animation(delta_seconds);
 }
 
 void Scene::set_particles(std::vector<Particle> particles)
@@ -219,16 +219,16 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
     std::size_t vertex_count = 0;
     for (auto const &[pointer, entry] : models_) {
         auto const &model = entry->model;
-        if (!model.visible)
+        if (!model.state.visible)
             continue;
-        if (!model.model || &model.pose.model() != &model.model->definition() ||
-            (!model.material && !model.model->has_embedded_materials()))
+        if (!model.asset || &model.state.definition() != &model.asset->definition() ||
+            (!model.material && !model.asset->has_embedded_materials()))
             throw Error("scene model has invalid resource bindings");
         auto &item =
-            prepared.emplace_back(PreparedModel{entry.get(), model.pose.model_matrices(), {}});
-        auto const skins = model.model->skins();
+            prepared.emplace_back(PreparedModel{entry.get(), model.state.model_matrices(), {}});
+        auto const skins = model.asset->skins();
         if (!skins.empty() &&
-            (entry->skin_source != model.model || entry->skin_matrices != item.matrices)) {
+            (entry->skin_source != model.asset || entry->skin_matrices != item.matrices)) {
             item.vertices.resize(skins.size());
             for (std::size_t i = 0; i < skins.size(); ++i) {
                 work.push_back({&item, i});
@@ -238,7 +238,7 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
     }
     // Start the largest meshes first so a late heavy mesh does not delay the whole batch.
     std::ranges::sort(work, std::greater{}, [](SkinWork const &item) {
-        return item.model->entry->model.model->skins()[item.index].vertices.size();
+        return item.model->entry->model.asset->skins()[item.index].vertices.size();
     });
     std::atomic_size_t next{0};
     auto deform = [&] {
@@ -247,7 +247,7 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
             auto &item = *work[i].model;
             auto const &model = item.entry->model;
             auto vertices = std::make_shared<std::vector<Vertex> const>(
-                model.pose.skin_vertices(model.model->skins()[work[i].index], item.matrices));
+                model.state.skin_vertices(model.asset->skins()[work[i].index], item.matrices));
             std::array bounds{glm::vec3{std::numeric_limits<float>::max()},
                               glm::vec3{std::numeric_limits<float>::lowest()}};
             bool has_tangents = true;
@@ -274,20 +274,20 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
     for (auto &item : prepared) {
         auto *entry = item.entry;
         auto const *model = &entry->model;
-        if (model->visible) {
+        if (model->state.visible) {
             auto const &matrices = item.matrices;
-            auto const instances = model->pose.mesh_instances(model->world_transform, matrices);
-            auto const skins = model->model->skins();
+            auto const instances = model->state.mesh_placements(matrices);
+            auto const skins = model->asset->skins();
             if (!item.vertices.empty()) {
                 // Old draw snapshots retain their immutable results after the pose changes.
                 entry->skinned_vertices = std::move(item.vertices);
                 entry->skin_matrices = matrices;
-                entry->skin_source = model->model;
+                entry->skin_source = model->asset;
             }
             bool outside_view = false;
-            if (view_projection && model->local_bounds) {
-                auto const &[lower, upper] = *model->local_bounds;
-                auto const projection = *view_projection * model->world_transform;
+            if (view_projection && model->state.local_bounds) {
+                auto const &[lower, upper] = *model->state.local_bounds;
+                auto const projection = *view_projection * model->state.world_transform;
                 unsigned outside = 0x3f;
                 for (unsigned corner = 0; corner < 8 && outside != 0; ++corner) {
                     auto const clip = projection * glm::vec4{corner & 1 ? upper.x : lower.x,
@@ -304,24 +304,24 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
                 outside_view = outside != 0;
             }
             std::size_t draw_index = 0;
-            for (std::size_t node = 0; node < model->pose.model().nodes().size(); ++node) {
-                if (!model->pose.model().nodes()[node].mesh_index)
+            for (std::size_t node = 0; node < model->state.definition().nodes().size(); ++node) {
+                if (!model->state.definition().nodes()[node].mesh_index)
                     continue;
                 auto const &mesh = instances[draw_index++];
-                result.push_back({.mesh = &model->model->meshes()[mesh.mesh],
-                                  .material = model->material
-                                                  ? model->material
-                                                  : &model->model->embedded_material(mesh.mesh),
-                                  .model_matrix = mesh.model_matrix,
-                                  .casts_shadow = model->casts_shadow,
-                                  .depth_bias = model->depth_bias,
-                                  .view_index_count =
-                                      !model->view_visible || (model->use_view_indices &&
-                                                               !model->view_hidden_nodes.empty() &&
-                                                               model->view_hidden_nodes[node])
-                                          ? std::optional<std::uint32_t>{0}
-                                          : std::nullopt,
-                                  .outside_view = outside_view});
+                result.push_back(
+                    {.mesh = &model->asset->meshes()[mesh.mesh],
+                     .material = model->material ? model->material
+                                                 : &model->asset->embedded_material(mesh.mesh),
+                     .model_matrix = mesh.model_matrix,
+                     .casts_shadow = model->state.casts_shadow,
+                     .depth_bias = model->state.depth_bias,
+                     .view_index_count =
+                         !model->state.view_visible || (model->state.use_view_indices &&
+                                                        !model->state.view_hidden_nodes.empty() &&
+                                                        model->state.view_hidden_nodes[node])
+                             ? std::optional<std::uint32_t>{0}
+                             : std::nullopt,
+                     .outside_view = outside_view});
                 for (std::size_t skin_index = 0; skin_index < skins.size(); ++skin_index) {
                     auto const &skin = skins[skin_index];
                     if (skin.node == node) {
@@ -330,7 +330,7 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
                         result.back().skinned_bounds = skin_result.bounds;
                         result.back().skinned_has_tangents = skin_result.has_tangents;
                         result.back().skin_indices = skin.indices;
-                        if (model->use_view_indices && !result.back().view_index_count)
+                        if (model->state.use_view_indices && !result.back().view_index_count)
                             result.back().view_index_count = skin.view_index_count;
                         break;
                     }
@@ -344,8 +344,8 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
 std::size_t Scene::draw_count() const
 {
     std::size_t count = 0;
-    for (auto const &[pointer, model] : models_)
-        count += model->model.pose.model().draw_count();
+    for (auto const &[pointer, entry] : models_)
+        count += entry->model.state.definition().draw_count();
     return count;
 }
 

@@ -6,7 +6,7 @@
 #include "lc1/scene/camera.hpp"
 #include "lc1/scene/gpu-model.hpp"
 #include "lc1/scene/lights/directional-light.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-state.hpp"
 #include "lc1/scene/scene.hpp"
 #include "lc1/vk/core/device.hpp"
 #include "lc1/vk/core/instance.hpp"
@@ -219,8 +219,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     lc1::scene::GpuModel ground{lc1::GpuMesh{device, std::span<lc1::Vertex const>{vertices},
                                              std::span<std::uint32_t const>{indices}}};
     lc1::scene::Scene scene;
-    scene.add_model(
-        lc1::scene::Model{.model = &ground, .material = &material, .depth_bias = false});
+    scene.add_model(lc1::scene::Model{.asset = &ground, .material = &material});
     // Sun in front of the camera and well above the horizon: the layer must show
     // directional lighting, forward scattering and self shadowing.
     scene.add_light(lc1::scene::to_light(

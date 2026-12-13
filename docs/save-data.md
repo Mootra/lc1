@@ -62,7 +62,7 @@ Save 只负责 YAML 记录、文件读写及引用校验；GameWorld 负责运�
 
 | 字段 | 含义 |
 |---|---|
-| `keyid` | 资源编号，与 Resource 共用 |
+| `keyid` | 资源编号，与 ResourceDefinition 共用 |
 | `type` | `Head`、`Body`、`Foot` |
 | `armor` | 护甲值 |
 
@@ -70,7 +70,7 @@ Save 只负责 YAML 记录、文件读写及引用校验；GameWorld 负责运�
 
 | 字段 | 含义 |
 |---|---|
-| `keyid` | 资源编号，与 Resource 共用 |
+| `keyid` | 资源编号，与 ResourceDefinition 共用 |
 | `action` | `MeleeAttack`、`RangedAttack`、`ToggleLight`，缺省为近战 |
 | `attack` | 攻击力 |
 | `range` | 射程，米 |

@@ -1,6 +1,6 @@
 #include "lc1/game/character/character-model.hpp"
 #include "lc1/game/character/character.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-state.hpp"
 
 #include <glm/gtx/quaternion.hpp>
 
@@ -11,7 +11,7 @@
 namespace lc1 {
 namespace {
 // Closed surfaces of revolution, shared by the wooden shaft and flame silhouette.
-scene::ModelData revolved_model(std::span<glm::vec2 const> profile, glm::vec3 color)
+scene::ModelDefinition::Source revolved_model(std::span<glm::vec2 const> profile, glm::vec3 color)
 {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
@@ -39,7 +39,7 @@ scene::ModelData revolved_model(std::span<glm::vec2 const> profile, glm::vec3 co
                 indices.push_back(base + index);
         }
     }
-    return scene::ModelData{std::move(vertices), std::move(indices)};
+    return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};
 }
 } // namespace
 
@@ -79,14 +79,14 @@ RemielMotion::RemielMotion(scene::ModelDefinition const &model)
     }
 }
 
-void RemielMotion::restore(scene::ModelInstance &pose)
+void RemielMotion::restore(scene::ModelState &pose)
 {
     // Remove last frame's presentation layers before resampling sparse animation channels.
     for (std::size_t i = 0; i < base_pose_.size(); ++i)
         pose.set_local_transform(i, base_pose_[i]);
 }
 
-void RemielMotion::update(scene::ModelInstance &pose, glm::mat4 const &world, float delta_seconds,
+void RemielMotion::update(scene::ModelState &pose, glm::mat4 const &world, float delta_seconds,
                           bool idle, bool dead, bool pointing, glm::vec3 point_direction,
                           float prone_amount)
 {
@@ -111,8 +111,8 @@ void RemielMotion::update(scene::ModelInstance &pose, glm::mat4 const &world, fl
         if (pointing)
             for (auto const &[node, angles] : pointing_pose_) {
                 auto transform = pose.local_transforms()[node];
-                transform.rotation =
-                    pose.model().nodes()[node].transform.rotation * glm::quat{glm::radians(angles)};
+                transform.rotation = pose.definition().nodes()[node].transform.rotation *
+                                     glm::quat{glm::radians(angles)};
                 pose.set_local_transform(node, transform);
             }
         if (pointing) {
@@ -122,7 +122,7 @@ void RemielMotion::update(scene::ModelInstance &pose, glm::mat4 const &world, fl
             auto const forward = point_direction;
             for (auto const &[joint, tip] : pointing_chain_) {
                 auto const matrices = pose.model_matrices();
-                auto const parent = pose.model().nodes()[joint].parent_index;
+                auto const parent = pose.definition().nodes()[joint].parent_index;
                 auto const inverse_parent =
                     glm::inverse(glm::mat3{world * (parent ? matrices[*parent] : glm::mat4{1})});
                 auto const segment = glm::vec3{world * (matrices[tip][3] - matrices[joint][3])};
@@ -152,7 +152,7 @@ void RemielMotion::update(scene::ModelInstance &pose, glm::mat4 const &world, fl
     displayed_pose_.assign(pose.local_transforms().begin(), pose.local_transforms().end());
     auto const matrices = pose.model_matrices();
     for (auto &spring : springs_) {
-        auto const parent = pose.model().nodes()[spring.node].parent_index;
+        auto const parent = pose.definition().nodes()[spring.node].parent_index;
         auto const parent_world = world * (parent ? matrices[*parent] : glm::mat4{1});
         auto const anchor = glm::vec3{world * matrices[spring.node][3]};
         auto const unit = glm::length(glm::vec3{parent_world[1]});
@@ -187,7 +187,7 @@ void RemielMotion::update(scene::ModelInstance &pose, glm::mat4 const &world, fl
             glm::vec3{glm::inverse(parent_world) * glm::vec4{spring.offset, 0}};
         pose.set_local_transform(spring.node, transform);
         if (spring.auxiliary) {
-            auto const auxiliary_parent = pose.model().nodes()[*spring.auxiliary].parent_index;
+            auto const auxiliary_parent = pose.definition().nodes()[*spring.auxiliary].parent_index;
             auto const auxiliary_world =
                 world * (auxiliary_parent ? matrices[*auxiliary_parent] : glm::mat4{1});
             auto auxiliary = pose.local_transforms()[*spring.auxiliary];
@@ -199,16 +199,16 @@ void RemielMotion::update(scene::ModelInstance &pose, glm::mat4 const &world, fl
     initialized_ = true;
 }
 
-void apply_remiel_leg_height(scene::ModelInstance &pose, float scale, float prone_amount)
+void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_amount)
 {
-    auto const waist = pose.model().find_node("腰");
-    auto const lower = pose.model().find_node("下半身");
+    auto const waist = pose.definition().find_node("腰");
+    auto const lower = pose.definition().find_node("下半身");
     if (!waist || !lower)
         return;
     auto const matrices = pose.model_matrices();
     auto waist_transform = pose.local_transforms()[*waist];
     auto lower_transform = pose.local_transforms()[*lower];
-    auto const parent = pose.model().nodes()[*waist].parent_index;
+    auto const parent = pose.definition().nodes()[*waist].parent_index;
     auto const parent_matrix = parent ? matrices[*parent] : glm::mat4{1};
     // Stretch the lower body around the feet and translate its waist/upper body by
     // the same extension. Inverse parent converts world-up to the imported rig space.
@@ -220,7 +220,7 @@ void apply_remiel_leg_height(scene::ModelInstance &pose, float scale, float pron
     pose.set_local_transform(*lower, lower_transform);
 }
 
-scene::ModelData make_inventory_model(std::uint32_t resource)
+scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource)
 {
     if (resource == 1) {
         std::array const profile{glm::vec2{0, -0.035F},    glm::vec2{0.38F, -0.035F},
@@ -287,10 +287,10 @@ scene::ModelData make_inventory_model(std::uint32_t resource)
     }
     else
         fail("no inventory model for resource {}", resource);
-    return scene::ModelData{std::move(vertices), std::move(indices)};
+    return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};
 }
 
-scene::ModelData make_torch_model()
+scene::ModelDefinition::Source make_torch_model()
 {
     std::array const profile{glm::vec2{0, -0.18F},     glm::vec2{0.025F, -0.18F},
                              glm::vec2{0.035F, 0.32F}, glm::vec2{0.065F, 0.36F},
@@ -298,7 +298,7 @@ scene::ModelData make_torch_model()
     return revolved_model(profile, {0.25F, 0.12F, 0.045F});
 }
 
-scene::ModelData make_flashlight_model()
+scene::ModelDefinition::Source make_flashlight_model()
 {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
@@ -332,11 +332,11 @@ scene::ModelData make_flashlight_model()
             indices.insert(indices.end(), {cap, cap + (front ? 2U : 1U), cap + (front ? 1U : 2U)});
         }
     }
-    return scene::ModelData{std::move(vertices), std::move(indices)};
+    return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};
 }
 
 // Unit-radius iron helmet: flared brim, straight band and a low polygon dome.
-scene::ModelData make_helmet_model()
+scene::ModelDefinition::Source make_helmet_model()
 {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
@@ -386,11 +386,11 @@ scene::ModelData make_helmet_model()
                     indices.push_back(base + index);
         }
     }
-    return scene::ModelData{std::move(vertices), std::move(indices)};
+    return scene::ModelDefinition::Source{std::move(vertices), std::move(indices)};
 }
 
 // The placeholder mesh and collision body use the same dimensions.
-scene::ModelData make_character_model(CharacterBody const &body)
+scene::ModelDefinition::Source make_character_model(CharacterBody const &body)
 {
     if (!std::isfinite(body.half_width) || body.half_width <= 0.0F || !std::isfinite(body.height) ||
         body.height <= 0.0F)
@@ -436,20 +436,21 @@ scene::ModelData make_character_model(CharacterBody const &body)
     auto const turn = glm::angleAxis(glm::radians(10.0F), glm::vec3{0, 1, 0});
     auto const opposite = glm::conjugate(turn);
     glm::quat const rest{1, 0, 0, 0};
-    scene::AnimationClip idle{
+    scene::AnimationDefinition idle{
         .name = "Idle",
         .channels = {{.node = 1,
                       .path = scene::AnimationChannel::Path::Rotation,
                       .times = {0, 1, 2, 3, 4},
                       .values = std::vector<glm::quat>{rest, turn, rest, opposite, rest}}}};
     auto const down = glm::angleAxis(glm::radians(-25.0F), glm::vec3{1, 0, 0});
-    scene::AnimationClip nod{
+    scene::AnimationDefinition nod{
         .name = "Nod",
         .channels = {{.node = 1,
                       .path = scene::AnimationChannel::Path::Rotation,
                       .times = {0.0F, 0.3F, 0.6F, 0.9F, 1.2F, 3.0F},
                       .values = std::vector<glm::quat>{rest, down, rest, down, rest, rest}}}};
-    return scene::ModelData{std::move(meshes), std::move(nodes), {std::move(idle), std::move(nod)}};
+    return scene::ModelDefinition::Source{
+        std::move(meshes), std::move(nodes), {std::move(idle), std::move(nod)}};
 }
 
 } // namespace lc1

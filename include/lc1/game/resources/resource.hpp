@@ -13,11 +13,19 @@ enum class ResourceCategory : std::uint8_t {
     Equipment,
 };
 
-struct Resource {
+struct ResourceDefinition {
     std::uint32_t keyid;
     std::string name;
     ResourceCategory category;
     std::uint32_t weight; // Grams per unit.
+};
+
+// A reference to an item definition and how many of it. Entries carry the keyid instead of a
+// borrowed definition, so a stack can be stored, copied and serialized; the definition is
+// resolved wherever its name or weight is needed.
+struct ResourceState {
+    std::uint32_t keyid;
+    std::uint32_t quantity;
 };
 
 } // namespace lc1::game

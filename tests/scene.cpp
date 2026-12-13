@@ -68,17 +68,17 @@ void model_ownership_animation_and_mounts()
     GpuModel const model{std::vector<lc1::GpuMesh>{}, definition};
     lc1::MaterialInfo const material{};
     Scene scene;
-    auto *player = scene.add_model({.model = &model, .material = &material});
-    auto *npc = scene.add_model({.model = &model, .material = &material});
-    player->world_transform[3].x = 10;
-    player->pose.play_animation(0, false);
+    auto *player = scene.add_model({.asset = &model, .material = &material});
+    auto *npc = scene.add_model({.asset = &model, .material = &material});
+    player->state.world_transform[3].x = 10;
+    player->state.play_animation(0, false);
     scene.update_animations(1);
     auto const mount = player->node_world_matrix(1);
     check(mount[3].x == 12 && mount[3].y == 3,
           "scene mount combines submitted world transform and animated hierarchy");
     check(npc->node_world_matrix(1)[3].x == 0,
           "shared definition preserves independent model poses");
-    player->visible = false;
+    player->state.visible = false;
     scene.update_animations(1);
     check(player->node_world_matrix(1)[3].x == 14,
           "hidden models still advance animations and expose mounts");
@@ -87,21 +87,21 @@ void model_ownership_animation_and_mounts()
           "mesh-less mounts do not consume draw capacity");
     rejects([&] { (void)player->node_world_matrix(2); });
     rejects([&] { scene.update_animations(-1); });
-    rejects([&] { scene.add_model({.model = &model, .material = nullptr}); });
+    rejects([&] { scene.add_model({.asset = &model, .material = nullptr}); });
     ModelDefinition const missing_mesh{1, {{.name = "Mesh", .mesh_index = 0}}};
     rejects([&] { GpuModel invalid{std::vector<lc1::GpuMesh>{}, missing_mesh}; });
-    rejects([&] { scene.add_model({.model = nullptr, .material = &material}); });
+    rejects([&] { scene.add_model({.asset = nullptr, .material = &material}); });
     GpuModel const other_model{std::vector<lc1::GpuMesh>{}, definition};
     rejects([&] {
-        scene.add_model({.model = &model,
-                         .pose = ModelInstance{other_model.definition()},
-                         .material = &material});
+        scene.add_model({.asset = &model,
+                         .material = &material,
+                         .state = ModelState{other_model.definition()}});
     });
-    npc->model = &other_model;
+    npc->asset = &other_model;
     rejects([&] { (void)scene.draws(); });
-    npc->model = &model;
+    npc->asset = &model;
     Scene other;
-    auto *foreign = other.add_model({.model = &model, .material = &material});
+    auto *foreign = other.add_model({.asset = &model, .material = &material});
     rejects([&] { scene.remove_model(foreign); });
     rejects([&] { scene.remove_model(nullptr); });
     scene.remove_model(player);

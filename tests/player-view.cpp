@@ -8,7 +8,7 @@
 #include "lc1/game/character/model-config.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/physics/world-collision.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-state.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -317,9 +317,10 @@ void animated_eye_mount()
           "named eye mount resolves and missing mount names do not");
     check(!model.definition().nodes()[*eyes].mesh_index && model.definition().draw_count() == 2,
           "eye mount adds no drawable geometry");
-    lc1::scene::ModelInstance instance{model.definition()};
+    lc1::scene::ModelState instance{model.definition()};
     auto const eye_transform = [&] {
-        return instance.node_world_matrix(*eyes, player.transform().model_matrix());
+        instance.world_transform = player.transform().model_matrix();
+        return instance.node_world_matrix(*eyes);
     };
     auto const eye_position = [&] { return glm::vec3{eye_transform()[3]}; };
     check(near(eye_position(), player.eye_position()),
@@ -329,7 +330,7 @@ void animated_eye_mount()
         view.toggle(player);
     view.toggle(player);
     auto const clips = model.definition().animations();
-    auto const nod = std::ranges::find(clips, "Nod", &lc1::scene::AnimationClip::name);
+    auto const nod = std::ranges::find(clips, "Nod", &lc1::scene::AnimationDefinition::name);
     check(nod != clips.end(), "character has the nod animation");
     instance.play_animation(static_cast<std::size_t>(nod - clips.begin()));
     instance.update_animation(0.3F);
@@ -381,7 +382,7 @@ void animated_eye_mount()
           "oblique view ignores the animated eye position");
     bool rejected = false;
     try {
-        instance.node_world_matrix(model.definition().nodes().size(), glm::mat4{1});
+        instance.node_world_matrix(model.definition().nodes().size());
     }
     catch (lc1::Error const &) {
         rejected = true;

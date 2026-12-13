@@ -58,8 +58,7 @@ Scene 不拥有 GPU 资产，也不认识角色等玩法类型。
 并在攻击序号变化时播放武器动作。Scene 继续独占实例，GPU 资源与材质仍由表现层拥有。
 角色名单变化时按 ID 保留旧实例，为新增角色创建实例并移除离场角色的实例和灯光。
 GPU 资产保留至会话结束，以供尚在执行的帧读取。物品定义在会话内固定，主手关联可随快照切换。
-Scene 的 `Model` 拥有 `ModelInstance`（节点姿态和播放状态），借用完整的 `GpuModel` 和材质，由同一资产初始化姿态并取得 GPU 网格，
-并保存游戏层提交的世界矩阵与可见性、阴影／深度偏移标记。
+Scene 的 `Model` 从同一资产初始化姿态并取得 GPU 网格，表现层将世界矩阵与显示标记写入 `Model::state`。
 `visible` 控制整个实例是否提交；`view_visible`、`use_view_indices` 与节点掩码只控制相机光栅绘制，仍提交完整投影几何。
 大陆静态网格另带局部包围盒。视锥外区块跳过主视图与阴影接收面光栅绘制，保留稳定绘制编号与完整 TLAS／DDGI 几何。
 蒙皮的可选 `view_index_count` 表示身体索引前缀；DrawItem 的同名字段为空时绘制全部，为零时只保留阴影/GI。
@@ -77,56 +76,64 @@ Scene 的 `Model` 拥有 `ModelInstance`（节点姿态和播放状态），借�
 
 ## 模型资源与实例
 
-模型相关类型 `Model`、`ModelData`、`GpuModel`、`ModelDefinition`、`ModelNode`、`NodeTransform`、`ModelInstance` 和 `Mesh`
-统一位于 `include/lc1/scene/`，使用 `lc1::scene` 命名空间。
+在场景中操作 `Model`。它借用 `asset` 和可选的材质覆盖，自己持有 `state`。
+同一份 `ModelDefinition` 可供多个 `ModelState` 使用。每份状态都有自己的节点姿态、动画进度、世界矩阵、可见性、阴影标记与局部包围盒。
 
-`Model` 是 Scene 中的完整模型对象，组合 `GpuModel` borrow、独立 `ModelInstance`、世界变换和可见性；定义在 `scene/model.hpp`。
-`ModelDefinition` / `ModelInstance` 分别表示可共享的 definition 与每次使用的 runtime state，`Model` 将资源引用与 instance 组合起来。
+```cpp
+auto source = ModelDefinition::load_from_file(path);
+GpuModel asset{device, std::move(source)};
+Scene scene;
+auto *model = scene.add_model({.asset = &asset, .material = &material});
+model->state.world_transform = world;
+if (auto idle = model->state.definition().find_animation("Idle"))
+    model->state.play_animation(*idle);
+```
 
-`ModelData`（`scene/model-data.hpp`）是 CPU 加载与预处理结果，拥有网格数组及独立的 `ModelDefinition`；构造时一次提交完整的几何、节点和动画。
+`ModelDefinition::Source` 是导入和预处理时的临时数据，与加载入口一起声明在 `scene/model-definition.hpp`。
+它持有 CPU 几何、嵌入材质、蒙皮数据和定义。上传后，场景只需要借用 `GpuModel`。
 OBJ 加载器先收集顶点与索引，再通过同一个单网格构造入口生成模型，不先创建空模型再修改其内部数组。
 `ModelDefinition` 只拥有运行时共享的节点层级、默认姿态、网格索引和动画片段，不包含 CPU 几何或 GPU 资源。
-表现层通过 `GpuModel{device, model}` 一次创建运行时资源：参数按值接收 ModelData，依网格索引上传全部几何，
+表现层通过 `GpuModel{device, model}` 一次创建运行时资源：参数按值接收 `ModelDefinition::Source`，依网格索引上传全部几何，
 然后移入共享定义，构造结束释放参数中的 CPU 顶点和索引。临时模型直接传入，已完成预处理的局部模型可用 `std::move(model)` 转交；
 需要保留 CPU 几何时传入左值，显式承担模型复制成本。
 `GpuModel` 拥有共享定义和 GPU 网格数组，提供只读 `definition()` 与 `meshes()` 借用；
 它禁止复制和移动，以保持定义及网格借用稳定。Device 必须比它长寿，销毁前须等待相关 GPU 工作完成。
-CPU 测试可直接使用 `ModelData` / `ModelDefinition` / `ModelInstance`，无需构造 GpuModel。
-`model.definition()` 在左值上返回只读借用，右值上返回拥有数据的值；不得在实例借用期间移动共享定义。节点通过索引引用父节点和网格，允许多个节点
+CPU 测试可直接使用 `ModelDefinition::Source` / `ModelDefinition` / `ModelState`，无需构造 GpuModel。
+`source.definition()` 在左值上返回只读借用，右值上返回拥有数据的值；不得在实例借用期间移动共享定义。节点通过索引引用父节点和网格，允许多个节点
 复用同一网格，也允许没有网格的挂点和多个根节点。构造要求父节点先于子节点，
 因此自引用、环和越界父节点均被拒绝。节点数量和顺序在构造后固定，名称不要求唯一。
 
-`ModelInstance` 只借用存活、未移动且不再修改的 `ModelDefinition`，不可借用临时定义；
-加载用的 `ModelData` 无需与实例同时存活。
+`ModelState` 只借用存活、未移动且不再修改的 `ModelDefinition`，不可借用临时定义；
+加载用的 `ModelDefinition::Source` 无需与实例同时存活。
 实例的局部姿态数组与模型节点等长、同序，每个实例独立保存；重置恢复模型默认姿态。
 节点姿态使用平移、四元数和缩放，按 `T × R × S` 组合，要求有限且可逆。
-实例按父先子后的顺序计算模型空间累计矩阵，不缓存角色世界矩阵。
+模型空间矩阵只取决于节点局部姿态。移动整个模型时，蒙皮仍能复用原有结果。
 最终绘制矩阵为 `Model 世界矩阵 × 节点模型空间矩阵`，Scene 在绘制展开与挂点查询时使用同一份已提交变换。
 
 OBJ、程序化顶点/索引构造生成一个引用网格 0 的单位根节点，多网格构造保留调用者提供的节点变换。
-`vertices` 和 `indices` 接受网格索引，默认索引为 0；ModelData 不再提供 GPU 上传接口。
+`vertices` 和 `indices` 接受网格索引，默认索引为 0；GPU 上传由 `GpuModel` 负责。
 单独上传几何时使用 `GpuMesh{device, model.vertices(index), model.indices(index)}`，
 需要完整模型资源时使用 GpuModel。GPU 模型和材质继续由表现层持有，Scene 只借用它们。
 单网格资产可通过 `GpuModel{GpuMesh{...}}` 接管已上传网格；已有网格数组与定义可一起转交构造，构造时检查节点网格索引。
-`Model::model` 必须非空，默认姿态从其定义初始化；注册及绘制时检查姿态定义与资产一致，禁止拼接不同资产。
+`Model::asset` 必须非空，默认姿态从其定义初始化；注册及绘制时检查姿态定义与资产一致，禁止拼接不同资产。
 地形和 PBR 展示同样持有 GpuModel，向场景提供模型实例，而非将裸网格重新包装。
 
-`ModelDefinition` 拥有只读 `AnimationClip` 和通道。通道按节点索引驱动平移、四元数旋转或缩放，
+`ModelDefinition` 拥有只读 `AnimationDefinition` 和通道。通道按节点索引驱动平移、四元数旋转或缩放，
 当前支持 STEP 和 LINEAR；旋转 LINEAR 使用归一化四元数的最短弧球面插值。
 构造模型时校验目标、严格递增的非负有限时间、值类型、关键帧数量和数值；
 同一片段不能重复写同一节点的同一属性。CUBICSPLINE 和动画混合尚未实现；骨骼蒙皮见下文。
 
-`ModelInstance::play_animation()` 从默认姿态开始播放指定片段；播放索引、秒数和循环标记
-均属于实例。片段时长为所有通道最后关键帧时间的最大值，通道范围外保持首/末值；
+`ModelState::play_animation()` 从默认姿态开始播放指定片段；播放索引、秒数和循环标记
+保存在独立的 `AnimationState` 中。片段时长为所有通道最后关键帧时间的最大值，通道范围外保持首/末值；
 循环按整个片段时长取模，单次播放在末尾保持，零时长片段保持唯一关键帧。
 更新要求有限且非负的时间，零时间仍可重新采样；`reset_pose()` 停止播放并恢复默认姿态。
 采样在候选姿态上完成，验证后才提交姿态与播放时间；无效输入或插值产生奇异变换时保留旧状态。
 
-`mesh_instances(world_transform)` 为每个带网格的节点生成网格索引及最终世界矩阵，
-跳过纯挂点，重复网格引用分别输出。它不拥有 GPU 资源，也不保留世界矩阵。
+`ModelState::mesh_placements()` 为每个带网格的节点生成网格索引及最终世界矩阵，
+跳过纯挂点，重复网格引用分别输出。输出的 `MeshPlacement` 是本次计算的值，不持有 GPU 资源。
 共享定义 `draw_count()` 统计带网格节点数，而不是唯一网格数。
 `find_node(name)` 返回首个同名节点索引，找不到时返回空；挂点使用稳定索引查询。
-`node_world_matrix(index, world_transform)` 同样支持无网格节点，显式拒绝越界索引或非法最终矩阵。
+`node_world_matrix(index)` 同样支持无网格节点，显式拒绝越界索引或非法最终矩阵。
 占位角色的 `Eyes` 节点挂在头部下；表现层保存挂点索引，在动画更新后向 Scene 查询，
 把眼睛世界变换（位置与旋转）交给第一人称相机。
 
@@ -137,14 +144,14 @@ GLB 导入按 primitive 保留 PBR 材质和对应的内嵌贴图，从 `bufferV
 当前 `WorldPresentation` 按角色与武器的 YAML 模型配置加载 GPU 资源；相同配置共享资源与材质，
 占位几何另外按身体尺寸区分，YAML 外部贴图按规范路径和色彩空间共享，并逐槽覆盖 GLB 贴图。
 刚性模型的 CPU 几何在 GpuModel 构造返回前释放；蒙皮资产保留绑定姿态几何和权重；
-在 Scene 中为每个角色创建独立 `ModelInstance`，游戏层只保存借用指针。
+在 Scene 中为每个角色创建独立 `ModelState`，游戏层只保存借用指针。
 占位内容由 `make_character_model()` 构造，身体和头部是两个网格节点，共享定义中有头部左右转动的 `Idle` 和双次点头的 `Nod`；
 角色与武器的模型路径、节点、局部变换、材质及动画字段见[模型配置](save-data.md#角色与武器的-model)，
 占位角色保留 `Nod`，配置了待机片段的角色使用独立相位的循环动画。角色世界位置从 `WorldSnapshot` 读取，更新末尾将角色世界矩阵提交给 Scene。
 帧容量按每个角色实际展开的绘制项数量计算并检查 uint32 上限。
 角色可配置待机、移动、身体攻击、死亡与 F2 动作片段；移动根据表现位置变化切换，单次动作结束后回到移动或待机。动画不驱动 gameplay 位移（无 root motion）；表现时间与渲染帧一致；固定模拟与线程交换见[代码边界](code-layout.md#固定步长模拟与线程交换)。
 
-`ModelData::load_from_file()` 支持 OBJ、glTF 和 GLB。glTF 导入默认场景（未指定时选第一个场景）；
+`ModelDefinition::load_from_file()` 支持 OBJ、glTF 和 GLB。glTF 导入默认场景（未指定时选第一个场景）；
 没有 scene 时推导所有根节点。只导入选中场景的节点及其动画通道，按父先子后重排并重映射动画目标。
 共享网格不重复存储；每个 primitive 形成独立网格，多 primitive 节点通过单位子节点展开。
 支持 TRIANGLES、索引及非索引几何、交错缓冲、accessor/view 偏移、8/16/32 位无符号索引、
@@ -180,12 +187,12 @@ GLB/glTF 支持一个顶点最多四个关节的线性混合蒙皮。加载器�
 节点重排、primitive 展开和 ModelConfig 校正父节点插入都会重映射绑定节点与关节。
 缺失法线展开为平面三角形时，权重跟随顶点同步展开。
 
-`ModelData` 保存经过校验的 `SkinnedMesh`：网格节点、关节调色板、逆绑定矩阵、绑定顶点、索引和权重。
+`ModelDefinition::Source` 保存经过校验的 `SkinnedMesh`：网格节点、关节调色板、逆绑定矩阵、绑定顶点、索引和权重。
 `GpuModel` 对蒙皮资产额外保留这些 CPU 数据；刚性资产继续在上传后释放 CPU 几何。
-`ModelInstance` 使用独立的节点动画姿态，在 CPU 计算
+`ModelState` 使用独立的节点动画姿态，在 CPU 计算
 `inverse(mesh_node) × joint_node × inverse_bind`，按权重混合顶点变换。
 每次 Scene 绘制展开只计算一次实例的模型空间累计矩阵，网格实例与所有蒙皮网格共用这份局部快照，
-ModelInstance 不保存矩阵 cache；Scene 按上述规则复用相同姿态的顶点结果。蒙皮调色板仅保留参与顶点变换的前三行，混合时跳过零权重。
+`ModelState` 不缓存模型空间矩阵；Scene 按上述规则复用相同姿态的顶点结果。蒙皮调色板仅保留参与顶点变换的前三行，混合时跳过零权重。
 法线方向由混合线性变换的余因子矩阵与行列式符号计算，归一化后等价于逆转置，复用余因子避免再次求逆。
 切线重新正交化并保留镜像手性。零缩放和奇异变换继续明确失败，不降低现有可逆变换约束。
 

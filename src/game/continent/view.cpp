@@ -513,7 +513,7 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
     auto const bounds = continent.bounds();
 
     struct PendingDraw {
-        scene::ModelData model;
+        scene::ModelDefinition::Source model;
         glm::vec3 origin;
         int grass_level;
         MaterialInfo const *material;
@@ -531,7 +531,7 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
             lower = glm::min(lower, vertex.position);
             upper = glm::max(upper, vertex.position);
         }
-        scene::ModelData model{geometry.vertices, geometry.indices};
+        scene::ModelDefinition::Source model{geometry.vertices, geometry.indices};
         if (material.normal.texture)
             model.generate_tangents();
         pending.push_back({.model = std::move(model),
@@ -647,11 +647,11 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
         auto const &entry = pending[index];
         if (entry.grass_level != 0)
             grass_batches_.push_back({.draw_index = draws_.size(), .level = entry.grass_level});
-        draws_.push_back({.model = models_[index].get(),
-                          .material = entry.material,
-                          .world_transform = glm::translate(glm::mat4{1.0F}, entry.origin),
-                          .visible = entry.grass_level <= 4,
-                          .local_bounds = entry.bounds});
+        draws_.push_back({.asset = models_[index].get(), .material = entry.material});
+        auto &state = draws_.back().state;
+        state.world_transform = glm::translate(glm::mat4{1.0F}, entry.origin);
+        state.visible = entry.grass_level <= 4;
+        state.local_bounds = entry.bounds;
     }
 }
 

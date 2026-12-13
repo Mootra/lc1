@@ -1,6 +1,6 @@
 #include "lc1/game/character/character-model.hpp"
 #include "lc1/game/character/character.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-state.hpp"
 
 #include <fstream>
 #include <rfl/yaml.hpp>
@@ -41,7 +41,7 @@ AnimationChannel translation()
     return {.times = {0, 2}, .values = std::vector<glm::vec3>{{0, 0, 0}, {4, 0, 0}}};
 }
 
-ModelData animated_model(AnimationClip clip)
+ModelDefinition::Source animated_model(AnimationDefinition clip)
 {
     return {std::vector<Mesh>{},
             {{.transform = {.translation = {7, 0, 0}}},
@@ -55,7 +55,7 @@ void linear_and_independent_playback()
     move.times = {1, 3};
     glm::quat const rest{1, 0, 0, 0};
     auto const turn = glm::angleAxis(glm::radians(90.0F), glm::vec3{0, 0, 1});
-    ModelData const model =
+    ModelDefinition::Source const model =
         animated_model({.name = "Move",
                         .channels = {move,
                                      {.node = 1,
@@ -66,8 +66,8 @@ void linear_and_independent_playback()
                                       .path = AnimationChannel::Path::Scale,
                                       .times = {0, 2},
                                       .values = std::vector<glm::vec3>{{1, 1, 1}, {3, 3, 3}}}}});
-    ModelInstance first{model.definition()};
-    ModelInstance second{model.definition()};
+    ModelState first{model.definition()};
+    ModelState second{model.definition()};
     first.play_animation(0, false);
     second.play_animation(0);
     first.update_animation(1);
@@ -108,8 +108,8 @@ void steps_and_rotations()
     channel.interpolation = AnimationChannel::Interpolation::Step;
     channel.times = {0, 1, 2};
     channel.values = std::vector<glm::vec3>{{0, 0, 0}, {2, 0, 0}, {4, 0, 0}};
-    ModelData const model = animated_model({.channels = {channel}});
-    ModelInstance instance{model.definition()};
+    ModelDefinition::Source const model = animated_model({.channels = {channel}});
+    ModelState instance{model.definition()};
     instance.play_animation(0);
     instance.update_animation(0.5F);
     check(near(instance.local_transforms()[0].translation, {0, 0, 0}),
@@ -123,11 +123,11 @@ void steps_and_rotations()
           "loop boundary samples the first key");
 
     glm::quat const rotation = glm::angleAxis(0.7F, glm::vec3{0, 1, 0});
-    ModelData const antipodal = animated_model(
+    ModelDefinition::Source const antipodal = animated_model(
         {.channels = {{.path = AnimationChannel::Path::Rotation,
                        .times = {0, 1},
                        .values = std::vector<glm::quat>{rotation * 2.0F, -rotation * 3.0F}}}});
-    ModelInstance turn{antipodal.definition()};
+    ModelState turn{antipodal.definition()};
     turn.play_animation(0);
     turn.update_animation(0.5F);
     check(near(turn.local_transforms()[0].rotation * glm::vec3{0, 0, -1},
@@ -136,9 +136,9 @@ void steps_and_rotations()
     check(std::abs(glm::length(turn.local_transforms()[0].rotation) - 1) < 1e-5F,
           "sampled quaternions are normalized");
 
-    ModelData const single =
+    ModelDefinition::Source const single =
         animated_model({.channels = {{.times = {0}, .values = std::vector<glm::vec3>{{1, 2, 3}}}}});
-    ModelInstance hold{single.definition()};
+    ModelState hold{single.definition()};
     hold.play_animation(0);
     hold.update_animation(100);
     check(hold.playback()->time == 0 && near(hold.local_transforms()[0].translation, {1, 2, 3}),
@@ -193,8 +193,8 @@ void invalid_data_and_atomic_updates()
     channel = translation();
     rejects([&] { animated_model({.channels = {channel, channel}}); });
 
-    ModelData const model = animated_model({.channels = {translation()}});
-    ModelInstance instance{model.definition()};
+    ModelDefinition::Source const model = animated_model({.channels = {translation()}});
+    ModelState instance{model.definition()};
     instance.play_animation(0);
     instance.update_animation(0.5F);
     rejects([&] { instance.play_animation(1); });
@@ -207,8 +207,8 @@ void invalid_data_and_atomic_updates()
     channel.path = AnimationChannel::Path::Scale;
     channel.times = {0, 1};
     channel.values = std::vector<glm::vec3>{{1, 1, 1}, {-1, 1, 1}};
-    ModelData const crossing = animated_model({.channels = {channel}});
-    ModelInstance scale{crossing.definition()};
+    ModelDefinition::Source const crossing = animated_model({.channels = {channel}});
+    ModelState scale{crossing.definition()};
     scale.play_animation(0);
     rejects([&] { scale.update_animation(0.5F); });
     check(scale.playback()->time == 0 && near(scale.local_transforms()[0].scale, {1, 1, 1}),
@@ -221,11 +221,11 @@ void definition_outlives_geometry()
         auto model = lc1::make_character_model(lc1::CharacterBody{});
         return std::move(model).definition();
     }();
-    ModelInstance first{definition};
-    ModelInstance second{definition};
+    ModelState first{definition};
+    ModelState second{definition};
     first.play_animation(0);
     first.update_animation(1);
-    check(first.mesh_instances(glm::mat4{1}).size() == 2,
+    check(first.mesh_placements().size() == 2,
           "runtime definition expands meshes after the CPU model has been destroyed");
     check(!near(first.local_transforms()[1].rotation * glm::vec3{0, 0, -1},
                 second.local_transforms()[1].rotation * glm::vec3{0, 0, -1}),
@@ -238,23 +238,26 @@ void definition_outlives_geometry()
 
 void mesh_expansion_and_character_content()
 {
-    ModelData const model{
+    ModelDefinition::Source const model{
         std::vector<Mesh>{Mesh{{}, {}}, Mesh{{}, {}}},
         {{.transform = {.translation = {1, 0, 0}}},
          {.parent_index = 0, .transform = {.translation = {0, 2, 0}}, .mesh_index = 1},
          {.parent_index = 0, .transform = {.translation = {0, 0, 3}}, .mesh_index = 1}},
         {{.channels = {translation()}}}};
-    ModelInstance instance{model.definition()};
+    ModelState instance{model.definition()};
     instance.play_animation(0);
     instance.update_animation(1);
-    auto const meshes = instance.mesh_instances(glm::translate(glm::mat4{1}, glm::vec3{10, 0, 0}));
+    instance.world_transform = glm::translate(glm::mat4{1}, glm::vec3{10, 0, 0});
+    auto const meshes = instance.mesh_placements();
     check(model.definition().draw_count() == 2 && meshes.size() == 2 && meshes[0].mesh == 1 &&
               meshes[1].mesh == 1,
           "mesh-less nodes are skipped and repeated mesh references produce separate draws");
     check(near(glm::vec3{meshes[0].model_matrix[3]}, {12, 2, 0}) &&
               near(glm::vec3{meshes[1].model_matrix[3]}, {12, 0, 3}),
           "animated hierarchy and external world transform are applied exactly once");
-    rejects([&] { instance.mesh_instances(glm::mat4{0}); });
+    instance.world_transform = glm::mat4{0};
+    rejects([&] { instance.mesh_placements(); });
+    instance.world_transform = glm::mat4{1};
     instance.set_local_transform(
         0, {.rotation = glm::angleAxis(glm::radians(90.0F), glm::vec3{0, 0, 1}),
             .scale = {0.0316F, 2, 1}});
@@ -262,17 +265,17 @@ void mesh_expansion_and_character_content()
         1, {.translation = {1, 0, 0},
             .rotation = glm::angleAxis(glm::radians(90.0F), glm::vec3{1, 0, 0})});
     auto const grip = instance.node_rotation(1);
-    check(near(glm::vec3{instance.node_world_matrix(1, glm::mat4{1})[3]}, {0, 0.0316F, 0}) &&
+    check(near(glm::vec3{instance.node_world_matrix(1)[3]}, {0, 0.0316F, 0}) &&
               near(grip * glm::vec3{0, 1, 0}, {0, 0, 1}) &&
               near(grip * glm::vec3{0, 0, 1}, {1, 0, 0}),
           "scaled ancestors move the hand while its orientation follows the authored rotations");
 
     lc1::CharacterBody const body{.half_width = 0.4F, .height = 2.1F};
     auto const character = lc1::make_character_model(body);
-    ModelInstance character_instance{character.definition()};
+    ModelState character_instance{character.definition()};
     float bottom = std::numeric_limits<float>::max();
     float top = std::numeric_limits<float>::lowest();
-    for (auto const &mesh : character_instance.mesh_instances(glm::mat4{1}))
+    for (auto const &mesh : character_instance.mesh_placements())
         for (auto const &vertex : character.vertices(mesh.mesh)) {
             auto const point = mesh.model_matrix * glm::vec4{vertex.position, 1};
             bottom = std::min(bottom, point.y);
@@ -314,10 +317,10 @@ void player_nod_clip()
 {
     auto const model = lc1::make_character_model(lc1::CharacterBody{});
     auto const clips = model.definition().animations();
-    auto const clip = std::ranges::find(clips, "Nod", &AnimationClip::name);
+    auto const clip = std::ranges::find(clips, "Nod", &AnimationDefinition::name);
     check(clip != clips.end() && clip->duration() > 0, "placeholder provides a playable nod clip");
-    ModelInstance player{model.definition()};
-    ModelInstance npc{model.definition()};
+    ModelState player{model.definition()};
+    ModelState npc{model.definition()};
     auto const head = model.definition().find_node("Head");
     check(head.has_value(), "nod animation has a head mount");
     auto const resting = player.local_transforms()[*head].rotation * glm::vec3{0, 0, -1};
@@ -362,10 +365,10 @@ void imported_player_and_weapon()
     auto config = read("character-model.yaml");
     lc1::CharacterBody const body{};
     auto const barrel = lc1::load_configured_model(config, root, body);
-    ModelInstance player{barrel.definition()};
+    ModelState player{barrel.definition()};
     glm::vec3 minimum{std::numeric_limits<float>::max()};
     glm::vec3 maximum{std::numeric_limits<float>::lowest()};
-    for (auto const &draw : player.mesh_instances(glm::mat4{1}))
+    for (auto const &draw : player.mesh_placements())
         for (auto const &vertex : barrel.vertices(draw.mesh)) {
             auto const point = glm::vec3{draw.model_matrix * glm::vec4{vertex.position, 1}};
             minimum = glm::min(minimum, point);
@@ -375,33 +378,33 @@ void imported_player_and_weapon()
               near(maximum, {body.half_width, body.height, body.half_width}),
           "imported barrel is centred, grounded and fitted to the player's collision body");
     auto const eyes = barrel.definition().find_node("Eyes");
-    check(eyes && near(glm::vec3{player.node_world_matrix(*eyes, glm::mat4{1})[3]},
-                       {0, body.eye_height, 0}),
+    check(eyes && near(glm::vec3{player.node_world_matrix(*eyes)[3]}, {0, body.eye_height, 0}),
           "import normalization does not scale the eye mount");
 
     auto const weapon = lc1::load_configured_model(read("weapon-model.yaml"), root, body);
-    ModelInstance instance{weapon.definition()};
+    ModelState instance{weapon.definition()};
     auto const grip = *weapon.definition().find_node("Grip");
     auto const mesh = *weapon.definition().find_node("KingdomLongsword");
-    auto const rest = instance.node_world_matrix(mesh, glm::mat4{1});
-    auto const grip_position = instance.node_world_matrix(grip, glm::mat4{1})[3];
+    auto const rest = instance.node_world_matrix(mesh);
+    auto const grip_position = instance.node_world_matrix(grip)[3];
     instance.play_animation(0, false);
     instance.update_animation(0.28F);
-    auto const moving = instance.node_world_matrix(mesh, glm::mat4{1});
+    auto const moving = instance.node_world_matrix(mesh);
     check(!near(glm::vec3{rest[1]}, glm::vec3{moving[1]}) &&
-              near(glm::vec3{instance.node_world_matrix(grip, glm::mat4{1})[3]},
-                   glm::vec3{grip_position}),
+              near(glm::vec3{instance.node_world_matrix(grip)[3]}, glm::vec3{grip_position}),
           "weapon swings around its fixed grip");
     auto const mount = *barrel.definition().find_node("RightHandGrip");
-    auto const world = player.node_world_matrix(
-        mount, glm::translate(glm::mat4{1}, glm::vec3{5, 2, -3}) *
-                   glm::rotate(glm::mat4{1}, glm::radians(90.0F), glm::vec3{0, 1, 0}));
-    auto const followed = instance.node_world_matrix(mesh, world);
+    player.world_transform = glm::translate(glm::mat4{1}, glm::vec3{5, 2, -3}) *
+                             glm::rotate(glm::mat4{1}, glm::radians(90.0F), glm::vec3{0, 1, 0});
+    auto const world = player.node_world_matrix(mount);
+    instance.world_transform = world;
+    auto const followed = instance.node_world_matrix(mesh);
+    instance.world_transform = glm::mat4{1};
     check(near(glm::vec3{followed[3]}, glm::vec3{world * moving[3]}),
           "weapon pose follows the player's translation and yaw");
     instance.update_animation(1);
     instance.update_animation(1);
-    check(near(glm::vec3{instance.node_world_matrix(mesh, glm::mat4{1})[1]}, glm::vec3{rest[1]}),
+    check(near(glm::vec3{instance.node_world_matrix(mesh)[1]}, glm::vec3{rest[1]}),
           "single swing finishes in the resting pose without looping");
     instance.play_animation(0, false);
     check(instance.playback()->time == 0, "another click restarts the swing");

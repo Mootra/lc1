@@ -7,6 +7,7 @@
 `find_recipe("iron_helmet")` 按 ID 返回进程期只读 Recipe，未知 ID 返回 nullptr；Dialog 在脚本加载时检查 ID。
 生铁 1、木材 1、Moneta 5 → 铁盔 1。该配方使用进程期只读定义，不依赖铁匠背包中的零数量占位。
 
+`ResourceDefinition` 提供单件属性，`ResourceState` 只记录编号和数量，存档仍写入 `keyid` 与 `quantity`。
 `Bag` 按资源编号保存数量。`quantity_of()` 查询单项，`quantities()` 提供只读视图。
 `add()`、`remove()` 和 `exchange()` 在调用期间借用资源定义。同一编号的定义必须使用相同的克重。
 构造时指定重量上限，单位克；角色默认 20000 克（20 kg），每单位资源使用目录中的克重。移除数量为零时直接成功且不改变背包，无需已有对应堆叠；移除到零时删除堆叠。
@@ -84,11 +85,11 @@ BasicResource:
 
 ## 物品、装备与武器的定义
 
-`Resource` 只保存通用编号、名称、分类与克重，不依赖装备或武器类型。
+`ResourceDefinition` 只保存通用编号、名称、分类与克重，不依赖装备或武器类型。
 `equipments.yaml` 与 `weapons.yaml` 分别提供防具属性和手持物品属性，记录的 `keyid`
-就是同一个资源编号，不再使用独立编号空间。例如 Resource 4 是铁头盔，Equipment 4 提供 Head 与护甲；
-手电筒是 Resource 1005，Weapon 1005 提供使用行为和模型。
-所有附加定义必须能解析到 Resource，同一资源不能同时有防具和武器定义；在存档入口一次校验。
+就是同一个资源编号，不再使用独立编号空间。例如 ResourceDefinition 4 是铁头盔，Equipment 4 提供 Head 与护甲；
+手电筒是 ResourceDefinition 1005，Weapon 1005 提供使用行为和模型。
+所有附加定义必须能解析到 ResourceDefinition，同一资源不能同时有防具和武器定义；在存档入口一次校验。
 
 Equipment 与 Weapon 是可共享的只读定义，不是单件物品实例。世界拥有定义，角色借用；
 背包仍只保存资源编号与数量。没有耐久、词缀或绑定差异时，不额外创建 ItemId。
@@ -130,7 +131,7 @@ WorldPresentation 为每个角色生成对应模型与聚光灯，只在该角�
 
 ## 火把
 
-火把是 Resource / Weapon 1006，占用唯一主手槽，装备即燃烧；左键不挥砍或切换开关。
+火把是 ResourceDefinition / Weapon 1006，占用唯一主手槽，装备即燃烧；左键不挥砍或切换开关。
 卸下、换装或死亡时火焰与照明关闭。不消耗燃料，不增加持久开关状态；存档保存已装备的资源编号。
 模板的初始背包提供一支，已有存档不补发。`builtin:torch` 生成木柄与燃烧头，
 火焰和照明实现见 [光照](../lighting.md#火把)。

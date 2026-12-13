@@ -143,11 +143,11 @@ add_library(lc1_engine STATIC
     src/scene/lights/spot-light.cpp
     src/scene/mesh.cpp
     src/scene/model-definition.cpp
-    src/scene/model-instance.cpp
+    src/scene/model-state.cpp
     src/scene/model-node.cpp
     src/scene/model.cpp
-    src/scene/model-data.cpp
-    src/scene/model-data-gltf.cpp
+    src/scene/model-source.cpp
+    src/scene/model-source-gltf.cpp
     src/scene/object.cpp
     src/scene/scene.cpp
     src/scene/transform.cpp

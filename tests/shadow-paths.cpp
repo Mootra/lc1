@@ -103,7 +103,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     std::array<std::uint32_t, 6> const indices{0, 1, 2, 0, 2, 3};
     lc1::scene::GpuModel mesh{lc1::GpuMesh{device, std::span<lc1::Vertex const>{vertices},
                                            std::span<std::uint32_t const>{indices}}};
-    std::array draws{lc1::scene::Model{.model = &mesh, .material = &material, .depth_bias = false}};
+    std::array draws{lc1::scene::Model{.asset = &mesh, .material = &material}};
     std::array const lights{
         lc1::scene::to_light(lc1::scene::DirectionalLight{.base = {}, .direction = {0, -1, 0}})};
     lc1::scene::FpsCamera camera;
@@ -129,10 +129,10 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         std::array<std::uint8_t, 4> const red{255, 0, 0, 255};
         lc1::GpuTexture red_texture{device, {1, 1}, red};
         auto other_material = material;
-        std::array material_draws{lc1::scene::Model{.model = &mesh, .material = &material},
-                                  lc1::scene::Model{.model = &mesh, .material = &other_material}};
+        std::array material_draws{lc1::scene::Model{.asset = &mesh, .material = &material},
+                                  lc1::scene::Model{.asset = &mesh, .material = &other_material}};
         for (std::size_t i = 0; i < material_draws.size(); ++i)
-            material_draws[i].world_transform =
+            material_draws[i].state.world_transform =
                 glm::translate(glm::mat4{1}, glm::vec3{i == 0 ? -1.1F : 1.1F, 0, 0}) *
                 glm::scale(glm::mat4{1}, glm::vec3{0.5F});
         auto const shared =
@@ -180,11 +180,11 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
 
     // Printed labels remain visible without entering the shadow-caster path.
     // Exercise an empty TLAS and invalidate history when caster membership changes.
-    draws[0].casts_shadow = false;
+    draws[0].state.casts_shadow = false;
     auto const no_caster = render(device, renderer, normal_frame, camera, lights, draws);
     check(no_caster == first_lit && normal_frame.ray_scene.draw_indices().empty(),
           "non-caster must remain visible without entering the TLAS");
-    draws[0].casts_shadow = true;
+    draws[0].state.casts_shadow = true;
     render(device, renderer, normal_frame, camera, lights, draws);
     check(normal_frame.ray_scene.draw_indices().size() == 1, "caster must rejoin the TLAS");
 
@@ -199,24 +199,22 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
           "restoring the second frame slot changed a static hard-lit scene");
 
     // Reflect the symmetric ground plane to exercise winding and BLAS transforms.
-    draws[0].world_transform = glm::scale(glm::mat4{1}, glm::vec3{-1, 1, 1});
+    draws[0].state.world_transform = glm::scale(glm::mat4{1}, glm::vec3{-1, 1, 1});
     render(device, renderer, normal_frame, camera, lights, draws);
 
     // An elevated patch casts a visible shadow on the ground. Toggling only its
     // caster membership must change pixels, catching a missing/incorrect TLAS lookup.
     auto occlusion_frame = renderer.make_frame_resources(2);
     std::array occlusion_draws{
-        lc1::scene::Model{.model = &mesh, .material = &material, .depth_bias = false},
-        lc1::scene::Model{.model = &mesh,
-                          .material = &material,
-                          .world_transform = glm::scale(
-                              glm::translate(glm::mat4{1}, glm::vec3{0, 1, 0}), glm::vec3{0.3F}),
-                          .casts_shadow = false,
-                          .depth_bias = false},
+        lc1::scene::Model{.asset = &mesh, .material = &material},
+        lc1::scene::Model{.asset = &mesh, .material = &material},
     };
+    occlusion_draws[1].state.world_transform =
+        glm::scale(glm::translate(glm::mat4{1}, glm::vec3{0, 1, 0}), glm::vec3{0.3F});
+    occlusion_draws[1].state.casts_shadow = false;
     auto const unshadowed =
         render(device, renderer, occlusion_frame, camera, lights, occlusion_draws);
-    occlusion_draws[1].casts_shadow = true;
+    occlusion_draws[1].state.casts_shadow = true;
     auto const shadowed =
         render(device, renderer, occlusion_frame, camera, lights, occlusion_draws);
     std::size_t darker_pixels = 0;
@@ -227,13 +225,13 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
             ++darker_pixels;
     }
     check(darker_pixels > 10, "TLAS occluder did not produce a visible ray-query shadow");
-    occlusion_draws[1].casts_shadow = false;
+    occlusion_draws[1].state.casts_shadow = false;
     check(render(device, renderer, occlusion_frame, camera, lights, occlusion_draws) == unshadowed,
           "removing the TLAS occluder did not restore the unshadowed image");
-    occlusion_draws[1].view_visible = false;
+    occlusion_draws[1].state.view_visible = false;
     auto const hidden_unshadowed =
         render(device, renderer, occlusion_frame, camera, lights, occlusion_draws);
-    occlusion_draws[1].casts_shadow = true;
+    occlusion_draws[1].state.casts_shadow = true;
     auto const hidden_shadowed =
         render(device, renderer, occlusion_frame, camera, lights, occlusion_draws);
     std::size_t hidden_shadow_pixels = 0;
@@ -263,35 +261,34 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     second_skin.node = 3;
     second_skin.skin.joints = {4};
     lc1::scene::GpuModel moving_patch{
-        device, lc1::scene::ModelData{{{floor, face}, {patch, face}},
-                                      {{.name = "floor", .mesh_index = 0},
-                                       {.name = "caster", .mesh_index = 1},
-                                       {.name = "joint"},
-                                       {.name = "second caster", .mesh_index = 1},
-                                       {.name = "second joint"}},
-                                      {},
-                                      {std::move(skin), std::move(second_skin)}}};
-    std::array skinned{lc1::scene::Model{.model = &moving_patch,
-                                         .material = &material,
-                                         .use_view_indices = true,
-                                         .view_hidden_nodes = {false, true, false, true, false}}};
+        device, lc1::scene::ModelDefinition::Source{{{floor, face}, {patch, face}},
+                                                    {{.name = "floor", .mesh_index = 0},
+                                                     {.name = "caster", .mesh_index = 1},
+                                                     {.name = "joint"},
+                                                     {.name = "second caster", .mesh_index = 1},
+                                                     {.name = "second joint"}},
+                                                    {},
+                                                    {std::move(skin), std::move(second_skin)}}};
+    std::array skinned{lc1::scene::Model{.asset = &moving_patch, .material = &material}};
+    skinned.front().state.use_view_indices = true;
+    skinned.front().state.view_hidden_nodes = {false, true, false, true, false};
     // Scene snapshots must survive pose changes and entry removal even when deformation
     // results are reused. A world transform must not enter local-space skinning.
     lc1::scene::Scene cached_scene;
     auto *cached_model = cached_scene.add_model(skinned.front());
     auto const original_draws = cached_scene.draws();
     auto const original_vertices = *original_draws[1].skinned_vertices;
-    cached_model->world_transform = glm::translate(glm::mat4{1}, glm::vec3{3, 0, 0});
+    cached_model->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{3, 0, 0});
     auto translated_draws = cached_scene.draws();
     check(*translated_draws[1].skinned_vertices == original_vertices &&
               translated_draws[1].model_matrix != original_draws[1].model_matrix,
           "world translation must preserve local skinned vertices and update draw transforms");
-    cached_model->pose.set_local_transform(2, {.translation = {6, 0, 0}});
+    cached_model->state.set_local_transform(2, {.translation = {6, 0, 0}});
     auto const changed_draws = cached_scene.draws();
     check(*changed_draws[1].skinned_vertices != original_vertices &&
               *original_draws[1].skinned_vertices == original_vertices,
           "changing a joint must update new geometry without modifying old snapshots");
-    cached_model->pose.reset_pose();
+    cached_model->state.reset_pose();
     check(*cached_scene.draws()[1].skinned_vertices == original_vertices,
           "reset pose must restore skinning after an animated pose");
     cached_scene.remove_model(cached_model);
@@ -312,18 +309,18 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
                  dense_patch.size(), {.joints = {0, 1, 0, 0}, .weights = {0.5F, 0.5F, 0, 0}})});
     lc1::scene::GpuModel dense_model{
         device,
-        lc1::scene::ModelData{
+        lc1::scene::ModelDefinition::Source{
             {{dense_patch, face}},
             {{.mesh_index = 0}, {.mesh_index = 0}, {.mesh_index = 0}, {.mesh_index = 0}, {}, {}},
             {},
             std::move(dense_skins)}};
     lc1::scene::Scene batch_scene;
-    auto *batch_model = batch_scene.add_model({.model = &dense_model, .material = &material});
-    batch_model->pose.set_local_transform(4, {.translation = {2, 3, 4}});
+    auto *batch_model = batch_scene.add_model({.asset = &dense_model, .material = &material});
+    batch_model->state.set_local_transform(4, {.translation = {2, 3, 4}});
     auto const batch_draws = batch_scene.draws();
     for (std::size_t i = 0; i < dense_model.skins().size(); ++i) {
         check(*batch_draws[i].skinned_vertices ==
-                  batch_model->pose.skin_vertices(dense_model.skins()[i]),
+                  batch_model->state.skin_vertices(dense_model.skins()[i]),
               "batched skinning must match serial vertex output exactly");
         auto const &draw = batch_draws[i];
         auto lower = draw.skinned_vertices->front().position;
@@ -338,14 +335,14 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
               "deformation metadata must describe the same snapshot as its vertices");
     }
 
-    batch_model->pose.set_local_transform(4, {.translation = {3, 4, 5}});
+    batch_model->state.set_local_transform(4, {.translation = {3, 4, 5}});
     auto const repeated_draws = batch_scene.draws();
     check(*repeated_draws[0].skinned_vertices ==
-                  batch_model->pose.skin_vertices(dense_model.skins()[0]) &&
+                  batch_model->state.skin_vertices(dense_model.skins()[0]) &&
               *batch_draws[0].skinned_vertices != *repeated_draws[0].skinned_vertices,
           "reused workers must produce a new pose without modifying earlier snapshots");
-    batch_model->pose.set_local_transform(4, {});
-    batch_model->pose.set_local_transform(5, {.scale = {-1, -1, -1}});
+    batch_model->state.set_local_transform(4, {});
+    batch_model->state.set_local_transform(5, {.scale = {-1, -1, -1}});
     bool singular_rejected = false;
     try {
         static_cast<void>(batch_scene.draws());
@@ -354,19 +351,19 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         singular_rejected = true;
     }
     check(singular_rejected, "a singular blended pose must propagate its worker exception");
-    batch_model->pose.reset_pose();
+    batch_model->state.reset_pose();
     auto moved_scene = std::move(batch_scene);
     check(*moved_scene.draws()[0].skinned_vertices ==
-              batch_model->pose.skin_vertices(dense_model.skins()[0]),
+              batch_model->state.skin_vertices(dense_model.skins()[0]),
           "workers must remain usable after a rejected batch and scene move");
 
     auto skin_frame = renderer.make_frame_resources(3);
-    skinned.front().pose.set_local_transform(2, {.translation = {6, 0, 0}});
-    skinned.front().pose.set_local_transform(4, {.translation = {-6, 0, 0}});
+    skinned.front().state.set_local_transform(2, {.translation = {6, 0, 0}});
+    skinned.front().state.set_local_transform(4, {.translation = {-6, 0, 0}});
     auto const clear = render(device, renderer, skin_frame, camera, lights, skinned);
     auto const tlas = skin_frame.ray_scene.address();
     auto const blas = skin_frame.skinned_geometry[1].mesh->acceleration_structure_address();
-    skinned.front().pose.set_local_transform(2, {});
+    skinned.front().state.set_local_transform(2, {});
     auto const occluded = render(device, renderer, skin_frame, camera, lights, skinned);
     check(skin_frame.ray_scene.address() == tlas &&
               skin_frame.skinned_geometry[1].mesh->acceleration_structure_address() == blas,
@@ -381,8 +378,8 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     std::array const poses{glm::vec2{6, -6}, glm::vec2{0, -6}, glm::vec2{6, 0},
                            glm::vec2{0, 0},  glm::vec2{6, -6}, glm::vec2{6, 0}};
     for (std::size_t i = 0; i < poses.size(); ++i) {
-        skinned.front().pose.set_local_transform(2, {.translation = {poses[i].x, 0, 0}});
-        skinned.front().pose.set_local_transform(4, {.translation = {poses[i].y, 0, 0}});
+        skinned.front().state.set_local_transform(2, {.translation = {poses[i].x, 0, 0}});
+        skinned.front().state.set_local_transform(4, {.translation = {poses[i].y, 0, 0}});
         renderer.reset_history();
         auto const updated =
             render(device, renderer, *slots[i % slots.size()], camera, lights, skinned);
@@ -408,7 +405,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
           "no ray consumers must skip TLAS population");
     check(!low_frame.scene_surface && !low_frame.shadow.visibility,
           "no ray consumers must skip surface and shadow attachments");
-    skinned.front().pose.set_local_transform(2, {.translation = {0.4F, 0, 0}});
+    skinned.front().state.set_local_transform(2, {.translation = {0.4F, 0, 0}});
     render(device, renderer, low_frame, camera, lights, skinned);
     renderer.apply_settings(high);
     auto const restored = render(device, renderer, low_frame, camera, lights, skinned);
@@ -455,7 +452,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     // the receiver's motion flag should reject this otherwise reusable history.
     constexpr vk::Extent2D extent{64, 64};
     // Seed one known receiver so the motion check is independent of earlier scene draw order.
-    draws[0].world_transform = glm::translate(glm::mat4{1}, glm::vec3{-0.25F, 0, 0});
+    draws[0].state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{-0.25F, 0, 0});
     render(device, renderer, normal_frame, camera, lights, draws, extent);
     normal_frame.shadow.visibility.emplace(
         device, vk::Format::eR32G32B32A32Uint, extent, 1, vk::SampleCountFlagBits::e1,
@@ -484,7 +481,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
          .usage = vma::MemoryUsage::eAuto});
     auto check_receiver = [&](float x, std::uint32_t moving, std::uint32_t expected_length,
                               std::uint32_t expected_id = 1) {
-        receiver->world_transform = glm::translate(glm::mat4{1}, glm::vec3{x, 0, 0});
+        receiver->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{x, 0, 0});
         lc1::RenderGraph graph;
         renderer.add_passes(graph, normal_frame, {&target.view(), extent}, receiver_scene, camera);
         auto read_pixel = [&](std::size_t index) {
@@ -572,8 +569,8 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     lc1::scene::GpuModel overlapping_mesh{
         lc1::GpuMesh{device, std::span<lc1::Vertex const>{overlapping_vertices},
                      std::span<std::uint32_t const>{overlapping_indices}}};
-    receiver->model = &overlapping_mesh;
-    receiver->pose = lc1::scene::ModelInstance{overlapping_mesh.definition()};
+    receiver->asset = &overlapping_mesh;
+    receiver->state = lc1::scene::ModelState{overlapping_mesh.definition()};
     renderer.reset_history();
     check_receiver(0.25F, 1, 1);
     check(pixels[2].w == first_normal,
@@ -587,8 +584,8 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         lc1::Vertex{.position = {-2, 2, -2}, .normal = {0, 0, 1}, .uv = {0, 1}}};
     lc1::scene::GpuModel far_mesh{lc1::GpuMesh{device, std::span<lc1::Vertex const>{far_vertices},
                                                std::span<std::uint32_t const>{indices}}};
-    receiver->model = &far_mesh;
-    receiver->pose = lc1::scene::ModelInstance{far_mesh.definition()};
+    receiver->asset = &far_mesh;
+    receiver->state = lc1::scene::ModelState{far_mesh.definition()};
     camera = lc1::scene::FpsCamera{};
     camera.set_znear(1);
     camera.set_zfar(2);

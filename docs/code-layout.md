@@ -37,6 +37,20 @@
 `vk/` 内部分为 `core`、`resources`、`presentation`、`render`；呈现与渲染各自依赖底层
 资源，由应用组合。目录职责与依赖约定见 [Vulkan 代码分层](vulkan-layers.md)。
 
+## 定义、状态和对象
+
+先看同一份数据能否供多个对象共享，以及每个对象需要独立改变什么。只有实际分开管理这两部分时才用以下命名。
+
+| 名称 | 职责 | 例子 |
+|---|---|---|
+| `XDefinition` | 构造完成后共享的只读内容 | `DialogDefinition` 中的节点和选项 |
+| `XState` | 每次使用时独立变化的数据 | `DialogState` 中的当前节点、回答和计时 |
+| `X` | 给调用方使用的完整对象 | `Dialog` 处理开始、回答、推进和结束 |
+
+只给实际存在的概念命名。`Character` 自己管理角色数据，`Recipe` 没有逐次制作的持久状态，都保留原名。
+播放状态随模型存放，不需要额外的 `Animation` 包装。构造参数、外部配置、快照和存档记录沿用
+`XInit`、`XConfig`、`XSnapshot` 和 `SerializedX`。共享配置的指针仍指向配置，不能当作解析后的定义。
+
 ## 声明与实现
 
 普通非模板函数（包括访问器、构造函数和辅助函数）的实现放在对应 `.cpp`，头文件保留声明、
@@ -81,7 +95,7 @@ Application 通过 `GameSession::world()`、`world_presentation()`、`player_vie
 
 角色与武器的模型、节点和材质由对应 YAML 记录指定，相同配置共享 GPU 资源；
 种子中的 NPC 使用占位模型，玩家使用木桶，玩家和 NPC 的已装备近战武器跟随各自模型的持握挂点，
-素材路径及动画行为见[角色文档](character.md#本地模型试用)。CPU 几何在上传后释放；Scene 为每个角色拥有独立的 `ModelInstance`；
+素材路径及动画行为见[角色文档](character.md#本地模型试用)。CPU 几何在上传后释放；Scene 为每个角色拥有独立的 `ModelState`；
 `WorldPresentation` 保存角色 ID 到角色/武器场景实例的关联；`Character` 处理挥砍 intent 并发布攻击序号；
 `WorldPresentation` 装配模型、设置初始待机动画并提交角色世界变换，Scene 推进动画、查询挂点并展开 DrawItem；角色仍是玩法变换的唯一权威。
 模型与实例的索引及借用约定见[资源文档](resources.md#模型资源与实例)。`scene::Object` 仍可用于其他渲染场景，不再是角色世界姿态的所有者。
