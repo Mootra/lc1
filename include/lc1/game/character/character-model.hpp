@@ -1,7 +1,7 @@
 #pragma once
 
-#include "lc1/scene/model-data.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-definition.hpp"
+#include "lc1/scene/model-state.hpp"
 
 #include <array>
 
@@ -9,16 +9,12 @@ namespace lc1 {
 
 struct CharacterBody;
 
-namespace scene {
-class ModelInstance;
-}
-
 // Per-instance Remiel presentation state; does not affect gameplay or shared clips.
 class RemielMotion {
   public:
     explicit RemielMotion(scene::ModelDefinition const &model);
-    void restore(scene::ModelInstance &pose);
-    void update(scene::ModelInstance &pose, glm::mat4 const &world, float delta_seconds, bool idle,
+    void restore(scene::ModelState &pose);
+    void update(scene::ModelState &pose, glm::mat4 const &world, float delta_seconds, bool idle,
                 bool dead, bool pointing = false, glm::vec3 point_direction = {0, 0, -1},
                 float prone_amount = 0);
 
@@ -44,13 +40,13 @@ class RemielMotion {
 };
 
 // Remiel lower-body vertical stretch; call on the current unmodified animation pose.
-void apply_remiel_leg_height(scene::ModelInstance &pose, float scale, float prone_amount = 0);
+void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_amount = 0);
 // CPU-only placeholder content, shared by the game and rendering tests.
-scene::ModelData make_character_model(CharacterBody const &body);
-scene::ModelData make_flashlight_model();
-scene::ModelData make_torch_model();
-scene::ModelData make_helmet_model();
-scene::ModelData make_inventory_model(std::uint32_t resource);
+scene::ModelDefinition::Source make_character_model(CharacterBody const &body);
+scene::ModelDefinition::Source make_flashlight_model();
+scene::ModelDefinition::Source make_torch_model();
+scene::ModelDefinition::Source make_helmet_model();
+scene::ModelDefinition::Source make_inventory_model(std::uint32_t resource);
 // Visual-only rigid recoil (0.3 s) and forward fall (0.6 s, final pose held).
 glm::mat4 character_reaction_transform(bool dead, float elapsed, CharacterBody const &body);
 

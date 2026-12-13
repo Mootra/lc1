@@ -27,8 +27,8 @@
 #include "lc1/scene/lights/point-light.hpp"
 #include "lc1/scene/lights/sphere-light.hpp"
 #include "lc1/scene/lights/spot-light.hpp"
-#include "lc1/scene/model-data.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-definition.hpp"
+#include "lc1/scene/model-state.hpp"
 #include "lc1/vk/render/graphics-shaders.hpp"
 #include "lc1/vk/render/graphics-state.hpp"
 #include "lc1/vk/render/render-graph.hpp"
@@ -335,7 +335,7 @@ void ddgi_surface_test(lc1::Device const &device)
                                                std::span<std::uint32_t const>{indices}}};
     lc1::MaterialInfo material;
     lc1::scene::Scene scene;
-    scene.add_model({.model = &triangle, .material = &material, .casts_shadow = false});
+    scene.add_model({.asset = &triangle, .material = &material})->state.casts_shadow = false;
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{.sky_radiance = {0.1F, 0.1F, 0.1F}});
     lc1::scene::FpsCamera camera;
     camera.set_position({0, 0, 3});
@@ -477,7 +477,7 @@ void ddgi_tests(lc1::Device const &device)
     receiver.parameters.roughness_factor = 1;
     receiver.parameters.base_color_factor = {0.5F, 0.5F, 0.5F, 1};
     lc1::scene::Scene scene;
-    auto *receiver_model = scene.add_model({.model = &plane, .material = &receiver});
+    auto *receiver_model = scene.add_model({.asset = &plane, .material = &receiver});
     unsigned frame = 0;
     auto render = [&] {
         return capture(device, renderer, frames[frame++ % 2], camera, scene,
@@ -514,7 +514,7 @@ void ddgi_tests(lc1::Device const &device)
     // Sweep through all cascade boundaries, including the formerly dark far scene.
     for (float const x : {20.0F, 26.0F, 28.0F, 30.0F, 32.0F, 36.0F, 80.0F, 112.0F, 120.0F, 128.0F,
                           200.0F, 448.0F, 480.0F, 512.0F, 800.0F}) {
-        receiver_model->world_transform = glm::translate(glm::mat4{1}, glm::vec3{x, 0, 0});
+        receiver_model->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{x, 0, 0});
         camera.set_position({x, 0, 4});
         camera.look_at({x, 0, 0});
         auto const value = render();
@@ -527,7 +527,7 @@ void ddgi_tests(lc1::Device const &device)
         lc1::scene::DiffuseGi{.center = {260, 0, 0}, .sky_radiance = {0.08F, 0.04F, 0.02F}});
     for (int i = 0; i < 8; ++i)
         near(render().r, 0.04F, "DDGI cascade scrolling preserves far light", 0.01F);
-    receiver_model->world_transform = glm::mat4{1};
+    receiver_model->state.world_transform = glm::mat4{1};
     camera.set_position({0, 0, 4});
     camera.look_at({0, 0, 0});
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{.sky_radiance = {0.08F, 0.04F, 0.02F}});
@@ -542,10 +542,9 @@ void ddgi_tests(lc1::Device const &device)
     emission.emissive.texture = &emission_texture;
     emission.parameters.emissive_factor = {2, 2, 2};
     auto const facing_receiver = glm::rotate(glm::mat4{1}, glm::pi<float>(), glm::vec3{0, 1, 0});
-    auto *emitter = scene.add_model(
-        {.model = &emitter_plane,
-         .material = &emission,
-         .world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, 5}) * facing_receiver});
+    auto *emitter = scene.add_model({.asset = &emitter_plane, .material = &emission});
+    emitter->state.world_transform =
+        glm::translate(glm::mat4{1}, glm::vec3{0, 0, 5}) * facing_receiver;
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{});
     near(render().r, 0, "default DDGI excludes offscreen emissive lighting");
     scene.set_diffuse_gi(std::nullopt);
@@ -556,19 +555,19 @@ void ddgi_tests(lc1::Device const &device)
     check(bounced.r > 0.2F, "DDGI transfers offscreen emitter light to a diffuse receiver");
     near(bounced.g, 0, "DDGI emission bounce preserves color", 0.002F);
     // No sky or other emitter: the same offscreen mesh only contributes while in the TLAS.
-    emitter->casts_shadow = false;
+    emitter->state.casts_shadow = false;
     scene.set_diffuse_gi(std::nullopt);
     render();
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{.emissive_lighting = true});
     near(render().r, 0, "DDGI excludes emissive geometry removed from the shared ray scene");
-    emitter->casts_shadow = true;
+    emitter->state.casts_shadow = true;
     scene.set_diffuse_gi(std::nullopt);
     render();
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{.emissive_lighting = true});
     near(render().r, bounced.r, "rejoining the TLAS restores the offscreen emission", 0.005F);
     // A static one-metre LED must not blink when the camera and scene are fixed.
-    emitter->world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, 5}) * facing_receiver *
-                               glm::scale(glm::mat4{1}, glm::vec3{0.025F});
+    emitter->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, 5}) *
+                                     facing_receiver * glm::scale(glm::mat4{1}, glm::vec3{0.025F});
     scene.set_diffuse_gi(std::nullopt);
     render();
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{.emissive_lighting = true});
@@ -589,8 +588,9 @@ void ddgi_tests(lc1::Device const &device)
           "static small LED must remain lit without temporal flashes");
     float previous_brightness = std::numeric_limits<float>::max();
     for (float const distance : {1.0F, 2.0F, 3.0F, 3.9F, 4.1F, 5.0F, 7.9F, 8.1F}) {
-        emitter->world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, distance}) *
-                                   facing_receiver * glm::scale(glm::mat4{1}, glm::vec3{0.025F});
+        emitter->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, distance}) *
+                                         facing_receiver *
+                                         glm::scale(glm::mat4{1}, glm::vec3{0.025F});
         scene.set_diffuse_gi(std::nullopt);
         render();
         scene.set_diffuse_gi(lc1::scene::DiffuseGi{.emissive_lighting = true});
@@ -614,8 +614,9 @@ void ddgi_tests(lc1::Device const &device)
         previous_brightness = brightness;
         std::cout << "LED distance " << distance << ": " << brightness << std::endl;
     }
-    emitter->world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, 2}) * facing_receiver *
-                               glm::scale(glm::mat4{1}, glm::vec3{-0.025F, 0.025F, 0.025F});
+    emitter->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, 2}) *
+                                     facing_receiver *
+                                     glm::scale(glm::mat4{1}, glm::vec3{-0.025F, 0.025F, 0.025F});
     scene.set_diffuse_gi(std::nullopt);
     render();
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{.emissive_lighting = true});
@@ -623,14 +624,15 @@ void ddgi_tests(lc1::Device const &device)
     emission.parameters.emissive_factor = {0, 0, 0};
     check(render().r < 0.001F, "near LED switch-off does not retain a frozen bright value");
     emission.parameters.emissive_factor = {2, 2, 2};
-    emitter->world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, 5}) * facing_receiver;
+    emitter->state.world_transform =
+        glm::translate(glm::mat4{1}, glm::vec3{0, 0, 5}) * facing_receiver;
     scene.set_diffuse_gi(std::nullopt);
     render();
     scene.set_diffuse_gi(lc1::scene::DiffuseGi{.emissive_lighting = true});
     render();
     // Exclude the receiver from shadow rays to isolate the offscreen wall's
     // reflected direct light. Its visible normal faces away from the sun.
-    receiver_model->casts_shadow = false;
+    receiver_model->state.casts_shadow = false;
     emission.parameters.emissive_factor = {0, 0, 0};
     emission.parameters.base_color_factor = {0.9F, 0.1F, 0.1F, 1};
     auto *sun = scene.add_light(lc1::scene::to_light(
@@ -642,7 +644,7 @@ void ddgi_tests(lc1::Device const &device)
     check(reflected_sun.r > 0.05F && reflected_sun.r > reflected_sun.g * 4,
           "DDGI transfers colored diffuse sunlight from an offscreen wall");
     scene.remove_light(sun);
-    receiver_model->casts_shadow = true;
+    receiver_model->state.casts_shadow = true;
     emission.parameters.emissive_factor = {2, 2, 2};
     scene.set_diffuse_gi(std::nullopt);
     render();
@@ -652,10 +654,8 @@ void ddgi_tests(lc1::Device const &device)
     lc1::MaterialInfo black;
     black.parameters.base_color_factor = {0, 0, 0, 1};
     black.parameters.metallic_factor = 0;
-    scene.add_model(
-        {.model = &plane,
-         .material = &black,
-         .world_transform = glm::translate(glm::mat4{1}, glm::vec3{0, 0, 4.5F}) * facing_receiver});
+    scene.add_model({.asset = &plane, .material = &black})->state.world_transform =
+        glm::translate(glm::mat4{1}, glm::vec3{0, 0, 4.5F}) * facing_receiver;
     for (int i = 0; i < 256; ++i)
         bounced = render();
     check(bounced.r < 0.03F, "DDGI opaque blocker removes the offscreen emission bounce: " +
@@ -693,8 +693,7 @@ void material_tests(lc1::Device const &device, vk::SampleCountFlagBits samples)
                                std::span<lc1::scene::Light const> active_lights,
                                lc1::OutputSettings settings = {}) {
         auto material = info;
-        std::array draws{
-            lc1::scene::Model{.model = &mesh, .material = &material, .depth_bias = false}};
+        std::array draws{lc1::scene::Model{.asset = &mesh, .material = &material}};
         return capture(device, renderer, frame, camera, active_lights, draws,
                        {.width = 65, .height = 65}, settings);
     };
@@ -811,17 +810,13 @@ void mutable_material_tests(lc1::Device const &device)
     lc1::MaterialInfo left{.parameters = {.emissive_factor = {1, 0, 0}}};
     lc1::MaterialInfo right{.parameters = {.emissive_factor = {0, 1, 0}}};
     std::array draws{
-        lc1::scene::Model{.model = &mesh,
-                          .material = &left,
-                          .world_transform = glm::translate(glm::mat4{1}, glm::vec3{-0.8F, 0, 0}),
-                          .casts_shadow = false,
-                          .depth_bias = false},
-        lc1::scene::Model{.model = &mesh,
-                          .material = &right,
-                          .world_transform = glm::translate(glm::mat4{1}, glm::vec3{0.8F, 0, 0}),
-                          .casts_shadow = false,
-                          .depth_bias = false},
+        lc1::scene::Model{.asset = &mesh, .material = &left},
+        lc1::scene::Model{.asset = &mesh, .material = &right},
     };
+    draws[0].state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{-0.8F, 0, 0});
+    draws[1].state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{0.8F, 0, 0});
+    for (auto &draw : draws)
+        draw.state.casts_shadow = false;
     auto check_pair = [&](lc1::FrameResources &frame, glm::vec3 expected_left,
                           glm::vec3 expected_right) {
         auto const result = capture(device, renderer, frame, camera, {}, draws);
@@ -884,10 +879,8 @@ void normal_map_tests(lc1::Device const &device, vk::SampleCountFlagBits samples
     auto render = [&](lc1::scene::GpuModel const &geometry, lc1::MaterialInfo const &parameters,
                       glm::mat4 transform = glm::mat4{1}) {
         auto material = parameters;
-        std::array draws{lc1::scene::Model{.model = &geometry,
-                                           .material = &material,
-                                           .world_transform = transform,
-                                           .depth_bias = false}};
+        std::array draws{lc1::scene::Model{.asset = &geometry, .material = &material}};
+        draws.front().state.world_transform = transform;
         return capture(device, renderer, frame, camera, lights, draws);
     };
     auto const baseline = render(no_tangents, info).center();
@@ -977,7 +970,7 @@ void model_animation_test(lc1::Device const &device)
             std::vector<lc1::scene::Mesh> meshes;
             meshes.emplace_back(vertices, std::vector<std::uint32_t>{0, 1, 2, 0, 2, 3});
             meshes.emplace_back(std::move(vertices), std::vector<std::uint32_t>{0, 1, 2, 0, 2, 3});
-            return lc1::scene::ModelData{
+            return lc1::scene::ModelDefinition::Source{
                 std::move(meshes),
                 {{.mesh_index = 0},
                  {.parent_index = 0, .transform = {.translation = {-1, 0, 0}}, .mesh_index = 0},
@@ -997,23 +990,23 @@ void model_animation_test(lc1::Device const &device)
     material.parameters.emissive_factor = {2, 0, 0};
     lc1::scene::Scene instance;
     lc1::scene::Scene other;
-    auto *body = instance.add_model({.model = &model, .material = &material});
-    auto *other_body = other.add_model({.model = &model, .material = &material});
-    body->casts_shadow = false;
-    body->depth_bias = true;
+    auto *body = instance.add_model({.asset = &model, .material = &material});
+    auto *other_body = other.add_model({.asset = &model, .material = &material});
+    body->state.casts_shadow = false;
+    body->state.depth_bias = true;
     auto const snapshot = instance.draws();
     check(!snapshot[0].casts_shadow && snapshot[0].depth_bias,
           "model draw extraction preserves shadow and depth bias flags");
-    body->world_transform[3].x = 5;
+    body->state.world_transform[3].x = 5;
     check(snapshot[0].model_matrix[3].x == 0 && instance.draws()[0].model_matrix[3].x == 5,
           "draw snapshots retain their submitted world transforms");
-    body->visible = false;
+    body->state.visible = false;
     check(instance.draws().empty() && instance.draw_count() == 3,
           "hidden models retain their expanded draw capacity");
-    body->visible = true;
-    body->world_transform = glm::mat4{1};
-    body->casts_shadow = true;
-    body->depth_bias = false;
+    body->state.visible = true;
+    body->state.world_transform = glm::mat4{1};
+    body->state.casts_shadow = true;
+    body->state.depth_bias = false;
     auto render = [&](lc1::scene::Scene const &current) {
         auto const draws = current.draws();
         check(current.draw_count() == 3, "scene capacity counts repeated mesh nodes");
@@ -1024,13 +1017,13 @@ void model_animation_test(lc1::Device const &device)
               "GPU model uploads every mesh and preserves definition mesh indices");
         return capture(device, renderer, frame, camera, current);
     };
-    body->pose.play_animation(0, false);
-    other_body->pose.play_animation(0, false);
+    body->state.play_animation(0, false);
+    other_body->state.play_animation(0, false);
     near(render(instance).center().r, 2, "animated node initially covers the center");
     instance.update_animations(1);
     near(render(instance).center().r, 0.24F, "animated hierarchy leaves the center uncovered");
     near(render(other).center().r, 2, "shared model instance keeps its own pose on the GPU");
-    body->pose.play_animation(0, false);
+    body->state.play_animation(0, false);
     near(render(instance).center().r, 2, "restarting animation restores rendered geometry");
 }
 
@@ -1038,14 +1031,14 @@ void check_weapon_mount(lc1::scene::Model const &weapon, lc1::scene::Model const
                         std::size_t mount)
 {
     auto const hand = character.node_world_matrix(mount)[3];
-    auto const rotation =
-        glm::mat3{character.world_transform} * glm::mat3_cast(character.pose.node_rotation(mount));
+    auto const rotation = glm::mat3{character.state.world_transform} *
+                          glm::mat3_cast(character.state.node_rotation(mount));
     for (int axis = 0; axis < 3; ++axis) {
-        near(weapon.world_transform[3][axis], hand[axis], "weapon follows hand position");
-        near(glm::length(glm::vec3{weapon.world_transform[axis]}), 1,
+        near(weapon.state.world_transform[3][axis], hand[axis], "weapon follows hand position");
+        near(glm::length(glm::vec3{weapon.state.world_transform[axis]}), 1,
              "mount preserves weapon size");
         for (int row = 0; row < 3; ++row)
-            near(weapon.world_transform[axis][row], rotation[axis][row],
+            near(weapon.state.world_transform[axis][row], rotation[axis][row],
                  "weapon follows hand rotation");
     }
 }
@@ -1078,12 +1071,10 @@ void xinyuehu_test(lc1::Device const &device)
     auto const &display = presentation.character_model(11);
     lc1::scene::Scene isolated;
     auto const scale =
-        world.character(lc1::CharacterId{11}).model().transform.value().scale.value();
-    auto *model = isolated.add_model(
-        {.model = display.model,
-         .material = display.material,
-         .world_transform =
-             glm::scale(glm::mat4{1}, glm::vec3{1 / scale[0], 1 / scale[1], 1 / scale[2]})});
+        world.character(lc1::CharacterId{11}).model_config().transform.value().scale.value();
+    auto *model = isolated.add_model({.asset = display.asset, .material = display.material});
+    model->state.world_transform =
+        glm::scale(glm::mat4{1}, glm::vec3{1 / scale[0], 1 / scale[1], 1 / scale[2]});
     isolated.add_light(lc1::scene::to_light(
         lc1::scene::DirectionalLight{.base = {.color = {1, 0.95F, 0.9F}, .intensity = 5},
                                      .direction = glm::normalize(glm::vec3{-1, -1, 1})}));
@@ -1099,10 +1090,10 @@ void xinyuehu_test(lc1::Device const &device)
         npc.moving = std::string_view{name} != "Idle";
         npc.running = std::string_view{name} == "Run";
         presentation.update(0, {});
-        auto playback = display.pose.playback();
-        check(playback && display.pose.model().animations()[playback->animation].name == name,
+        auto playback = display.state.playback();
+        check(playback && display.state.definition().animations()[playback->animation].name == name,
               "Xinyuehu selects configured locomotion clips");
-        model->pose.play_animation(playback->animation, true);
+        model->state.play_animation(playback->animation, true);
         auto const start = isolated.draws();
         isolated.update_animations(std::string_view{name} == "Idle" ? 1.0F : 0.3F);
         auto const animated = isolated.draws();
@@ -1144,11 +1135,11 @@ void giantess_test(lc1::Device const &device)
     auto const &giant = world.character(lc1::CharacterId{10});
     auto &giant_state = *std::ranges::find(state.characters, 10U, &lc1::CharacterSnapshot::keyid);
     auto const &display = presentation.character_model(giant.id().value);
-    check(!display.model->skins().empty(), "giantess retains the imported skin and skeleton");
+    check(!display.asset->skins().empty(), "giantess retains the imported skin and skeleton");
     auto selected_clip = [&]() -> std::string_view {
-        auto const playback = display.pose.playback();
+        auto const playback = display.state.playback();
         check(playback.has_value(), "giantess has active animation playback");
-        return display.pose.model().animations()[playback->animation].name;
+        return display.state.definition().animations()[playback->animation].name;
     };
     check(selected_clip() == "Idle", "stationary giantess breathes in idle");
     giant_state.moving = true;
@@ -1168,10 +1159,10 @@ void giantess_test(lc1::Device const &device)
     giant_state.crouch_amount = 0.5F;
     presentation.update(0, {});
     check(selected_clip() == "Crouch", "partial crouch selects the baked pose");
-    auto const halfway = display.pose.playback()->time;
+    auto const halfway = display.state.playback()->time;
     giant_state.crouch_amount = 0.25F;
     presentation.update(0, {});
-    check(display.pose.playback()->time < halfway, "release reverses the crouch pose smoothly");
+    check(display.state.playback()->time < halfway, "release reverses the crouch pose smoothly");
     giant_state.crouch_amount = 1;
     presentation.update(0, {});
     check(selected_clip() == "Crouch", "held Ctrl keeps the full crouch pose");
@@ -1187,33 +1178,34 @@ void giantess_test(lc1::Device const &device)
         state = lc1::capture_world(world);
         presentation.update(0, {});
         auto const &giant_model = presentation.character_model(giant.value);
-        auto const waist = *giant_model.pose.model().find_node("腰");
-        auto const head = *giant_model.pose.model().find_node("頭");
-        auto const matrices = giant_model.pose.model_matrices();
+        auto const waist = *giant_model.state.definition().find_node("腰");
+        auto const head = *giant_model.state.definition().find_node("頭");
+        auto const matrices = giant_model.state.model_matrices();
         auto const waist_height = matrices[waist][3].y;
         auto const head_height = matrices[head][3].y;
         for (int frame = 0; frame < 5; ++frame)
             presentation.update(0, {});
-        auto const repeated = giant_model.pose.model_matrices();
+        auto const repeated = giant_model.state.model_matrices();
         check(std::abs(repeated[waist][3].y - waist_height) < 0.01F &&
                   std::abs(repeated[head][3].y - head_height) < 0.01F,
               "live leg proportions do not accumulate across render frames");
-        check(std::abs(glm::length(glm::vec3{giant_model.world_transform[0]}) - 1.5F) < 0.0001F,
+        check(std::abs(glm::length(glm::vec3{giant_model.state.world_transform[0]}) - 1.5F) <
+                  0.0001F,
               "full body scale reaches the production character instance");
         giant_character.set_proportions(world.continent(), {});
         state = lc1::capture_world(world);
         presentation.update(0, {});
-        check(giant_model.pose.model_matrices()[head][3].y < head_height,
+        check(giant_model.state.model_matrices()[head][3].y < head_height,
               "resetting leg proportions restores the original animated rig");
     }
 
     {
         auto const original_pose = giant_state.pose;
         auto const &model = presentation.character_model(10);
-        auto const shoulder = *model.pose.model().find_node("右腕");
-        auto const elbow = *model.pose.model().find_node("右ひじ");
-        auto const wrist = *model.pose.model().find_node("右手首");
-        auto const tip = *model.pose.model().find_node("右人差指先");
+        auto const shoulder = *model.state.definition().find_node("右腕");
+        auto const elbow = *model.state.definition().find_node("右ひじ");
+        auto const wrist = *model.state.definition().find_node("右手首");
+        auto const tip = *model.state.definition().find_node("右人差指先");
         giant_state.pointing = true;
         for (float yaw : {0.0F, 90.0F, -135.0F}) {
             giant_state.pose.world_transform.rotation.y = yaw;
@@ -1221,12 +1213,12 @@ void giantess_test(lc1::Device const &device)
                  {glm::vec3{1, 1, -1}, glm::vec3{-1, -2, 1}, glm::vec3{1, 0, 0}}) {
                 giant_state.point_direction = glm::normalize(direction);
                 presentation.update(0, {});
-                auto const matrices = model.pose.model_matrices();
+                auto const matrices = model.state.model_matrices();
                 for (auto const &[from, to] :
                      std::array{std::pair{shoulder, elbow}, std::pair{elbow, wrist},
                                 std::pair{wrist, tip}}) {
-                    auto const segment = glm::normalize(
-                        glm::vec3{model.world_transform * (matrices[to][3] - matrices[from][3])});
+                    auto const segment = glm::normalize(glm::vec3{
+                        model.state.world_transform * (matrices[to][3] - matrices[from][3])});
                     check(glm::dot(segment, giant_state.point_direction) > 0.999F,
                           "production pointing follows camera yaw and pitch independently of body "
                           "yaw");
@@ -1241,9 +1233,9 @@ void giantess_test(lc1::Device const &device)
     {
         giant_state.prone_amount = 1;
         presentation.update(0, {});
-        auto const &pose = presentation.character_model(10).pose;
+        auto const &pose = presentation.character_model(10).state;
         check(pose.playback() &&
-                  pose.playback()->animation == *pose.model().find_animatinon("Prone"),
+                  pose.playback()->animation == *pose.definition().find_animation("Prone"),
               "production prone state selects the prone animation");
         giant_state.prone_amount = 0;
         presentation.update(0, {});
@@ -1252,11 +1244,9 @@ void giantess_test(lc1::Device const &device)
     // Review the animation at source scale, independent of user-tuned giant size
     // and distance fog. Production presentation above verifies gameplay selection.
     lc1::scene::Scene isolated;
-    auto *model = isolated.add_model(
-        {.model = display.model,
-         .material = display.material,
-         .world_transform = glm::scale(
-             glm::mat4{1}, glm::vec3{1.0F / giant.model().transform.value().scale.value()[0]})});
+    auto *model = isolated.add_model({.asset = display.asset, .material = display.material});
+    model->state.world_transform = glm::scale(
+        glm::mat4{1}, glm::vec3{1.0F / giant.model_config().transform.value().scale.value()[0]});
     isolated.add_light(lc1::scene::to_light(
         lc1::scene::DirectionalLight{.base = {.color = {1, 0.95F, 0.9F}, .intensity = 3},
                                      .direction = glm::normalize(glm::vec3{-1, -1, 1})}));
@@ -1270,8 +1260,8 @@ void giantess_test(lc1::Device const &device)
     camera.look_at({0, 10, 0});
     std::filesystem::create_directories("artifacts");
     {
-        model->pose.play_animation(*model->pose.model().find_animatinon("Prone"), false);
-        model->pose.update_animation(0.7F);
+        model->state.play_animation(*model->state.definition().find_animation("Prone"), false);
+        model->state.update_animation(0.7F);
         camera.set_position({22, 12, -28});
         camera.look_at({0, 2, 0});
         auto const prone = capture(device, renderer, frame, camera, isolated,
@@ -1281,21 +1271,21 @@ void giantess_test(lc1::Device const &device)
         camera.look_at({0, 10, 0});
     }
     {
-        auto const clip = *model->pose.model().find_animatinon("Idle");
-        model->pose.play_animation(clip);
-        lc1::RemielMotion motion{model->pose.model()};
-        auto world_transform = model->world_transform;
-        motion.update(model->pose, world_transform, 1.0F / 60, false, false);
-        auto const joint = *model->pose.model().find_node("左胸");
-        auto const rest = model->pose.local_transforms()[joint].translation;
+        auto const clip = *model->state.definition().find_animation("Idle");
+        model->state.play_animation(clip);
+        lc1::RemielMotion motion{model->state.definition()};
+        auto world_transform = model->state.world_transform;
+        motion.update(model->state, world_transform, 1.0F / 60, false, false);
+        auto const joint = *model->state.definition().find_node("左胸");
+        auto const rest = model->state.local_transforms()[joint].translation;
         auto const still = capture(device, renderer, frame, camera, isolated,
                                    {.width = 960, .height = 720}, presentation.output());
         // Move the inertial anchor while holding the render placement fixed, isolating
         // soft tissue deformation from camera and whole-character movement.
         world_transform[3].y += 0.06F;
-        motion.restore(model->pose);
-        motion.update(model->pose, world_transform, 1.0F / 60, false, false);
-        check(glm::length(model->pose.local_transforms()[joint].translation - rest) > 0.01F,
+        motion.restore(model->state);
+        motion.update(model->state, world_transform, 1.0F / 60, false, false);
+        check(glm::length(model->state.local_transforms()[joint].translation - rest) > 0.01F,
               "real Remiel weighted joint responds to acceleration");
         auto const displaced = capture(device, renderer, frame, camera, isolated,
                                        {.width = 960, .height = 720}, presentation.output());
@@ -1307,16 +1297,16 @@ void giantess_test(lc1::Device const &device)
                 ++changed;
         check(changed > 20, "real Remiel secondary motion reaches rendered skin and shadows");
         save_capture(displaced, "artifacts/remiel-secondary-motion.ppm");
-        motion.restore(model->pose);
-        motion.update(model->pose, world_transform, 0, false, false, true);
-        auto const finger = *model->pose.model().find_node("右中指２");
-        check(std::abs(model->pose.local_transforms()[finger].rotation.z) > 0.5F,
+        motion.restore(model->state);
+        motion.update(model->state, world_transform, 0, false, false, true);
+        auto const finger = *model->state.definition().find_node("右中指２");
+        check(std::abs(model->state.local_transforms()[finger].rotation.z) > 0.5F,
               "point gesture independently curls the middle finger");
-        auto const pointed = model->pose.model_matrices();
-        auto const shoulder = *model->pose.model().find_node("右腕");
-        auto const elbow = *model->pose.model().find_node("右ひじ");
-        auto const wrist = *model->pose.model().find_node("右手首");
-        auto const tip = *model->pose.model().find_node("右人差指先");
+        auto const pointed = model->state.model_matrices();
+        auto const shoulder = *model->state.definition().find_node("右腕");
+        auto const elbow = *model->state.definition().find_node("右ひじ");
+        auto const wrist = *model->state.definition().find_node("右手首");
+        auto const tip = *model->state.definition().find_node("右人差指先");
         for (auto const &[from, to] : std::array{std::pair{shoulder, elbow},
                                                  std::pair{elbow, wrist}, std::pair{wrist, tip}}) {
             auto const direction = glm::normalize(glm::vec3{pointed[to][3] - pointed[from][3]});
@@ -1326,9 +1316,9 @@ void giantess_test(lc1::Device const &device)
         auto const pointing = capture(device, renderer, frame, camera, isolated,
                                       {.width = 960, .height = 720}, presentation.output());
         save_capture(pointing, "artifacts/remiel-pointing.ppm");
-        motion.restore(model->pose);
-        motion.update(model->pose, world_transform, 0, false, false, false);
-        check(std::abs(model->pose.local_transforms()[finger].rotation.z) < 0.01F,
+        motion.restore(model->state);
+        motion.update(model->state, world_transform, 0, false, false, false);
+        check(std::abs(model->state.local_transforms()[finger].rotation.z) < 0.01F,
               "releasing pointing restores unanimated finger joints");
 
         // Exercise the actual production layer over locomotion and crouch changes.
@@ -1338,18 +1328,18 @@ void giantess_test(lc1::Device const &device)
             giant_state.crouch_amount = static_cast<float>(frame_index) / 60;
             presentation.update(1.0F / 60, {});
         }
-        check(std::isfinite(presentation.character_model(10).pose.model_matrices()[joint][3].y),
+        check(std::isfinite(presentation.character_model(10).state.model_matrices()[joint][3].y),
               "production Remiel layers remain finite through locomotion and crouching");
         giant_state.moving = false;
         giant_state.crouch_amount = 0;
     }
     for (auto const *name : {"Idle", "Walk", "Run", "Wave", "Crouch", "StandUp"}) {
-        auto const clip = *model->pose.model().find_animatinon(name);
-        model->pose.play_animation(clip, false);
+        auto const clip = *model->state.definition().find_animation(name);
+        model->state.play_animation(clip, false);
         isolated.update_animations(0);
         auto const start = capture(device, renderer, frame, camera, isolated,
                                    {.width = 960, .height = 720}, presentation.output());
-        isolated.update_animations(model->pose.model().animations()[clip].duration() *
+        isolated.update_animations(model->state.definition().animations()[clip].duration() *
                                    (std::string_view{name} == "Crouch" ? 1.0F : 0.25F));
         auto const animated = capture(device, renderer, frame, camera, isolated,
                                       {.width = 960, .height = 720}, presentation.output());
@@ -1363,12 +1353,12 @@ void giantess_test(lc1::Device const &device)
         save_capture(start, std::format("artifacts/giantess-{}-start.ppm", name).c_str());
         save_capture(animated, std::format("artifacts/giantess-{}.ppm", name).c_str());
     }
-    model->pose.play_animation(*model->pose.model().find_animatinon("Idle"));
+    model->state.play_animation(*model->state.definition().find_animation("Idle"));
     isolated.update_animations(0);
     auto const original = capture(device, renderer, frame, camera, isolated,
                                   {.width = 960, .height = 720}, presentation.output());
-    lc1::apply_remiel_leg_height(model->pose, 1.75F);
-    model->world_transform *= glm::scale(glm::mat4{1}, glm::vec3{1.25F});
+    lc1::apply_remiel_leg_height(model->state, 1.75F);
+    model->state.world_transform *= glm::scale(glm::mat4{1}, glm::vec3{1.25F});
     auto const stretched = capture(device, renderer, frame, camera, isolated,
                                    {.width = 960, .height = 720}, presentation.output());
     check(original.output != stretched.output,
@@ -1417,10 +1407,10 @@ void player_models_test(lc1::Device const &device)
         device, lc1::load_configured_model(weapon_config, "runtime/assets", lc1::CharacterBody{})};
     auto const metal = weapon_config.material.value().material();
     lc1::scene::Scene scene;
-    auto *player = scene.add_model({.model = &barrel});
+    auto *player = scene.add_model({.asset = &barrel});
     auto const grip = *barrel.definition().find_node(character.weapon_mount.value());
-    auto *weapon = scene.add_model(
-        {.model = &sword, .material = &metal, .world_transform = player->node_world_matrix(grip)});
+    auto *weapon = scene.add_model({.asset = &sword, .material = &metal});
+    weapon->state.world_transform = player->node_world_matrix(grip);
     scene.add_light(lc1::scene::to_light(
         lc1::scene::DirectionalLight{.base = {.color = {1, 0.95F, 0.9F}, .intensity = 3},
                                      .direction = glm::normalize(glm::vec3{-1, -1, 1})}));
@@ -1432,10 +1422,10 @@ void player_models_test(lc1::Device const &device)
     auto render = [&] {
         return capture(device, renderer, frame, camera, scene, {.width = 800, .height = 600});
     };
-    player->pose.play_animation(*barrel.definition().find_animatinon(*character.idle_animation));
+    player->state.play_animation(*barrel.definition().find_animation(*character.idle_animation));
     auto const rest = render();
-    player->pose.play_animation(*barrel.definition().find_animatinon(*character.move_animation));
-    player->pose.update_animation(0.35F);
+    player->state.play_animation(*barrel.definition().find_animation(*character.move_animation));
+    player->state.update_animation(0.35F);
     auto const running = render();
     check(rest.output != running.output, "skinned run visibly changes the imported body");
     auto second_frame =
@@ -1443,8 +1433,8 @@ void player_models_test(lc1::Device const &device)
     auto const other_slot =
         capture(device, renderer, second_frame, camera, scene, {.width = 800, .height = 600});
     check(running.output == other_slot.output, "frame slots render the same skinned pose");
-    player->pose.play_animation(*barrel.definition().find_animatinon(*character.idle_animation));
-    weapon->pose.play_animation(0, false);
+    player->state.play_animation(*barrel.definition().find_animation(*character.idle_animation));
+    weapon->state.play_animation(0, false);
     scene.update_animations(0.28F);
     auto const swing = render();
     std::size_t changed = 0;
@@ -1474,10 +1464,10 @@ void player_models_test(lc1::Device const &device)
             device, "runtime/assets",  world.continent(),        state,
             {},     lc1::PlayerId{73}, world.dialogs().catalog()};
         auto &rumble_state = state.characters.front();
-        auto const &rumble_pose = presentation.character_model(rumble_state.keyid).pose;
+        auto const &rumble_pose = presentation.character_model(rumble_state.keyid).state;
         auto const clip_name = [&]() -> std::string_view {
             check(rumble_pose.playback().has_value(), "Rumble has active animation playback");
-            return rumble_pose.model().animations()[rumble_pose.playback()->animation].name;
+            return rumble_pose.definition().animations()[rumble_pose.playback()->animation].name;
         };
         rumble_state.moving = true;
         presentation.update(0.1F, {});
@@ -1518,11 +1508,11 @@ void player_models_test(lc1::Device const &device)
         auto const observed_eye = glm::vec3{presentation.observer_eye_transform()[3]};
         auto const &observer = world.player(lc1::PlayerId{73});
         auto const &observer_model = presentation.character_model(observer.id().value);
-        auto const &observer_config = observer.model();
-        auto const expected_eye =
-            glm::vec3{(observer_model.node_world_matrix(
-                           *observer_model.pose.model().find_node(observer_config.eyes.value())) *
-                       observer_config.eyes_offset.value().transform().matrix())[3]};
+        auto const &observer_config = observer.model_config();
+        auto const expected_eye = glm::vec3{
+            (observer_model.node_world_matrix(
+                 *observer_model.state.definition().find_node(observer_config.eyes.value())) *
+             observer_config.eyes_offset.value().transform().matrix())[3]};
         check(glm::distance(observed_eye, expected_eye) < 0.001F,
               "the observer camera mount belongs to the explicitly bound second player");
         auto const *equipped = presentation.weapon_model(world.player(lc1::PlayerId{1}).id().value);
@@ -1544,12 +1534,12 @@ void player_models_test(lc1::Device const &device)
                 continue;
             state = lc1::capture_world(world);
             presentation.update(0, {});
-            auto const &pose = presentation.weapon_model(bearer->id().value)->pose;
-            auto const &body = presentation.character_model(bearer->id().value).pose;
+            auto const &pose = presentation.weapon_model(bearer->id().value)->state;
+            auto const &body = presentation.character_model(bearer->id().value).state;
             auto const timed = bearer->timed_animation();
-            auto const animation =
-                timed ? body.model().find_animatinon(bearer->model().animation_name(timed->clip))
-                      : std::nullopt;
+            auto const animation = timed ? body.definition().find_animation(
+                                               bearer->model_config().animation_name(timed->clip))
+                                         : std::nullopt;
             if (animation) {
                 check(body.playback() && body.playback()->animation == *animation,
                       "body plays the configured clip requested by the simulation");
@@ -1564,7 +1554,7 @@ void player_models_test(lc1::Device const &device)
             state = lc1::capture_world(world);
             presentation.update(0, {});
             auto const clip_duration =
-                pose.model().animations()[pose.playback()->animation].duration();
+                pose.definition().animations()[pose.playback()->animation].duration();
             auto const phase = bearer->attack_progress();
             check(phase > 0 && phase < 1,
                   "the simulation advances the swing after an empty intent");
@@ -1606,7 +1596,7 @@ void player_models_test(lc1::Device const &device)
         state = lc1::capture_world(world);
         presentation.update(0.28F, {});
         auto const &remote_nod =
-            presentation.character_model(world.player(lc1::PlayerId{1}).id().value).pose;
+            presentation.character_model(world.player(lc1::PlayerId{1}).id().value).state;
         check(remote_nod.playback() && remote_nod.playback()->time > 0.27F,
               "another player's nod sequence starts and advances its character animation");
         std::vector<lc1::scene::Model const *> weapon_models;
@@ -1618,18 +1608,18 @@ void player_models_test(lc1::Device const &device)
             check(model && !std::ranges::contains(weapon_models, model),
                   "each player's or NPC's equipped weapon has its own scene instance");
             check(bearer->timed_animation() ||
-                      (model->pose.playback() && model->pose.playback()->time > 0.27F),
+                      (model->state.playback() && model->state.playback()->time > 0.27F),
                   "player and NPC weapon swings advance through character intent");
             weapon_models.push_back(model);
             auto const mount = *presentation.character_model(bearer->id().value)
-                                    .model->definition()
-                                    .find_node(bearer->model().weapon_mount.value());
+                                    .asset->definition()
+                                    .find_node(bearer->model_config().weapon_mount.value());
             check_weapon_mount(*model, presentation.character_model(bearer->id().value), mount);
         }
         check(weapon_models.size() == 4, "default player and all three armed NPCs display weapons");
-        check(weapon_models[1]->model == weapon_models[2]->model,
+        check(weapon_models[1]->asset == weapon_models[2]->asset,
               "NPC weapons share GPU resources while retaining independent scene instances");
-        check(equipped->pose.playback()->time > 0.27F, "configured action animation advances");
+        check(equipped->state.playback()->time > 0.27F, "configured action animation advances");
         auto configured_frame = renderer.make_frame_resources(presentation.object_capacity());
         for (auto const *bearer : world.characters()) {
             if (bearer == &world.player(lc1::PlayerId{1}))
@@ -1712,23 +1702,23 @@ void player_models_test(lc1::Device const &device)
                 ++reaction_pixels;
         check(reaction_pixels > 100, "production death state visibly leaves a fallen character");
         auto const &fallen = presentation.character_model(victim.id().value);
-        auto const transform = fallen.world_transform;
-        auto const &definition = fallen.pose.model();
-        auto const death = definition.find_animatinon(
-            victim.model().animation_name(lc1::CharacterAnimation::Death));
+        auto const transform = fallen.state.world_transform;
+        auto const &definition = fallen.state.definition();
+        auto const death = definition.find_animation(
+            victim.model_config().animation_name(lc1::CharacterAnimation::Death));
         if (death) {
             auto const duration = definition.animations()[*death].duration();
             presentation.update(duration + 1, {});
-            auto const playback = fallen.pose.playback();
+            auto const playback = fallen.state.playback();
             check(playback && playback->animation == *death && !playback->looping &&
                       playback->time == duration,
                   "the death animation ends on its final frame");
         }
         else
-            check(!fallen.pose.playback(), "procedural death stops idle and nod animations");
-        auto const pose = fallen.pose.model_matrices();
+            check(!fallen.state.playback(), "procedural death stops idle and nod animations");
+        auto const pose = fallen.state.model_matrices();
         presentation.update(1, {});
-        check(transform == fallen.world_transform && pose == fallen.pose.model_matrices(),
+        check(transform == fallen.state.world_transform && pose == fallen.state.model_matrices(),
               "the fallen character holds its final pose");
         camera.set_position(world.player(lc1::PlayerId{1}).position() + glm::vec3{3, 2.5F, -4});
         camera.look_at(world.player(lc1::PlayerId{1}).position() + glm::vec3{0.1F, 1, -0.3F});
@@ -1778,7 +1768,7 @@ void particle_render_test(lc1::Device const &device, vk::SampleCountFlagBits sam
     lc1::scene::GpuModel blocker{lc1::GpuMesh{device, std::span<lc1::Vertex const>{vertices},
                                               std::span<std::uint32_t const>{indices}}};
     lc1::MaterialInfo dark{};
-    auto *placement = scene.add_model({.model = &blocker, .material = &dark});
+    auto *placement = scene.add_model({.asset = &blocker, .material = &dark});
     near(capture(device, renderer, frames[0], camera, scene).center().r, 0,
          "opaque geometry occludes transparent particles");
     scene.remove_model(placement);
@@ -2085,7 +2075,7 @@ void fog_test(lc1::Device const &device, vk::SampleCountFlagBits samples)
                                            std::span<std::uint32_t const>{indices}}};
     lc1::MaterialInfo material{.parameters = {.emissive_factor = {2, 0, 0}}};
     lc1::scene::Scene scene;
-    auto *model = scene.add_model({.model = &mesh, .material = &material});
+    auto *model = scene.add_model({.asset = &mesh, .material = &material});
     lc1::scene::FpsCamera camera;
     camera.set_zfar(6000);
     auto const render = [&](float distance, std::size_t slot) {
@@ -2105,14 +2095,14 @@ void fog_test(lc1::Device const &device, vk::SampleCountFlagBits samples)
         near(far.hdr.front()[channel], glm::vec3{0.24F, 0.42F, 0.64F}[channel],
              "surface fog preserves the sky for a separate cloud layer");
     }
-    model->visible = false;
+    model->state.visible = false;
     scene.set_particles(
         {{.position = {0, 0, 0}, .size = {500, 500}, .radiance = {2, 0, 0}, .opacity = 1}});
     auto const particle = render(4500, 1).center();
     near(particle.r, 0.1F, "distant particles do not shine through fog");
     near(particle.b, 0.3F, "distant particles share the geometry fog color");
     scene.set_particles({});
-    model->visible = true;
+    model->state.visible = true;
     scene.set_fog(std::nullopt);
     near(render(4500, 0).center().r, 2, "turning fog off clears the previous frame setting");
     device.wait_idle();
@@ -2152,20 +2142,20 @@ void village_test(lc1::Device const &device)
     override_character.moving = true;
     override_character.running = true;
     presentation.update(0.2F, {});
-    auto const &sparse_pose = presentation.character_model(override_character.keyid).pose;
+    auto const &sparse_pose = presentation.character_model(override_character.keyid).state;
     auto const sparse_playback = sparse_pose.playback();
     check(sparse_playback && sparse_playback->looping &&
-              sparse_pose.model().animations()[sparse_playback->animation].name == "Walk",
+              sparse_pose.definition().animations()[sparse_playback->animation].name == "Walk",
           "a character without a sprint or transition binding falls back to its walk loop");
-    auto const &villager_pose = presentation.character_model(villager->keyid).pose;
+    auto const &villager_pose = presentation.character_model(villager->keyid).state;
     for (std::size_t index = 0; index < lc1::character_animation_count; ++index) {
         auto const action = static_cast<lc1::CharacterAnimation>(index);
         auto const name = villager->model->animation_name(action);
         if (name.empty())
             continue;
-        auto const clip = villager_pose.model().find_animatinon(name);
+        auto const clip = villager_pose.definition().find_animation(name);
         check(clip.has_value(), "configured villager animation exists in the asset");
-        auto const seconds = villager_pose.model().animations()[*clip].duration() * 0.5F;
+        auto const seconds = villager_pose.definition().animations()[*clip].duration() * 0.5F;
         villager->timed_animation = lc1::TimedCharacterAnimation{action, seconds};
         presentation.update(0.2F, {});
         auto const playback = *villager_pose.playback();
@@ -2173,17 +2163,18 @@ void village_test(lc1::Device const &device)
               "villager presentation samples the simulation's clip and time");
         if (action == lc1::CharacterAnimation::Attack) {
             auto const &body = presentation.character_model(villager->keyid);
-            auto const grip = *body.pose.model().find_node(villager->model->weapon_mount.value());
+            auto const grip =
+                *body.state.definition().find_node(villager->model->weapon_mount.value());
             auto const *sword = presentation.weapon_model(villager->keyid);
-            check(sword && !sword->pose.playback(),
+            check(sword && !sword->state.playback(),
                   "villager Slash drives the sword from the hand animation");
             check_weapon_mount(*sword, body, grip);
         }
     }
     villager->timed_animation = lc1::TimedCharacterAnimation{};
     presentation.update(0, {});
-    auto const &embedded_model = *presentation.character_model(villager->keyid).model;
-    auto const &override_model = *presentation.character_model(override_character.keyid).model;
+    auto const &embedded_model = *presentation.character_model(villager->keyid).asset;
+    auto const &override_model = *presentation.character_model(override_character.keyid).asset;
     check(embedded_model.has_embedded_materials() && override_model.has_embedded_materials(),
           "both villagers retain GLB material bindings");
     auto const draws = presentation.scene().draws();
@@ -2364,20 +2355,20 @@ void showcase_test(lc1::Device const &device)
                  {.exposure = 2.0F}, vk::Format::eR8G8B8A8Srgb),
          "artifacts/pbr-roadside.ppm", 2.0F);
     for (auto const &batch : terrain.grass_batches())
-        gi_models[batch.draw_index]->visible = false;
+        gi_models[batch.draw_index]->state.visible = false;
     auto const bare_road =
         capture(device, renderer, frame, camera, gi_scene, {.width = 1200, .height = 800},
                 {.exposure = 2.0F}, vk::Format::eR8G8B8A8Srgb);
     save(bare_road, "artifacts/pbr-grass-zero.ppm", 2.0F);
     for (auto const &batch : terrain.grass_batches())
-        gi_models[batch.draw_index]->visible = true;
+        gi_models[batch.draw_index]->state.visible = true;
     auto const grassy_road =
         capture(device, renderer, frame, camera, gi_scene, {.width = 1200, .height = 800},
                 {.exposure = 2.0F}, vk::Format::eR8G8B8A8Srgb);
     save(grassy_road, "artifacts/pbr-grass-full.ppm", 2.0F);
     check(bare_road.output != grassy_road.output, "grass density must change the rendered scene");
     for (auto const &batch : terrain.grass_batches())
-        gi_models[batch.draw_index]->visible = batch.level <= 4;
+        gi_models[batch.draw_index]->state.visible = batch.level <= 4;
 
     camera.set_position({-93, 0.65F, 108});
     camera.look_at({-95.4F, 0.1F, 105.5F});
@@ -2441,7 +2432,8 @@ void showcase_test(lc1::Device const &device)
     save(overview, "artifacts/pbr-showcase.ppm");
     check(frame.ray_scene.draw_indices().size() ==
               static_cast<std::size_t>(std::ranges::count_if(
-                  draws, [](auto const &draw) { return draw.visible && draw.casts_shadow; })),
+                  draws,
+                  [](auto const &draw) { return draw.state.visible && draw.state.casts_shadow; })),
           "printed exhibit labels must not cast duplicate shadows");
     camera.set_position(continent.spawn() + glm::vec3{13, 1.8F, 33});
     camera.look_at(continent.spawn() + glm::vec3{13, 2.9F, 15});

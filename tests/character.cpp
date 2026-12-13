@@ -17,8 +17,8 @@
 #include "lc1/game/resources/catalog.hpp"
 #include "lc1/game/resources/crafting.hpp"
 #include "lc1/game/world/world-save.hpp"
-#include "lc1/scene/model-data.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-definition.hpp"
+#include "lc1/scene/model-state.hpp"
 #include "lc1/tangent-space.hpp"
 
 #include <algorithm>
@@ -226,7 +226,7 @@ void blacksmith_forging()
     lc1::DialogCatalog catalog{"runtime/dialogs/catalog.yaml"};
     check(catalog.select(player, smith, lc1::DialogTrigger::Interaction) == "blacksmith",
           "authored smith rule takes precedence over generic interactions");
-    auto const script = lc1::DialogScript::load("runtime/dialogs/blacksmith.yaml");
+    auto const script = lc1::DialogDefinition::load("runtime/dialogs/blacksmith.yaml");
     lc1::Dialog dialog{script};
     dialog.start(player, smith);
     dialog.respond(player, 0);
@@ -291,7 +291,7 @@ void blacksmith_forging()
     check(!craft(overflow, overflowing_output) &&
               overflow.quantity_of(iron_helmet.keyid) == max_helmets,
           "output overflow preserves the existing inventory");
-    Resource const crystal{9001, "Crystal", ResourceCategory::Material, 125};
+    ResourceDefinition const crystal{9001, "Crystal", ResourceCategory::Material, 125};
     Bag custom{500};
     check(custom.add(crystal, 4) && custom.quantity_of(crystal.keyid) == 4 &&
               custom.total_weight() == 500 && !custom.add(crystal, 1),
@@ -304,7 +304,7 @@ void blacksmith_forging()
               exchange.exchange(&flashlight, &sword) && exchange.total_weight() == 1500 &&
               exchange.quantity_of(sword.keyid) == 1 && exchange.quantity_of(flashlight.keyid) == 0,
           "preview preserves the bag and its freed space counts toward an exact-fit exchange");
-    Resource const token{9002, "Token", ResourceCategory::Material, 0};
+    ResourceDefinition const token{9002, "Token", ResourceCategory::Material, 0};
     auto const max_count = std::numeric_limits<std::uint32_t>::max();
     check(exchange.add(token, max_count) && !exchange.can_exchange(&sword, &token) &&
               !exchange.exchange(&sword, &token) && exchange.quantity_of(sword.keyid) == 1 &&
@@ -342,7 +342,7 @@ void blacksmith_forging()
 void dialog_script_validation()
 {
     auto const path = std::filesystem::path{"runtime/dialogs/recruit.yaml"};
-    auto const script = lc1::DialogScript::load(path);
+    auto const script = lc1::DialogDefinition::load(path);
     auto invalid = [&](auto change, std::string_view message) {
         auto copy = script;
         change(copy);
@@ -394,7 +394,7 @@ void dialog_script_validation()
             auto output = std::ofstream{temporary.path};
             output << text;
         }
-        rejects([&] { lc1::DialogScript::load(temporary.path); }, message);
+        rejects([&] { lc1::DialogDefinition::load(temporary.path); }, message);
     };
     malformed(original + "unexpected: true\n", "unknown YAML fields are rejected");
     auto replaced = [&](std::string_view from, std::string_view to) {
@@ -411,7 +411,7 @@ void dialog_script_validation()
     malformed(replaced("        action: Recruit", "        typo: Recruit"),
               "nested unknown fields are rejected");
     malformed("nodes: [", "malformed YAML is rejected");
-    rejects([&] { lc1::DialogScript::load(temporary.path / "missing"); },
+    rejects([&] { lc1::DialogDefinition::load(temporary.path / "missing"); },
             "missing files are rejected");
 }
 
@@ -505,7 +505,7 @@ void companion_orders()
     check(lc1::serialize_character(member).companion_order == lc1::CompanionOrder::Wait,
           "wait is distinguishable from a stopped patrol");
 
-    auto const script = lc1::DialogScript::load("runtime/dialogs/companion.yaml");
+    auto const script = lc1::DialogDefinition::load("runtime/dialogs/companion.yaml");
     lc1::Dialog dialog{script};
     check(dialog.start(leader, member), "leaders can talk to their members");
     auto choose_id = [&](std::string_view id) {
@@ -590,7 +590,7 @@ void recruitment_dialog()
     npc.set_controller(&npc_ai);
 
     // Exercise authored transitions and reordered choices before changing party state.
-    auto script = lc1::DialogScript::load("runtime/dialogs/recruit.yaml");
+    auto script = lc1::DialogDefinition::load("runtime/dialogs/recruit.yaml");
     script.nodes.resize(1);
     script.nodes[0].choices[0].id = "recruit";
     script.nodes[0].choices[0].action = lc1::DialogAction::Recruit;
@@ -624,7 +624,7 @@ void recruitment_dialog()
     check(!branching.target() && branching.current_node_id().empty(),
           "goodbye in the first position does not recruit");
 
-    auto const recruitment_script = lc1::DialogScript::load("runtime/dialogs/recruit.yaml");
+    auto const recruitment_script = lc1::DialogDefinition::load("runtime/dialogs/recruit.yaml");
     lc1::Dialog dialog{recruitment_script};
     dialog.start(player, npc);
     check(dialog.target() == &npc && dialog.candidate_responses().size() == 2,
@@ -1339,13 +1339,13 @@ void model_node_transforms()
     std::vector<std::uint32_t> indices{0, 1, 2};
     lc1::generate_tangents(vertices, indices);
     auto const rotation = glm::angleAxis(glm::radians(-90.0F), glm::vec3{1, 0, 0});
-    lc1::scene::ModelData const model{
+    lc1::scene::ModelDefinition::Source const model{
         std::vector<lc1::scene::Mesh>{lc1::scene::Mesh{vertices, indices}},
         {{.name = "Import",
           .transform = {.translation = {1, 2, 3}, .rotation = rotation, .scale = {2, 3, 4}}},
          {.name = "Geometry", .parent_index = 0, .mesh_index = 0}}};
-    lc1::scene::ModelInstance const instance{model.definition()};
-    auto const draws = instance.mesh_instances(glm::mat4{1});
+    lc1::scene::ModelState const instance{model.definition()};
+    auto const draws = instance.mesh_placements();
     check(draws.size() == 1 && draws[0].mesh == 0, "import root expands its mesh child");
     auto const &matrix = draws[0].model_matrix;
     check(near(glm::vec3{matrix * glm::vec4{model.vertices()[0].position, 1}}, {1, 2, 3}) &&
@@ -1355,15 +1355,15 @@ void model_node_transforms()
     check(std::ranges::equal(model.vertices(), vertices) &&
               std::ranges::equal(model.indices(), indices),
           "node transforms preserve authored positions, normals, tangents, UVs and winding");
-    lc1::scene::ModelInstance mirrored{model.definition()};
+    lc1::scene::ModelState mirrored{model.definition()};
     mirrored.set_local_transform(0, {.rotation = rotation, .scale = {-2, 3, 4}});
-    check(glm::determinant(glm::mat3{mirrored.mesh_instances(glm::mat4{1})[0].model_matrix}) < 0,
+    check(glm::determinant(glm::mat3{mirrored.mesh_placements()[0].model_matrix}) < 0,
           "reflection remains in the draw matrix for normal and front-face handling");
     check(instance.local_transforms()[0].scale == glm::vec3{2, 3, 4},
           "instance correction does not mutate another instance or the shared asset");
     rejects([&] { mirrored.set_local_transform(0, {.scale = {1, 0, 1}}); },
             "singular node correction is rejected");
-    rejects([] { lc1::scene::ModelData invalid{triangle(), {0, 1, 9}}; },
+    rejects([] { lc1::scene::ModelDefinition::Source invalid{triangle(), {0, 1, 9}}; },
             "invalid model indices are rejected");
 }
 
@@ -1508,7 +1508,7 @@ void remiel_secondary_motion()
          {.name = "左胸補助", .parent_index = 0},
          {.name = "右胸補助", .parent_index = 0}}};
     auto simulate = [&](float dt, float scale) {
-        lc1::scene::ModelInstance pose{model};
+        lc1::scene::ModelState pose{model};
         lc1::RemielMotion motion{model};
         auto world = glm::scale(glm::mat4{1}, glm::vec3{scale});
         motion.update(pose, world, dt, false, false);
@@ -1555,8 +1555,8 @@ void leg_height_proportions()
          {.name = "下半身", .parent_index = 1},
          {.name = "Foot", .parent_index = 2, .transform = {.translation = {0, -10, 0}}},
          {.name = "Head", .parent_index = 1, .transform = {.translation = {0, 5, 0}}}}};
-    lc1::scene::ModelInstance pose{model};
-    lc1::scene::ModelInstance const other{model};
+    lc1::scene::ModelState pose{model};
+    lc1::scene::ModelState const other{model};
     lc1::apply_remiel_leg_height(pose, 2);
     auto const matrices = pose.model_matrices();
     check(near(glm::vec3{matrices[3][3]}, {0, 0, 0}) &&

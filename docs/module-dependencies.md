@@ -85,8 +85,7 @@ flowchart TD
 - `scene::Transform` 与相机可以用于 CPU 逻辑；`scene::Object` 则借用 GPU 网格与材质并生成 `DrawItem`。
   因此整个 `scene/` 不是无渲染依赖的数据层。
 - 主游戏循环与离屏录制统一向 Renderer 提供持久 `scene::Scene` 与显式相机；Scene 保存灯光与网格实例，Renderer 注册时生成帧快照，所有权见[资源管理](resources.md#持久渲染场景)。
-  `Model` 保存模型内部层级，`ModelInstance` 保存独立姿态；WorldPresentation 的占位角色已使用实例，
-  节点动画和多网格绘制已接通，世界场景图与骨骼蒙皮尚未实现，详见[模型资源与实例](resources.md#模型资源与实例)。
+  `ModelDefinition` 保存节点层级和动画片段，`Model` 借用 GPU 资产并持有独立的 `ModelState`。节点动画、挂点与蒙皮见[模型资源与实例](resources.md#模型资源与实例)。
 - 游戏资源由表现对象直接构造和持有，模型与纹理缓存也归表现对象管理；借用约束见[资源管理](resources.md)。
 
 构建、生成 shader、复制运行数据和测试的操作见[构建指南](../BUILD.zh-cn.md)；

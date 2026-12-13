@@ -1,5 +1,5 @@
-#include "lc1/scene/model-data.hpp"
 #include "lc1/error.hpp"
+#include "lc1/scene/model-definition.hpp"
 #include "lc1/tangent-space.hpp"
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 
 namespace lc1::scene {
 
-ModelData ModelData::load_from_file(std::filesystem::path const &path)
+ModelDefinition::Source ModelDefinition::load_from_file(std::filesystem::path const &path)
 {
     auto extension = path.extension();
     if (extension == ".obj")
@@ -20,7 +20,7 @@ ModelData ModelData::load_from_file(std::filesystem::path const &path)
     fail("unsupported model file extension: {}", path.extension().string());
 }
 
-ModelData ModelData::load_from_obj(std::filesystem::path const &path)
+ModelDefinition::Source ModelDefinition::load_from_obj(std::filesystem::path const &path)
 {
     tinyobj::attrib_t attrib;
     std::vector<tinyobj::shape_t> shapes;
@@ -73,18 +73,18 @@ ModelData ModelData::load_from_obj(std::filesystem::path const &path)
         }
     }
 
-    return ModelData{std::move(vertices), std::move(indices)};
+    return ModelDefinition::Source{std::move(vertices), std::move(indices)};
 }
 
-ModelData::ModelData(std::vector<Vertex> vertices, std::vector<std::uint32_t> indices)
-    : ModelData({Mesh(std::move(vertices), std::move(indices))},
-                {ModelNode{.name = "root (from raw mesh)", .mesh_index = 0}})
+ModelDefinition::Source::Source(std::vector<Vertex> vertices, std::vector<std::uint32_t> indices)
+    : Source({Mesh(std::move(vertices), std::move(indices))},
+             {ModelNode{.name = "root (from raw mesh)", .mesh_index = 0}})
 {
 }
 
-ModelData::ModelData(std::vector<Mesh> meshes, std::vector<ModelNode> nodes,
-                     std::vector<AnimationClip> animations, std::vector<SkinnedMesh> skins,
-                     EmbeddedMaterials materials)
+ModelDefinition::Source::Source(std::vector<Mesh> meshes, std::vector<ModelNode> nodes,
+                                std::vector<AnimationDefinition> animations,
+                                std::vector<SkinnedMesh> skins, EmbeddedMaterials materials)
     : meshes_(std::move(meshes)),
       definition_{meshes_.size(), std::move(nodes), std::move(animations)},
       skins_(std::move(skins)), materials_(std::move(materials))
@@ -128,51 +128,51 @@ ModelData::ModelData(std::vector<Mesh> meshes, std::vector<ModelNode> nodes,
     }
 }
 
-std::size_t ModelData::mesh_count() const
+std::size_t ModelDefinition::Source::mesh_count() const
 {
     return meshes_.size();
 }
 
-ModelDefinition const &ModelData::definition() const &
+ModelDefinition const &ModelDefinition::Source::definition() const &
 {
     return definition_;
 }
 
-ModelDefinition ModelData::definition() &&
+ModelDefinition ModelDefinition::Source::definition() &&
 {
     return std::move(definition_);
 }
 
-std::span<Vertex const> ModelData::vertices(std::size_t mesh_index) const
+std::span<Vertex const> ModelDefinition::Source::vertices(std::size_t mesh_index) const
 {
     if (mesh_index >= meshes_.size())
         fail("model mesh index is out of range");
     return meshes_[mesh_index].vertices_;
 }
 
-std::span<std::uint32_t const> ModelData::indices(std::size_t mesh_index) const
+std::span<std::uint32_t const> ModelDefinition::Source::indices(std::size_t mesh_index) const
 {
     if (mesh_index >= meshes_.size())
         fail("model mesh index is out of range");
     return meshes_[mesh_index].indices_;
 }
 
-std::span<SkinnedMesh const> ModelData::skins() const
+std::span<SkinnedMesh const> ModelDefinition::Source::skins() const
 {
     return skins_;
 }
 
-EmbeddedMaterials const &ModelData::embedded_materials() const &
+EmbeddedMaterials const &ModelDefinition::Source::embedded_materials() const &
 {
     return materials_;
 }
 
-EmbeddedMaterials ModelData::embedded_materials() &&
+EmbeddedMaterials ModelDefinition::Source::embedded_materials() &&
 {
     return std::move(materials_);
 }
 
-void ModelData::generate_tangents()
+void ModelDefinition::Source::generate_tangents()
 {
     for (std::size_t mesh_index = 0; mesh_index < meshes_.size(); ++mesh_index) {
         auto &mesh = meshes_[mesh_index];

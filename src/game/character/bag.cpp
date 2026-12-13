@@ -4,7 +4,7 @@
 
 namespace lc1::game {
 namespace {
-bool fits(Resource const &resource, std::uint32_t quantity, std::uint32_t held,
+bool fits(ResourceDefinition const &resource, std::uint32_t quantity, std::uint32_t held,
           std::uint32_t available_weight)
 {
     return static_cast<std::uint64_t>(resource.weight) * quantity <= available_weight &&
@@ -16,7 +16,7 @@ Bag::Bag(std::uint32_t max_weight) : max_weight_(max_weight)
 {
 }
 
-bool Bag::add(Resource const &resource, std::uint32_t quantity)
+bool Bag::add(ResourceDefinition const &resource, std::uint32_t quantity)
 {
     if (!fits(resource, quantity, quantity_of(resource.keyid), max_weight_ - total_weight_))
         return false;
@@ -29,7 +29,7 @@ bool Bag::add(Resource const &resource, std::uint32_t quantity)
     return true;
 }
 
-bool Bag::remove(Resource const &resource, std::uint32_t quantity)
+bool Bag::remove(ResourceDefinition const &resource, std::uint32_t quantity)
 {
     if (quantity == 0)
         return true;
@@ -52,7 +52,7 @@ std::uint32_t Bag::quantity_of(std::uint32_t keyid) const
     return found == quantities_.end() ? 0 : found->second;
 }
 
-bool Bag::can_exchange(Resource const *taken, Resource const *returned) const
+bool Bag::can_exchange(ResourceDefinition const *taken, ResourceDefinition const *returned) const
 {
     if (taken && quantity_of(taken->keyid) == 0)
         return false;
@@ -62,7 +62,7 @@ bool Bag::can_exchange(Resource const *taken, Resource const *returned) const
     return fits(*returned, 1, quantity_of(returned->keyid), space);
 }
 
-bool Bag::exchange(Resource const *taken, Resource const *returned)
+bool Bag::exchange(ResourceDefinition const *taken, ResourceDefinition const *returned)
 {
     if (!can_exchange(taken, returned))
         return false;

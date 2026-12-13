@@ -1,5 +1,5 @@
-#include "lc1/scene/model-data.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-definition.hpp"
+#include "lc1/scene/model-state.hpp"
 
 #include <tiny_gltf.h>
 
@@ -180,19 +180,19 @@ void files_and_animation(Fixture &fixture)
         correction.children = source.scenes[0].nodes;
         source.scenes[0].nodes = {static_cast<int>(source.nodes.size())};
         source.nodes.push_back(std::move(correction));
-        auto model = lc1::scene::ModelData::load_from_file(fixture.write(source, binary));
+        auto model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source, binary));
         check(model.mesh_count() == 1 && model.indices().size() == 3, "triangle geometry");
         check(near(model.vertices()[1].position, {1, 0, 0}), "strided positions");
         check(near(model.vertices()[1].normal, {0, 0, 1}), "strided normals with accessor offset");
         auto definition = std::move(model).definition();
-        lc1::scene::ModelInstance instance{definition};
+        lc1::scene::ModelState instance{definition};
         auto const child = definition.find_node("child");
         check(child.has_value(), "node name retained");
         instance.play_animation(0, false);
         instance.update_animation(0.5F);
-        auto draws = instance.mesh_instances(glm::mat4{1});
+        auto draws = instance.mesh_placements();
         check(draws.size() == 1, "one draw");
-        check(near(glm::vec3{instance.node_world_matrix(*child, glm::mat4{1})[3]}, {2, 6, 0}),
+        check(near(glm::vec3{instance.node_world_matrix(*child)[3]}, {2, 6, 0}),
               "animation target remapping and correction order");
     }
 }
@@ -206,19 +206,19 @@ void geometry_variants(Fixture &fixture)
     source.nodes[1].mesh = 0;
     source.nodes[0].matrix = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 4, 0, 0, 1};
     source.animations.clear();
-    auto const model = lc1::scene::ModelData::load_from_file(fixture.write(source));
+    auto const model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source));
     check(model.mesh_count() == 2 && model.definition().draw_count() == 4,
           "shared multi-primitive meshes");
     check(near(model.vertices()[0].normal, {0, 0, 1}), "generated normals");
-    lc1::scene::ModelInstance instance{model.definition()};
-    check(near(glm::vec3{instance.node_world_matrix(*model.definition().find_node("child"),
-                                                    glm::mat4{1})[3]},
+    lc1::scene::ModelState instance{model.definition()};
+    check(near(glm::vec3{instance.node_world_matrix(*model.definition().find_node("child"))[3]},
                {4, 3, 0}),
           "matrix node");
     source.scenes.clear();
     source.defaultScene = -1;
-    check(lc1::scene::ModelData::load_from_file(fixture.write(source)).definition().draw_count() ==
-              4,
+    check(lc1::scene::ModelDefinition::load_from_file(fixture.write(source))
+                  .definition()
+                  .draw_count() == 4,
           "root inference without scenes");
 }
 
@@ -252,7 +252,7 @@ void attribute_encodings(Fixture &fixture)
         source.accessors.push_back(accessor);
         source.meshes[0].primitives[0].attributes["COLOR_0"] = 5;
         auto const model =
-            lc1::scene::ModelData::load_from_file(fixture.write(source, false, false));
+            lc1::scene::ModelDefinition::load_from_file(fixture.write(source, false, false));
         check(model.indices()[2] == 2, "unsigned index encodings and external buffer");
         check(near(model.vertices()[0].color, {1, 128.0F / 255.0F, 0}), "normalized vertex colors");
     }
@@ -306,9 +306,9 @@ void skinning(Fixture &fixture)
     skin.inverseBindMatrices =
         add_attribute(TINYGLTF_COMPONENT_TYPE_FLOAT, TINYGLTF_TYPE_MAT4, 2, matrices);
     source.skins.push_back(skin);
-    auto model = lc1::scene::ModelData::load_from_file(fixture.write(source, true));
+    auto model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source, true));
     check(model.skins().size() == 1, "import skin binding");
-    lc1::scene::ModelInstance pose{model.definition()};
+    lc1::scene::ModelState pose{model.definition()};
     auto const &binding = model.skins().front();
     auto const rest = pose.skin_vertices(binding);
     auto const joint_node = *model.definition().find_node("joint");
@@ -321,7 +321,7 @@ void skinning(Fixture &fixture)
     check(deformed[1].position == rest[1].position, "zero influence leaves vertex unchanged");
     check(std::abs(deformed[2].position.x - rest[2].position.x - 2) < 1e-5F,
           "full influence moves vertex");
-    lc1::scene::ModelInstance other{model.definition()};
+    lc1::scene::ModelState other{model.definition()};
     check(other.skin_vertices(binding)[0].position == rest[0].position,
           "skin instances are independent");
     // Mesh placement is inverted out of the palette, including animation on that node.
@@ -330,14 +330,13 @@ void skinning(Fixture &fixture)
     transform.translation.z = 4;
     pose.set_local_transform(mesh_node, transform);
     auto const local = pose.skin_vertices(binding);
-    auto const world =
-        pose.node_world_matrix(mesh_node, glm::mat4{1}) * glm::vec4{local[2].position, 1};
+    auto const world = pose.node_world_matrix(mesh_node) * glm::vec4{local[2].position, 1};
     check(std::abs(world.z - deformed[2].position.z) < 1e-5F,
           "mesh placement is not applied twice");
     // Compare the optimized normal direction with the inverse-transpose definition,
     // including unequal joint scales, shear from blending, and reflected handedness.
     for (float reflection : {1.0F, -1.0F}) {
-        lc1::scene::ModelInstance scaled{model.definition()};
+        lc1::scene::ModelState scaled{model.definition()};
         auto joint_transform = scaled.local_transforms()[joint_node];
         joint_transform.scale = {reflection * 1.7F, 0.6F, 2.3F};
         joint_transform.rotation = glm::angleAxis(0.7F, glm::normalize(glm::vec3{1, 2, 3}));
@@ -374,14 +373,14 @@ void skinning(Fixture &fixture)
     }
     auto invalid = source;
     invalid.skins[0].joints = {99, 2};
-    rejects([&] { lc1::scene::ModelData::load_from_file(fixture.write(invalid)); });
+    rejects([&] { lc1::scene::ModelDefinition::load_from_file(fixture.write(invalid)); });
     invalid = source;
     invalid.skins[0].joints = {1};
     invalid.skins[0].inverseBindMatrices = -1;
-    rejects([&] { lc1::scene::ModelData::load_from_file(fixture.write(invalid)); });
+    rejects([&] { lc1::scene::ModelDefinition::load_from_file(fixture.write(invalid)); });
     invalid = source;
     invalid.accessors[weights].count = 2;
-    rejects([&] { lc1::scene::ModelData::load_from_file(fixture.write(invalid)); });
+    rejects([&] { lc1::scene::ModelDefinition::load_from_file(fixture.write(invalid)); });
 }
 
 void invalid_files(Fixture &fixture)
@@ -389,7 +388,7 @@ void invalid_files(Fixture &fixture)
     auto invalid = [&](auto change) {
         auto source = triangle();
         change(source);
-        rejects([&] { lc1::scene::ModelData::load_from_file(fixture.write(source)); });
+        rejects([&] { lc1::scene::ModelDefinition::load_from_file(fixture.write(source)); });
     };
     invalid([](auto &s) { s.bufferViews[0].byteLength = 8; });
     invalid([](auto &s) { s.accessors[0].count = std::numeric_limits<std::size_t>::max(); });
@@ -404,8 +403,8 @@ void invalid_files(Fixture &fixture)
     invalid([](auto &s) { s.meshes[0].primitives[0].attributes["JOINTS_0"] = 0; });
     invalid([](auto &s) { s.extensionsRequired = {"KHR_draco_mesh_compression"}; });
     invalid([](auto &s) { s.nodes[0].matrix = {1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}; });
-    rejects([&] { lc1::scene::ModelData::load_from_file("missing-model.glb"); });
-    rejects([&] { lc1::scene::ModelData::load_from_file("unsupported.fbx"); });
+    rejects([&] { lc1::scene::ModelDefinition::load_from_file("missing-model.glb"); });
+    rejects([&] { lc1::scene::ModelDefinition::load_from_file("unsupported.fbx"); });
 }
 } // namespace
 
@@ -419,9 +418,9 @@ int main(int argc, char **argv)
         invalid_files(fixture);
         skinning(fixture);
         if (argc == 2) {
-            auto const model = lc1::scene::ModelData::load_from_file(argv[1]);
+            auto const model = lc1::scene::ModelDefinition::load_from_file(argv[1]);
             check(!model.skins().empty(), "asset has a skin");
-            lc1::scene::ModelInstance pose{model.definition()};
+            lc1::scene::ModelState pose{model.definition()};
             for (std::size_t clip = 0; clip < model.definition().animations().size(); ++clip) {
                 pose.play_animation(clip, false);
                 for (int step = 0; step < 31; ++step) {

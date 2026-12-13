@@ -21,7 +21,7 @@ struct AnimationChannel {
     std::variant<std::vector<glm::vec3>, std::vector<glm::quat>> values;
 };
 
-struct AnimationClip {
+struct AnimationDefinition {
     std::string name{};
     std::vector<AnimationChannel> channels;
 
@@ -29,7 +29,7 @@ struct AnimationClip {
 
   private:
     friend class ModelDefinition;
-    friend class ModelInstance;
+    friend class ModelState;
     void validate(std::size_t node_count) const;
     // ModelDefinition validates clips once; only instances sample the immutable data.
     void sample(float time, std::span<NodeTransform> pose) const;

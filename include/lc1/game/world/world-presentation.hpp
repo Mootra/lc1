@@ -8,7 +8,7 @@
 #include "lc1/game/world/world-snapshot.hpp"
 #include "lc1/scene/camera.hpp"
 #include "lc1/scene/gpu-model.hpp"
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-state.hpp"
 #include "lc1/scene/scene.hpp"
 #include "lc1/vk/render/output-settings.hpp"
 #include "lc1/vk/resources/gpu-font.hpp"
@@ -197,7 +197,8 @@ class WorldPresentation {
         scene::GpuModel model;
         MaterialInfo material;
 
-        PreviewItem(Device const &device, scene::ModelData model) : model(device, std::move(model))
+        PreviewItem(Device const &device, scene::ModelDefinition::Source model)
+            : model(device, std::move(model))
         {
         }
     };

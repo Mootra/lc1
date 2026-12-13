@@ -38,7 +38,7 @@ lc1::CharacterInit copy_character_init(lc1::Character const &character)
             .level = character.level(),
             .equipment = character.equipment(),
             .main_hand = character.main_hand(),
-            .model = character.model(),
+            .model = character.model_config(),
             .animation_motion = character.animation_motion(),
             .attack_animation_duration = character.attack_animation_duration(),
             .health_lost = character.health_lost(),
@@ -437,7 +437,8 @@ void snapshot_lifetime()
         auto model = *before.characters.front().model;
         world.load(lc1::Save{"saves/01"});
         check(before.definitions != world.definitions() &&
-                  before.characters.front().model != world.characters().front()->model_definition(),
+                  before.characters.front().model !=
+                      world.characters().front()->shared_model_config(),
               "reload creates definitions without invalidating published snapshots");
         check(before.characters.front().model->path.value() == model.path.value(),
               "old snapshot model survives reload");
@@ -1015,7 +1016,7 @@ void villager_activity(std::filesystem::path const &runtime,
     auto &villager = world.character(villager_id);
     auto const spawn = villager.position();
     auto const model =
-        lc1::load_configured_model(villager.model(), runtime / "assets", villager.body());
+        lc1::load_configured_model(villager.model_config(), runtime / "assets", villager.body());
     auto const &profile = villager.animation_motion();
     check(profile.has_value(), "villager loads its motion profile");
     auto const motion = *profile;
@@ -1024,7 +1025,7 @@ void villager_activity(std::filesystem::path const &runtime,
     for (std::size_t slot = 0; slot < seen.size(); ++slot) {
         auto const action = static_cast<CharacterAnimation>(slot);
         auto const &name = motion[action].name;
-        auto const index = model.definition().find_animatinon(name);
+        auto const index = model.definition().find_animation(name);
         check(index &&
                   model.definition().animations()[*index].duration() == (*profile)[action].duration,
               name);

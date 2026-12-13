@@ -1,5 +1,5 @@
 #include "lc1/error.hpp"
-#include "lc1/scene/model-data.hpp"
+#include "lc1/scene/model-definition.hpp"
 
 #include <spdlog/spdlog.h>
 #include <tiny_gltf.h>
@@ -311,7 +311,7 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
 }
 } // namespace
 
-ModelData ModelData::load_from_gltf(std::filesystem::path const &path)
+ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path const &path)
 {
     auto const extension = path.extension();
     if (extension != ".gltf" && extension != ".glb")
@@ -465,9 +465,9 @@ ModelData ModelData::load_from_gltf(std::filesystem::path const &path)
     if (source.scenes.empty() && std::ranges::any_of(mapping, [](auto const &v) { return !v; }))
         fail("glTF hierarchy contains an unreachable cycle");
 
-    std::vector<AnimationClip> animations;
+    std::vector<AnimationDefinition> animations;
     for (auto const &animation : source.animations) {
-        AnimationClip clip{.name = animation.name, .channels = {}};
+        AnimationDefinition clip{.name = animation.name, .channels = {}};
         for (auto const &channel : animation.channels) {
             auto const &target = element(source.nodes, channel.target_node);
             auto const mapped = mapping[static_cast<std::size_t>(channel.target_node)];
@@ -541,7 +541,8 @@ ModelData ModelData::load_from_gltf(std::filesystem::path const &path)
         }
         skins.push_back(std::move(imported));
     }
-    // The ModelData constructor owns the final validation of palette indices and transforms.
+    // The ModelDefinition::Source constructor owns the final validation of palette indices and
+    // transforms.
     std::vector<SkinnedMesh> bindings;
     for (std::size_t i = 0; i < source.nodes.size(); ++i) {
         auto const &node = source.nodes[i];
@@ -563,7 +564,7 @@ ModelData ModelData::load_from_gltf(std::filesystem::path const &path)
                                 .influences = influences[mesh]});
         }
     }
-    return ModelData{std::move(meshes), std::move(nodes), std::move(animations),
-                     std::move(bindings), std::move(imported_materials)};
+    return ModelDefinition::Source{std::move(meshes), std::move(nodes), std::move(animations),
+                                   std::move(bindings), std::move(imported_materials)};
 }
 } // namespace lc1::scene

@@ -42,12 +42,12 @@ struct DialogNode {
     std::vector<DialogChoice> choices;
 };
 
-struct DialogScript {
+struct DialogDefinition {
     int version;
     std::string entry;
     std::vector<DialogNode> nodes;
 
-    static DialogScript load(std::filesystem::path const &path);
+    static DialogDefinition load(std::filesystem::path const &path);
     void validate() const;
 };
 
@@ -72,7 +72,7 @@ struct DialogSettings {
 class DialogCatalog {
   public:
     explicit DialogCatalog(std::filesystem::path const &path);
-    DialogScript const &script(std::string_view id) const;
+    DialogDefinition const &definition(std::string_view id) const;
     std::string_view select(Character const &talker, Character const &target,
                             DialogTrigger trigger) const;
 
@@ -81,7 +81,7 @@ class DialogCatalog {
     std::u32string codepoints() const;
 
   private:
-    std::map<std::string, DialogScript, std::less<>> scripts_;
+    std::map<std::string, DialogDefinition, std::less<>> definitions_;
     std::vector<DialogRule> rules_;
     DialogSettings settings_;
 };
@@ -94,8 +94,9 @@ struct DialogPlayer {
 // A single conversation. The validated script and participants must outlive it.
 class Dialog {
   public:
-    explicit Dialog(DialogScript const &script);
-    Dialog(DialogScript &&) = delete;
+    explicit Dialog(DialogDefinition const &definition);
+    Dialog(DialogDefinition &&) = delete;
+    Dialog(DialogDefinition const &&) = delete;
 
     bool start(Character &talker, Character &target);
     // Only the current respondent may choose. A chosen response is displayed before advancing.
@@ -127,16 +128,20 @@ class Dialog {
     void refresh();
     std::string expand(std::string_view text) const;
 
-    DialogScript const *script_; // Required non-null borrow; immutable for this lifetime.
-    std::size_t node_index_{};
-    std::vector<std::size_t> visible_choices_;
-    std::optional<std::size_t> pending_choice_;
-    float elapsed_{};
-    // Non-owning participants; both must outlive the active conversation.
-    Character *target_{};
-    Character *talker_{};
-    std::string current_speech_text_;
-    std::vector<std::string> candidate_responses_;
+    struct DialogState {
+        std::size_t node_index{};
+        std::vector<std::size_t> visible_choices;
+        std::optional<std::size_t> pending_choice;
+        float elapsed{};
+        // Non-owning participants; both must outlive the active conversation.
+        Character *target{};
+        Character *talker{};
+        std::string current_speech_text;
+        std::vector<std::string> candidate_responses;
+    };
+
+    DialogDefinition const *definition_; // Required borrow; outlives this conversation.
+    DialogState state_{};
 };
 
 // Local gameplay coordination, independent of rendering, input and window APIs.

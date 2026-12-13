@@ -119,7 +119,19 @@ void rules_and_lifecycle(std::filesystem::path const &path)
           "recruitment takes precedence over same-party dialogue");
     check(catalog.select(world.player, world.leader, lc1::DialogTrigger::Interaction) == "greeting",
           "an unrelated leader uses the fallback");
-    rejects([&] { catalog.script("missing"); }, "unknown script ids fail");
+    rejects([&] { catalog.definition("missing"); }, "unknown script ids fail");
+
+    auto const &greeting = catalog.definition("greeting");
+    lc1::Dialog first{greeting};
+    lc1::Dialog second{greeting};
+    check(first.start(world.player, world.leader) && second.start(world.worker, world.passerby),
+          "two conversations can use the same greeting");
+    first.clear();
+    check(first.current_node_id().empty() && first.current_speech_text().empty() &&
+              first.candidate_responses().empty() && second.current_node_id() == greeting.entry &&
+              second.talker() == &world.worker && second.target() == &world.passerby,
+          "clearing one conversation preserves the other's participants and progress");
+    second.clear();
 
     lc1::InteractableCharacter interaction{&world.captive, &system};
     check(interaction.can_interact(world.player),

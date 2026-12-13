@@ -2,7 +2,7 @@
 
 #include "lc1/game/character/character-animation.hpp"
 #include "lc1/scene/animation.hpp"
-#include "lc1/scene/model-data.hpp"
+#include "lc1/scene/model-definition.hpp"
 #include "lc1/vk/render/material.hpp"
 
 #include <rfl/DefaultVal.hpp>
@@ -103,8 +103,8 @@ float configured_animation_duration(ModelConfig const &config, std::string const
                                     std::filesystem::path const &asset_root);
 std::vector<bool> first_person_hidden_nodes(ModelConfig const &config,
                                             std::span<scene::ModelNode const> nodes);
-scene::ModelData load_configured_model(ModelConfig const &config,
-                                       std::filesystem::path const &asset_root,
-                                       CharacterBody const &body);
+scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
+                                                     std::filesystem::path const &asset_root,
+                                                     CharacterBody const &body);
 
 } // namespace lc1

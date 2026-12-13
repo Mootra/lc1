@@ -498,7 +498,7 @@ game::Bag const &Character::bag() const
     return bag_;
 }
 
-bool Character::equip(game::Resource const &resource, Equipment &equipment)
+bool Character::equip(game::ResourceDefinition const &resource, Equipment &equipment)
 {
     if (resource.keyid != equipment.keyid())
         fail("equipment definition does not match resource {}", resource.keyid);
@@ -516,7 +516,7 @@ bool Character::equip(game::Resource const &resource, Equipment &equipment)
     return true;
 }
 
-bool Character::equip(game::Resource const &resource, Weapon &weapon)
+bool Character::equip(game::ResourceDefinition const &resource, Weapon &weapon)
 {
     if (resource.keyid != weapon.keyid())
         fail("weapon definition does not match resource {}", resource.keyid);
@@ -751,9 +751,14 @@ Weapon *Character::main_hand() const
     return main_hand_;
 }
 
-ModelConfig const &Character::model() const
+ModelConfig const &Character::model_config() const
 {
     return *model_;
+}
+
+std::shared_ptr<ModelConfig const> const &Character::shared_model_config() const
+{
+    return model_;
 }
 
 std::optional<AnimationMotion> const &Character::animation_motion() const

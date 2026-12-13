@@ -5,13 +5,13 @@
 
 namespace lc1::game {
 class Bag;
-struct Resource;
+struct ResourceDefinition;
 
 // One recipe line: how many of which definition. Recipes are built from process-lifetime
 // definitions, so this is the one place that still borrows instead of naming a keyid.
 struct RecipeStack {
     // Required non-null borrow; the immutable definition must outlive the recipe.
-    Resource const *resource;
+    ResourceDefinition const *resource;
     std::uint32_t quantity;
 };
 

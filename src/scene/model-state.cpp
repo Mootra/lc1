@@ -1,4 +1,4 @@
-#include "lc1/scene/model-instance.hpp"
+#include "lc1/scene/model-state.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -20,23 +20,23 @@ glm::mat4 compose_world_matrix(glm::mat4 const &world, glm::mat4 const &local)
 }
 } // namespace
 
-ModelInstance::ModelInstance(ModelDefinition const &model) : model_(&model)
+ModelState::ModelState(ModelDefinition const &definition) : definition_(&definition)
 {
-    for (auto const &node : model.nodes())
+    for (auto const &node : definition.nodes())
         local_transforms_.push_back(node.transform);
 }
 
-ModelDefinition const &ModelInstance::model() const
+ModelDefinition const &ModelState::definition() const
 {
-    return *model_;
+    return *definition_;
 }
 
-std::span<NodeTransform const> ModelInstance::local_transforms() const
+std::span<NodeTransform const> ModelState::local_transforms() const
 {
     return local_transforms_;
 }
 
-void ModelInstance::set_local_transform(std::size_t node_index, NodeTransform const &transform)
+void ModelState::set_local_transform(std::size_t node_index, NodeTransform const &transform)
 {
     if (node_index >= local_transforms_.size())
         fail("model instance node index is out of range");
@@ -44,20 +44,20 @@ void ModelInstance::set_local_transform(std::size_t node_index, NodeTransform co
     local_transforms_[node_index] = transform;
 }
 
-void ModelInstance::reset_pose()
+void ModelState::reset_pose()
 {
     for (std::size_t i = 0; i < local_transforms_.size(); ++i)
-        local_transforms_[i] = model_->nodes()[i].transform;
+        local_transforms_[i] = definition_->nodes()[i].transform;
     playback_.reset();
 }
 
-std::vector<glm::mat4> ModelInstance::model_matrices() const
+std::vector<glm::mat4> ModelState::model_matrices() const
 {
     std::vector<glm::mat4> matrices;
     matrices.reserve(local_transforms_.size());
     for (std::size_t i = 0; i < local_transforms_.size(); ++i) {
         auto matrix = local_transforms_[i].matrix();
-        if (auto const parent = model_->nodes()[i].parent_index)
+        if (auto const parent = definition_->nodes()[i].parent_index)
             matrix = matrices[*parent] * matrix;
         for (int column = 0; column < 4; ++column)
             for (int row = 0; row < 4; ++row)
@@ -68,28 +68,28 @@ std::vector<glm::mat4> ModelInstance::model_matrices() const
     return matrices;
 }
 
-void ModelInstance::play_animation(std::size_t animation, bool looping)
+void ModelState::play_animation(std::size_t animation, bool looping)
 {
-    if (animation >= model_->animations().size())
+    if (animation >= definition_->animations().size())
         fail("model animation index is out of range");
     std::vector<NodeTransform> pose;
-    pose.reserve(model_->nodes().size());
-    for (auto const &node : model_->nodes())
+    pose.reserve(definition_->nodes().size());
+    for (auto const &node : definition_->nodes())
         pose.push_back(node.transform);
-    model_->animations()[animation].sample(0.0F, pose);
+    definition_->animations()[animation].sample(0.0F, pose);
     for (auto const &transform : pose)
         transform.matrix();
     local_transforms_ = std::move(pose);
-    playback_ = AnimationPlayback{.animation = animation, .looping = looping};
+    playback_ = AnimationState{.animation = animation, .looping = looping};
 }
 
-void ModelInstance::update_animation(float delta_seconds)
+void ModelState::update_animation(float delta_seconds)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0.0F)
         fail("animation delta must be finite and nonnegative");
     if (!playback_)
         return;
-    auto const &clip = model_->animations()[playback_->animation];
+    auto const &clip = definition_->animations()[playback_->animation];
     double const duration = clip.duration();
     double time = playback_->time + static_cast<double>(delta_seconds);
     if (duration == 0.0)
@@ -106,13 +106,13 @@ void ModelInstance::update_animation(float delta_seconds)
     playback_->time = time;
 }
 
-std::vector<Vertex> ModelInstance::skin_vertices(SkinnedMesh const &mesh) const
+std::vector<Vertex> ModelState::skin_vertices(SkinnedMesh const &mesh) const
 {
     return skin_vertices(mesh, model_matrices());
 }
 
-std::vector<Vertex> ModelInstance::skin_vertices(SkinnedMesh const &mesh,
-                                                 std::span<glm::mat4 const> matrices) const
+std::vector<Vertex> ModelState::skin_vertices(SkinnedMesh const &mesh,
+                                              std::span<glm::mat4 const> matrices) const
 {
     auto const inverse_mesh = glm::inverse(matrices[mesh.node]);
     // Only the top three rows contribute to positions, normals and tangents.
@@ -151,43 +151,42 @@ std::vector<Vertex> ModelInstance::skin_vertices(SkinnedMesh const &mesh,
     return vertices;
 }
 
-std::optional<AnimationPlayback> ModelInstance::playback() const
+std::optional<AnimationState> ModelState::playback() const
 {
     return playback_;
 }
 
-glm::mat4 ModelInstance::node_world_matrix(std::size_t node, glm::mat4 const &world_transform) const
+glm::mat4 ModelState::node_world_matrix(std::size_t node) const
 {
     if (node >= local_transforms_.size())
         fail("model instance node index is out of range");
     return compose_world_matrix(world_transform, model_matrices()[node]);
 }
 
-glm::quat ModelInstance::node_rotation(std::size_t node) const
+glm::quat ModelState::node_rotation(std::size_t node) const
 {
     if (node >= local_transforms_.size())
         fail("model instance node index is out of range");
     auto rotation = glm::normalize(local_transforms_[node].rotation);
-    while (auto parent = model_->nodes()[node].parent_index) {
+    while (auto parent = definition_->nodes()[node].parent_index) {
         node = *parent;
         rotation = glm::normalize(local_transforms_[node].rotation) * rotation;
     }
     return glm::normalize(rotation);
 }
 
-std::vector<MeshInstance> ModelInstance::mesh_instances(glm::mat4 const &world_transform) const
+std::vector<MeshPlacement> ModelState::mesh_placements() const
 {
-    return mesh_instances(world_transform, model_matrices());
+    return mesh_placements(model_matrices());
 }
 
-std::vector<MeshInstance> ModelInstance::mesh_instances(glm::mat4 const &world_transform,
-                                                        std::span<glm::mat4 const> matrices) const
+std::vector<MeshPlacement> ModelState::mesh_placements(std::span<glm::mat4 const> matrices) const
 {
-    std::vector<MeshInstance> instances;
-    instances.reserve(model_->draw_count());
-    for (std::size_t i = 0; i < model_->nodes().size(); ++i) {
-        if (auto const mesh = model_->nodes()[i].mesh_index) {
-            instances.push_back(MeshInstance{
+    std::vector<MeshPlacement> instances;
+    instances.reserve(definition_->draw_count());
+    for (std::size_t i = 0; i < definition_->nodes().size(); ++i) {
+        if (auto const mesh = definition_->nodes()[i].mesh_index) {
+            instances.push_back(MeshPlacement{
                 .mesh = *mesh, .model_matrix = compose_world_matrix(world_transform, matrices[i])});
         }
     }
