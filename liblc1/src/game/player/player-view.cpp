@@ -46,20 +46,20 @@ void PlayerView::toggle(CharacterPose const &player)
     case ViewMode::Oblique:
         mode_ = ViewMode::FirstPerson;
         update_camera(0.0F, player);
-        spdlog::info("[camera] first-person");
+        spdlog::debug("[camera] first-person");
         break;
     case ViewMode::FirstPerson:
         mode_ = ViewMode::ThirdPerson;
         third_person_camera_.set_angles(first_person_camera_.remembered_angles());
         update_camera(0.0F, player);
-        spdlog::info("[camera] third-person");
+        spdlog::debug("[camera] third-person");
         break;
     case ViewMode::ThirdPerson:
         mode_ = ViewMode::Oblique;
         // Recenter while preserving zoom and the Y lock state.
         oblique_camera_.recenter(player.position());
         oblique_camera_.update(0.0F, camera_, player.position());
-        spdlog::info("[camera] oblique");
+        spdlog::debug("[camera] oblique");
         break;
     }
 }
@@ -72,7 +72,7 @@ void PlayerView::update_view_mode(CameraActions actions, CharacterPose const &pl
     oblique_camera_.set_recenter_held(oblique() && !player.debug_flying && actions.recenter_held);
     if (oblique() && actions.toggle_lock) {
         oblique_camera_.toggle_lock();
-        spdlog::info("[camera] {}", oblique_camera_.locked() ? "locked to player" : "free camera");
+        spdlog::debug("[camera] {}", oblique_camera_.locked() ? "locked to player" : "free camera");
     }
     if (oblique())
         oblique_camera_.apply(camera_);

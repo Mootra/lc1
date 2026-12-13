@@ -234,13 +234,13 @@ Device make_device(Instance const &instance, Surface const &surface, std::string
             },
     };
     auto [devices, unavailable_reasons] = filter_physical_devices(instance, requirements);
+    for (auto const &[dev, reasons] : unavailable_reasons) {
+        spdlog::debug("device {} unavailable, reasons:", dev);
+        for (auto const &reason : reasons)
+            spdlog::debug("\t- {}", reason);
+    }
     if (devices.empty())
         throw Error("no Vulkan physical device meets the requirements");
-    for (auto const &[dev, reasons] : unavailable_reasons) {
-        spdlog::info("device {} unavailable, reasons:", dev);
-        for (auto const &reason : reasons)
-            spdlog::info("\t- {}", reason);
-    }
     auto picked = pick_physical_device(devices, surface.raii(), device_filter);
     return Device{instance, std::move(*picked.device), picked.queue_family, requirements};
 }
@@ -294,17 +294,13 @@ Application::Application(int argc, char const *const *argv)
       imgui_(window_, loader_, instance_, device_, config_.game_config.asset_root)
 {
     renderer_.apply_settings(graphics_settings_);
-    spdlog::info("[graphics] settings_file={} render_scale={} msaa={} shadows={} ddgi={} "
+    spdlog::info("[graphics] gpu={} settings_file={} render_scale={} msaa={} shadows={} ddgi={} "
                  "clouds={} bloom={} vsync={} fps_limit={}",
+                 device_.raii_physical().getProperties().deviceName.data(),
                  graphics_settings_file_.string(), graphics_settings_.render_scale,
                  graphics_settings_.msaa, graphics_settings_.shadows, graphics_settings_.ddgi,
                  graphics_settings_.clouds, graphics_settings_.bloom, graphics_settings_.vsync,
                  graphics_settings_.fps_limit);
-    spdlog::info("[world] WASD: walk, wheel: zoom, Shift: run, Y: camera lock, Space: "
-                 "recenter, M: first-person/oblique view, hold left mouse + mouse direction: "
-                 "prepare attack, release: attack, Esc: quit");
-    spdlog::info("[showcase] F4: lighting, "
-                 "F5: pause motion, PageUp/PageDown: exposure");
 }
 
 bool Application::prepare_swapchain()

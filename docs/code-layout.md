@@ -316,9 +316,10 @@ CharacterPreviewRenderer 拥有独立 Renderer、image 和 layout 状态，输�
 `logging.performance` 显式开启性能采集。配置与文件轮转规则见 [构建指南](../BUILD.md#runtime-logs)。
 thread ID 用于区分主线程的 presentation 与 simulation worker；角色、玩家、队伍记录使用稳定 ID。
 
-Info 记录应用启动、配置来源、存档读写开始与成功摘要、world 装配完成、simulation 启停、
+Info 记录应用启动、配置来源、选中的 GPU 和画质设置、存档读写开始与成功摘要、world 装配完成、simulation 启停、
 NPC spawn/remove、死亡、控制权转移、队伍招募与 Follow/Wait 变化。
 读写和装配的 `elapsed_ms` 使用 steady clock；成功摘要只在对应操作完成后输出，不能把开始日志当作成功。
+Debug 记录 GPU 未通过筛选的原因、窗口标题变化、视角切换和相机锁定状态变化。
 Debug 提供存档逐对象明细、controller/route 绑定、model cache miss 的加载路径与耗时、伤害、
 被拒绝的控制权转移原因，以及 save snapshot 对应的 tick。
 命令重复且未改变状态时不输出新的 AI order 日志；普通 tick、pose 和输入更新不增加日志。

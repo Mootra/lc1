@@ -191,7 +191,7 @@ void GameSession::update_title()
         "lc1 | {} | {} | Lighting: {} | Exposure: {:.2f}", location.region, location.place,
         world_presentation_.lighting_name(), world_presentation_.output().exposure);
     if (window_->set_title(title))
-        spdlog::info("[world] {}", title);
+        spdlog::debug("[world] {}", title);
 }
 
 void GameSession::refresh_saves()
