@@ -8,7 +8,7 @@
 namespace lc1::scene {
 
 ModelDefinition::ModelDefinition(std::size_t mesh_count, std::vector<ModelNode> nodes,
-                                 std::vector<AnimationDefinition> animations)
+                                 std::vector<AnimationClip> animations)
     : nodes_(std::move(nodes)), animations_(std::move(animations))
 {
     for (auto const &[index, node] : std::views::zip(std::views::iota(0UZ), nodes_)) {
@@ -27,7 +27,7 @@ std::span<ModelNode const> ModelDefinition::nodes() const
     return nodes_;
 }
 
-std::span<AnimationDefinition const> ModelDefinition::animations() const
+std::span<AnimationClip const> ModelDefinition::animations() const
 {
     return animations_;
 }
@@ -48,7 +48,7 @@ std::optional<std::size_t> ModelDefinition::find_node(std::string_view name) con
 
 std::optional<std::size_t> ModelDefinition::find_animation(std::string_view name) const
 {
-    auto const found = std::ranges::find(animations_, name, &AnimationDefinition::name);
+    auto const found = std::ranges::find(animations_, name, &AnimationClip::name);
     if (found == animations_.end())
         return std::nullopt;
     return static_cast<std::size_t>(found - animations_.begin());

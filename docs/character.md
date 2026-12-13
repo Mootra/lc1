@@ -358,7 +358,7 @@ UI 可以换算 kg 显示；列表只读真实背包，按编号从内置目录�
 
 资源定义为普通 `struct ResourceDefinition { keyid, name, category, weight }`，不使用资源子类或
 `ResourceType` 枚举。内置定义集中在 `game/resources/catalog.hpp`，新增普通资源只需增加记录。
-`Bag` 按资源编号记录数量，UI 和存档使用 `ResourceState { keyid, quantity }` 传递每项的值。
+`Bag` 按资源编号记录数量，UI 和存档使用 `ResourceStack { keyid, quantity }` 传递每项的值。
 `add` 和 `remove` 只在调用时借用定义计算重量，同一编号必须对应相同克重。
 `catalog.hpp` 的 `find_resource(keyid)` 按编号查找进程期只读定义，配方借用这些定义。
 资源分类仍为枚举，配方用对应定义构造；列表显示定义名称，按 ID 排序。未引入 YAML 资源加载或新存档格式。

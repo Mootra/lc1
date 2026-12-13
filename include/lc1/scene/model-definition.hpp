@@ -25,10 +25,10 @@ class ModelDefinition {
     static Source load_from_gltf(std::filesystem::path const &path);
 
     ModelDefinition(std::size_t mesh_count, std::vector<ModelNode> nodes,
-                    std::vector<AnimationDefinition> animations = {});
+                    std::vector<AnimationClip> animations = {});
 
     std::span<ModelNode const> nodes() const;
-    std::span<AnimationDefinition const> animations() const;
+    std::span<AnimationClip const> animations() const;
     std::size_t draw_count() const;
     // Returns the first matching node; names need not be unique.
     std::optional<std::size_t> find_node(std::string_view name) const;
@@ -36,7 +36,7 @@ class ModelDefinition {
 
   private:
     std::vector<ModelNode> nodes_;
-    std::vector<AnimationDefinition> animations_;
+    std::vector<AnimationClip> animations_;
 };
 
 struct EmbeddedImage {
@@ -65,7 +65,7 @@ class ModelDefinition::Source {
 
     // Hierarchical models keep authored node transforms.
     Source(std::vector<Mesh> meshes, std::vector<ModelNode> nodes,
-           std::vector<AnimationDefinition> animations = {}, std::vector<SkinnedMesh> skins = {},
+           std::vector<AnimationClip> animations = {}, std::vector<SkinnedMesh> skins = {},
            EmbeddedMaterials materials = {});
 
     std::size_t mesh_count() const;

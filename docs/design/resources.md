@@ -7,7 +7,7 @@
 `find_recipe("iron_helmet")` 按 ID 返回进程期只读 Recipe，未知 ID 返回 nullptr；Dialog 在脚本加载时检查 ID。
 生铁 1、木材 1、Moneta 5 → 铁盔 1。该配方使用进程期只读定义，不依赖铁匠背包中的零数量占位。
 
-`ResourceDefinition` 提供单件属性，`ResourceState` 只记录编号和数量，存档仍写入 `keyid` 与 `quantity`。
+`ResourceDefinition` 提供单件属性，`ResourceStack` 只记录编号和数量，存档仍写入 `keyid` 与 `quantity`。
 `Bag` 按资源编号保存数量。`quantity_of()` 查询单项，`quantities()` 提供只读视图。
 `add()`、`remove()` 和 `exchange()` 在调用期间借用资源定义。同一编号的定义必须使用相同的克重。
 构造时指定重量上限，单位克；角色默认 20000 克（20 kg），每单位资源使用目录中的克重。移除数量为零时直接成功且不改变背包，无需已有对应堆叠；移除到零时删除堆叠。

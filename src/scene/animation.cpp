@@ -15,7 +15,7 @@ template <typename T> bool finite(T const &value)
 }
 } // namespace
 
-float AnimationDefinition::duration() const
+float AnimationClip::duration() const
 {
     float end = 0.0F;
     for (auto const &channel : channels)
@@ -24,7 +24,7 @@ float AnimationDefinition::duration() const
     return end;
 }
 
-void AnimationDefinition::validate(std::size_t node_count) const
+void AnimationClip::validate(std::size_t node_count) const
 {
     if (channels.empty())
         fail("animation clip must contain a channel");
@@ -77,7 +77,7 @@ void AnimationDefinition::validate(std::size_t node_count) const
     }
 }
 
-void AnimationDefinition::sample(float time, std::span<NodeTransform> pose) const
+void AnimationClip::sample(float time, std::span<NodeTransform> pose) const
 {
     for (auto const &channel : channels) {
         auto const next = std::upper_bound(channel.times.begin(), channel.times.end(), time);

@@ -1,7 +1,7 @@
 # 对话、状态入口与 NPC 交流
 
-`DialogCatalog` 按 ID 持有只读的 `DialogDefinition`。每个 `Dialog` 借用一份定义，参与者、当前节点、计时和待显示的回答由私有的 `DialogState` 保存。
-`clear()` 清空本次交谈的状态，保留定义供下次使用。同一脚本可以同时供多组角色交谈。
+`DialogCatalog` 按 ID 持有只读的 `DialogScript`。每个 `Dialog` 借用一份脚本，参与者、当前节点、计时和待显示的回答由私有的 `DialogState` 保存。
+`clear()` 清空本次交谈的状态，保留脚本供下次使用。同一脚本可以同时供多组角色交谈。
 
 ## 当前玩法
 

@@ -119,9 +119,9 @@ void rules_and_lifecycle(std::filesystem::path const &path)
           "recruitment takes precedence over same-party dialogue");
     check(catalog.select(world.player, world.leader, lc1::DialogTrigger::Interaction) == "greeting",
           "an unrelated leader uses the fallback");
-    rejects([&] { catalog.definition("missing"); }, "unknown script ids fail");
+    rejects([&] { catalog.script("missing"); }, "unknown script ids fail");
 
-    auto const &greeting = catalog.definition("greeting");
+    auto const &greeting = catalog.script("greeting");
     lc1::Dialog first{greeting};
     lc1::Dialog second{greeting};
     check(first.start(world.player, world.leader) && second.start(world.worker, world.passerby),

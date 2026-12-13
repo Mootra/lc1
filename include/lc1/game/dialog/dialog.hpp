@@ -42,12 +42,12 @@ struct DialogNode {
     std::vector<DialogChoice> choices;
 };
 
-struct DialogDefinition {
+struct DialogScript {
     int version;
     std::string entry;
     std::vector<DialogNode> nodes;
 
-    static DialogDefinition load(std::filesystem::path const &path);
+    static DialogScript load(std::filesystem::path const &path);
     void validate() const;
 };
 
@@ -72,7 +72,7 @@ struct DialogSettings {
 class DialogCatalog {
   public:
     explicit DialogCatalog(std::filesystem::path const &path);
-    DialogDefinition const &definition(std::string_view id) const;
+    DialogScript const &script(std::string_view id) const;
     std::string_view select(Character const &talker, Character const &target,
                             DialogTrigger trigger) const;
 
@@ -81,7 +81,7 @@ class DialogCatalog {
     std::u32string codepoints() const;
 
   private:
-    std::map<std::string, DialogDefinition, std::less<>> definitions_;
+    std::map<std::string, DialogScript, std::less<>> scripts_;
     std::vector<DialogRule> rules_;
     DialogSettings settings_;
 };
@@ -94,9 +94,9 @@ struct DialogPlayer {
 // A single conversation. The validated script and participants must outlive it.
 class Dialog {
   public:
-    explicit Dialog(DialogDefinition const &definition);
-    Dialog(DialogDefinition &&) = delete;
-    Dialog(DialogDefinition const &&) = delete;
+    explicit Dialog(DialogScript const &script);
+    Dialog(DialogScript &&) = delete;
+    Dialog(DialogScript const &&) = delete;
 
     bool start(Character &talker, Character &target);
     // Only the current respondent may choose. A chosen response is displayed before advancing.
@@ -140,7 +140,7 @@ class Dialog {
         std::vector<std::string> candidate_responses;
     };
 
-    DialogDefinition const *definition_; // Required borrow; outlives this conversation.
+    DialogScript const *script_; // Required borrow; outlives this conversation.
     DialogState state_{};
 };
 

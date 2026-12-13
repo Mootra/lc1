@@ -83,7 +83,7 @@ ModelDefinition::Source::Source(std::vector<Vertex> vertices, std::vector<std::u
 }
 
 ModelDefinition::Source::Source(std::vector<Mesh> meshes, std::vector<ModelNode> nodes,
-                                std::vector<AnimationDefinition> animations,
+                                std::vector<AnimationClip> animations,
                                 std::vector<SkinnedMesh> skins, EmbeddedMaterials materials)
     : meshes_(std::move(meshes)),
       definition_{meshes_.size(), std::move(nodes), std::move(animations)},

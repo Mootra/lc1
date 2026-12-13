@@ -37,19 +37,15 @@
 `vk/` 内部分为 `core`、`resources`、`presentation`、`render`；呈现与渲染各自依赖底层
 资源，由应用组合。目录职责与依赖约定见 [Vulkan 代码分层](vulkan-layers.md)。
 
-## 定义、状态和对象
+## 类型命名
 
-先看同一份数据能否供多个对象共享，以及每个对象需要独立改变什么。只有实际分开管理这两部分时才用以下命名。
+先看调用方要表达的概念。动画片段用 `AnimationClip`，播放进度用 `AnimationPlayback`。
+`DialogScript` 表示可复用的对话脚本，`Dialog` 表示正在进行的交谈。
+`ResourceStack` 表示某种物品及其数量。仅凭数据能否共享，无法决定类型名。
 
-| 名称 | 职责 | 例子 |
-|---|---|---|
-| `XDefinition` | 构造完成后共享的只读内容 | `DialogDefinition` 中的节点和选项 |
-| `XState` | 每次使用时独立变化的数据 | `DialogState` 中的当前节点、回答和计时 |
-| `X` | 给调用方使用的完整对象 | `Dialog` 处理开始、回答、推进和结束 |
-
-只给实际存在的概念命名。`Character` 自己管理角色数据，`Recipe` 没有逐次制作的持久状态，都保留原名。
-播放状态随模型存放，不需要额外的 `Animation` 包装。构造参数、外部配置、快照和存档记录沿用
-`XInit`、`XConfig`、`XSnapshot` 和 `SerializedX`。共享配置的指针仍指向配置，不能当作解析后的定义。
+当同一个概念确实需要区分共享定义和独立状态，又没有更清楚的领域名称时，使用 `XDefinition` 和 `XState`。
+例如 `ModelDefinition` 保存节点层级与动画片段，`ModelState` 保存每个场景模型独立的姿态、播放进度和显示设置。
+调用方通过 `Model` 访问资产和状态。`Character` 与 `Recipe` 保持各自的完整语义，无需为命名拆类。
 
 ## 声明与实现
 

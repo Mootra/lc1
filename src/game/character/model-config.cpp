@@ -30,11 +30,11 @@ std::vector<scene::ModelNode> model_nodes(ModelConfig const &config)
     return nodes;
 }
 
-std::vector<scene::AnimationDefinition> model_animations(ModelConfig const &config)
+std::vector<scene::AnimationClip> model_animations(ModelConfig const &config)
 {
-    std::vector<scene::AnimationDefinition> clips;
+    std::vector<scene::AnimationClip> clips;
     for (auto const &clip : config.animations.value()) {
-        scene::AnimationDefinition result{.name = clip.name, .channels = {}};
+        scene::AnimationClip result{.name = clip.name, .channels = {}};
         for (auto const &channel : clip.channels) {
             scene::AnimationChannel converted{.node = channel.node,
                                               .path = channel.path,
