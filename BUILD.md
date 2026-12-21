@@ -278,6 +278,21 @@ executables. After building on Linux, run:
 ctest --test-dir build/linux-x86_64/Debug --output-on-failure --no-tests=error
 ```
 
+Use `-L '^unit$'`, `-L '^integration$'` or `-L '^runtime$'` to select a test
+category. Runtime checks load the game's scripts, saves or assets. Select a
+suite by label or a single case by its full name.
+
+```sh
+ctest --test-dir build/linux-x86_64/Debug -L '^game_world$' --output-on-failure --no-tests=error
+ctest --test-dir build/linux-x86_64/Debug -R '^character[.]blacksmith_forging$' --output-on-failure --no-tests=error
+```
+
+For suites declared with `lc1_add_suite` in [tests/CMakeLists.txt](tests/CMakeLists.txt),
+list the function once under `UNIT`, `INTEGRATION` or `RUNTIME`. CMake generates
+the executable's case table and registers each case with CTest. The executable
+runs the suite by default. Append `--case NAME` after any fixture path to run
+one case, for example `./lc1_character_tests --case blacksmith_forging`.
+
 CTest covers world data, input, collision, characters, view controls, saves, and
 other CPU tests, along with shader interface checks. It does not create a window
 or Vulkan device. Build and run GPU tests separately, for example:

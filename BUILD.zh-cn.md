@@ -201,6 +201,19 @@ lc1.exe
 ctest --test-dir build/linux-x86_64/Debug --output-on-failure --no-tests=error
 ```
 
+用 `-L '^unit$'`、`-L '^integration$'` 或 `-L '^runtime$'` 选择测试类别。
+`runtime` 会加载游戏实际使用的脚本、存档或资源。也可以按 label 运行整组测试，或按完整名称运行单个 case。
+
+```sh
+ctest --test-dir build/linux-x86_64/Debug -L '^game_world$' --output-on-failure --no-tests=error
+ctest --test-dir build/linux-x86_64/Debug -R '^character[.]blacksmith_forging$' --output-on-failure --no-tests=error
+```
+
+在 [tests/CMakeLists.txt](tests/CMakeLists.txt) 中使用 `lc1_add_suite` 时，
+把测试函数名写到 `UNIT`、`INTEGRATION` 或 `RUNTIME` 下。CMake 会据此生成 executable
+使用的列表，并把每个 case 单独注册到 CTest。直接启动 executable 默认运行整组测试。
+要单跑一个 case，可以在原有参数后加 `--case NAME`，例如 `./lc1_character_tests --case blacksmith_forging`。
+
 CTest 覆盖世界数据、输入、碰撞、角色、视角、存档等 CPU 测试及着色器接口检查，
 不创建窗口或 Vulkan 设备。GPU 测试需要单独构建并执行，例如：
 

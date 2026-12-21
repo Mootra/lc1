@@ -39,7 +39,7 @@ NPC 可以向有资格招募自己的角色请求加入，对方是玩家时由�
 动作 `Craft` 用 `recipe: iron_helmet` 引用 crafting 中的 recipe，`customer` 指定扣料和接收产物的角色（`Talker` 或 `Target`，省略时为 `Talker`），不使用 `recruiter` 作为顾客。
 `recipe` 在 Craft action 中必须是已知 ID，加载脚本时校验；其他 action 可以省略。材料、费用、容量与执行规则由 `can_craft` / `craft` 处理。
 新增 recipe 时扩展 crafting 的定义与 ID 查询，再在脚本中引用，不需要修改 Dialog 的 action 或执行分支。
-CPU 角色测试覆盖精确扣款、材料不足、过期选项、容量不足、数量溢出和重复输入。
+`character` 和 `resources` 测试覆盖精确扣款、材料不足、过期选项、容量不足、数量溢出和重复输入。
 
 铁匠也提供[铁盔分解](design/装备分解.md)。分解节点用可选字段 `salvage_item` 引用可分解的资源编号，持有量和结算都使用 `Talker` 的背包。
 `SalvageMore` 和 `SalvageLess` 在当前节点调整数量，`SalvageReview` 进入确认节点，`Salvage` 扣除装备并发放收益。
@@ -225,9 +225,9 @@ NPC 每轮选择当前可用选项中 `npc_priority` 最高的一项；相同时
 
 ## 内容更新、存档与验证
 
-构建目录的 `runtime/` 链接到源码树。游戏和对话／角色测试从 `runtime/dialogs/` 读取脚本。
+构建目录的 `runtime/` 链接到源码树。游戏从 `runtime/dialogs/` 读取脚本。对话、角色和世界的行为测试使用 `tests/fixtures/dialogs/`。
 脚本加载时校验一次，开启对话时借用已校验的脚本。
-编辑后运行 `make run` 会复制新内容，运行中的会话不热重载。
+编辑脚本后重新启动游戏即可加载新内容，运行中的会话不热重载。
 目录由启动配置的 `game_config.dialog_root` 指定，相对路径以运行工作目录为基准。
 脚本未知字段、缺失字段、未知枚举、重复 ID、无效节点引用、目录中不存在的对话 ID 和错误配置
 都在开始游戏前报错，诊断包含文件路径。
@@ -236,13 +236,14 @@ NPC 每轮选择当前可用选项中 `npc_priority` 最高的一项；相同时
 实际招募结果和原有巡逻状态仍通过 F6 写回各职责文件，重启后入口会使用恢复的队伍关系。
 详见[存档与继续游戏](save-data.md)。支持两名玩家作为同一场对话的双方；没有实现两人以上共同会话、任务进度、翻译键、语音或演出。
 
-验证分三部分：
+对话相关的 CPU 测试包括以下几组。
 
 - `character`：既有招募、过期选项、序列化、输入上下文和多轮节点回归。
 - `dialog`：固定的 `tests/fixtures/dialogs/` 内容，测试状态入口优先级、角色过滤、双方轮流说话、
   NPC 主动请求、玩家拒绝、明确的招募方、NPC 自动回答、并行互斥、初始延时、冷却、距离／时限退出、
   暂停巡逻保留物理，以及错误目录和脚本路径诊断。
-- `runtime_dialog_data`：加载实际构建树内容，校验所有脚本与入口规则。
+- `runtime_dialog_data` 加载实际构建树内容，校验所有脚本与入口规则。
+- `runtime_data.blacksmith_services` 按选项 ID 操作铁匠菜单，检查加工、打造和分解的实际结果。
 
 以上均为 CPU 测试，不能替代窗口内交互和 GPU 验证。
 
