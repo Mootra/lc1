@@ -872,9 +872,8 @@ GameUiActions GameUi::update(GameUiContext const &info)
             actions.refresh_saves = true;
         }
         ImGui::TextUnformatted(save_status_.c_str());
-        ImGui::TextUnformatted(
-            std::format("Showcase motion: {}", info.presentation.showcase_animated() ? "on" : "off")
-                .c_str());
+        if (auto const animated = info.presentation.showcase_animated())
+            ImGui::Text("Showcase motion: %s", *animated ? "on" : "off");
         auto const &interaction_target = info.world.players.at(info.player_id).interaction_target;
         ImGui::TextUnformatted(std::format("interaction_target: {}", interaction_target.empty()
                                                                          ? "not found"

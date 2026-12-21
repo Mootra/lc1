@@ -25,7 +25,7 @@ class GameSimulation {
     static constexpr float step_seconds = 1.0F / tick_rate;
 
     explicit GameSimulation(Save const &save, std::filesystem::path const &dialog_catalog,
-                            std::filesystem::path const &asset_root);
+                            std::filesystem::path const &asset_root, bool debug_showcase = false);
 
     GameSimulation(GameSimulation const &) = delete;
     GameSimulation &operator=(GameSimulation const &) = delete;
@@ -55,6 +55,9 @@ class GameSimulation {
     WorldSnapshot presentation_snapshot() const;
     std::future<SerializedWorld> save_data();
     Continent const &continent() const;
+
+    bool debug_showcase() const { return debug_showcase_; }
+
     DialogCatalog const &dialog_catalog() const;
 
   private:
@@ -70,6 +73,7 @@ class GameSimulation {
         std::uint64_t sequence = 0;
     };
 
+    bool const debug_showcase_;
     GameWorld world_;
     mutable std::mutex mutex_;
     std::condition_variable_any wake_;

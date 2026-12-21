@@ -39,6 +39,7 @@ struct TreeInteraction {
 
 // Save and snapshot values. The world owns each tree and its independent state.
 struct Tree {
+    static constexpr float section_length = 2.16F;
     static constexpr float prune_duration = 2;
     static constexpr float fall_duration = 4; // Authored oak Fell animation.
     std::uint32_t keyid;

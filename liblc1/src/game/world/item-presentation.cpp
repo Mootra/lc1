@@ -91,7 +91,7 @@ ItemPresentation::ItemPresentation(std::filesystem::path const &path,
             config.path = std::move(record.path);
             config.material = std::move(record.material);
         }
-        auto model = resources.instantiate(config, {});
+        auto model = resources.instantiate(config.asset(), {});
         auto const unplaced = model_bounds(model);
         auto const size = unplaced[1] - unplaced[0];
         auto const scale = resource->category == game::ResourceCategory::Equipment
@@ -107,7 +107,7 @@ ItemPresentation::ItemPresentation(std::filesystem::path const &path,
             glm::scale(model.state.world_transform, glm::vec3{scale});
         model.state.world_transform = glm::mat4{1};
         item_models_.emplace(id, ItemModel{std::move(model), ground,
-                                           glm::radians(record.preview_yaw_degrees.value())});
+                                           glm::radians(record.preview_yaw_degrees.value()), size});
     }
 
     for (auto const *resource : game::resources)

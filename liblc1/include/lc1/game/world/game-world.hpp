@@ -42,7 +42,8 @@ struct WorldPlayer {
 class GameWorld {
   public:
     explicit GameWorld(Save const &save, std::filesystem::path const &dialog_catalog,
-                       std::filesystem::path const &asset_root);
+                       std::filesystem::path const &asset_root,
+                       std::span<ContinentBlock const> spawn_blocks = {});
 
     GameWorld(GameWorld const &) = delete;
     GameWorld &operator=(GameWorld const &) = delete;

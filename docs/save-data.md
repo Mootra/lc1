@@ -140,6 +140,7 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 | `first_person_hidden_nodes` | 第一人称隐藏的头部节点/骨骼及后代，默认 `[Head]`；空列表不隐藏模型部分，独立头盔仍隐藏 |
 | `eyes_offset` | 相对 `eyes` 节点的局部变换，格式同 `transform`，默认单位变换；`eyes` 为空时忽略 |
 | `weapon_mount` | 角色模型的主手挂点名称，默认 `RightHandGrip` |
+| `motion_profile` | 默认 `Standard`。使用 Remiel 骨架及其专属动作的角色设置为 `Remiel`，输入和动画共用该字段。旧存档中的此类角色需补上该字段。 |
 | `animation_bindings` | 可选的角色动作到模型片段名映射，键使用 `CharacterAnimation` 的名称，例如 `{Idle: Stand, Attack: Slash}` |
 | `idle_animation` | 角色待机循环动画名称，默认不播放 |
 | `move_animation` | 位置移动时的循环动画名称，默认沿用待机 |

@@ -33,7 +33,7 @@ std::vector<ContinentBlock> showcase_blocks()
     return blocks;
 }
 
-Continent make_continent(ContinentIdentity const &identity)
+std::vector<ContinentBlock> showcase_blocks(ContinentIdentity const &identity)
 {
     auto blocks = showcase_blocks();
     auto const offset = showcase_offset(identity);
@@ -41,7 +41,12 @@ Continent make_continent(ContinentIdentity const &identity)
         block.min += offset;
         block.max += offset;
     }
-    return Continent::load(identity, blocks);
+    return blocks;
+}
+
+Continent make_continent(ContinentIdentity const &identity)
+{
+    return Continent::load(identity, showcase_blocks(identity));
 }
 
 std::unique_ptr<AiCharacterController> make_example_controller(Continent const &continent,

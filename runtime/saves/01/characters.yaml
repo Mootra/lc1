@@ -248,6 +248,7 @@
   main_hand: 0
   model:
     path: models/remiel-swimsuit/remiel.glb
+    motion_profile: Remiel
     transform:
       scale: [0.0863, 0.0863, 0.0863]
       rotation_degrees: [0, 180, 0]
@@ -377,6 +378,7 @@
     ground_snap_distance: 0.35
   model:
     path: models/remiel-swimsuit/remiel.glb
+    motion_profile: Remiel
     transform:
       scale: [20.7533, 20.7533, 20.7533]
       rotation_degrees: [0, 180, 0]

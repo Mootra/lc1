@@ -201,6 +201,8 @@ add_library(lc1_game STATIC
     src/game/world/tree.cpp
     src/game/world/game-world.cpp
     src/game/world/world-presentation.cpp
+    src/game/world/tree-presentation.cpp
+    src/game/world/ore-presentation.cpp
     src/game/world/environment.cpp
     src/game/world/environment-definition.cpp
     src/game/world/model-resources.cpp

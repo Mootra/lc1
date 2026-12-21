@@ -35,8 +35,9 @@ void resolve_character_motion(CharacterInit &config, std::filesystem::path const
 } // namespace
 
 GameWorld::GameWorld(Save const &save, std::filesystem::path const &dialog_catalog,
-                     std::filesystem::path const &asset_root)
-    : asset_root_(asset_root), continent_(demo::make_continent(save.continent())),
+                     std::filesystem::path const &asset_root,
+                     std::span<ContinentBlock const> spawn_blocks)
+    : asset_root_(asset_root), continent_(Continent::load(save.continent(), spawn_blocks)),
       dialogs_(dialog_catalog)
 {
     load(save);

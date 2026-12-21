@@ -8,6 +8,7 @@ device_filter: ""
 game_config:
   asset_root: runtime/assets
   presentation_root: runtime/presentation
+  debug_showcase: true
   dialog_root: runtime/dialogs
   save_root: runtime/saves
   default_save: "01"

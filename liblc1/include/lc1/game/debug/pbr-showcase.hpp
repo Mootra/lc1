@@ -58,4 +58,25 @@ class PbrShowcase {
     std::size_t moving_shadow_draw_ = 0;
 };
 
+// Optional session attachment. Scene borrows the showcase assets until teardown.
+class ShowcasePresentation {
+  public:
+    ShowcasePresentation(Device const &device, Continent const &continent);
+    void attach(scene::Scene &scene, std::vector<scene::SceneLight *> &lights);
+    void update(float delta_seconds, bool toggle_motion);
+
+    bool animated() const { return animated_; }
+
+    auto labels() const { return showcase_.labels(); }
+
+    std::string_view place(glm::vec2 position) const;
+
+  private:
+    glm::vec3 origin_;
+    PbrShowcase showcase_;
+    std::vector<scene::Model *> models_;
+    bool animated_ = true;
+    float time_ = 0;
+};
+
 } // namespace lc1::demo

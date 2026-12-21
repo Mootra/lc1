@@ -19,10 +19,10 @@ glm::vec3 vector(std::array<float, 3> const &value)
     return {value[0], value[1], value[2]};
 }
 
-std::vector<scene::ModelNode> model_nodes(ModelConfig const &config)
+std::vector<scene::ModelNode> model_nodes(std::span<ModelNodeConfig const> records)
 {
     std::vector<scene::ModelNode> nodes;
-    for (auto const &node : config.nodes.value())
+    for (auto const &node : records)
         nodes.push_back({.name = node.name,
                          .parent_index = node.parent_index.value(),
                          .transform = node.transform.value().transform(),
@@ -30,10 +30,10 @@ std::vector<scene::ModelNode> model_nodes(ModelConfig const &config)
     return nodes;
 }
 
-std::vector<scene::AnimationClip> model_animations(ModelConfig const &config)
+std::vector<scene::AnimationClip> model_animations(std::span<ModelAnimationConfig const> records)
 {
     std::vector<scene::AnimationClip> clips;
-    for (auto const &clip : config.animations.value()) {
+    for (auto const &clip : records) {
         scene::AnimationClip result{.name = clip.name, .channels = {}};
         for (auto const &channel : clip.channels) {
             scene::AnimationChannel converted{.node = channel.node,
@@ -119,13 +119,16 @@ bool ModelMaterialConfig::operator==(ModelMaterialConfig const &other) const
            emissive_texture.value() == other.emissive_texture.value();
 }
 
+ModelAssetConfig ModelConfig::asset() const
+{
+    return {path.value(),  transform.value(),  material.value(),
+            nodes.value(), animations.value(), first_person_hidden_nodes.value()};
+}
+
 bool ModelConfig::operator==(ModelConfig const &other) const
 {
-    return path.value() == other.path.value() && transform.value() == other.transform.value() &&
-           material.value() == other.material.value() && nodes.value() == other.nodes.value() &&
-           animations.value() == other.animations.value() && eyes.value() == other.eyes.value() &&
-           eyes_offset.value() == other.eyes_offset.value() &&
-           first_person_hidden_nodes.value() == other.first_person_hidden_nodes.value() &&
+    return asset() == other.asset() && motion_profile.value() == other.motion_profile.value() &&
+           eyes.value() == other.eyes.value() && eyes_offset.value() == other.eyes_offset.value() &&
            weapon_mount.value() == other.weapon_mount.value() &&
            idle_animation.value() == other.idle_animation.value() &&
            action_animation.value() == other.action_animation.value() &&
@@ -203,7 +206,7 @@ void validate_model_config(ModelConfig const &config)
     config.transform.value().transform().matrix();
     config.eyes_offset.value().transform().matrix();
     validate_material(material.material());
-    auto nodes = model_nodes(config);
+    auto nodes = model_nodes(config.nodes.value());
     if (!nodes.empty()) {
         std::size_t mesh_count = 0;
         for (auto const &node : nodes)
@@ -213,20 +216,20 @@ void validate_model_config(ModelConfig const &config)
                 mesh_count = std::max(mesh_count, *node.mesh_index + 1);
             }
         // The imported mesh count is checked when its geometry is loaded.
-        scene::ModelDefinition{mesh_count, std::move(nodes), model_animations(config)};
+        scene::ModelDefinition{mesh_count, std::move(nodes),
+                               model_animations(config.animations.value())};
     }
     else if (!config.animations.value().empty())
         throw Error("configured animations require explicit model nodes");
 }
 
-std::vector<bool> first_person_hidden_nodes(ModelConfig const &config,
+std::vector<bool> first_person_hidden_nodes(std::span<std::string const> names,
                                             std::span<scene::ModelNode const> nodes)
 {
     std::vector<bool> hidden(nodes.size());
     for (std::size_t i = 0; i < nodes.size(); ++i)
         hidden[i] = (nodes[i].parent_index && hidden[*nodes[i].parent_index]) ||
-                    std::ranges::find(config.first_person_hidden_nodes.value(), nodes[i].name) !=
-                        config.first_person_hidden_nodes.value().end();
+                    std::ranges::find(names, nodes[i].name) != names.end();
     return hidden;
 }
 
@@ -234,16 +237,23 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
                                                      std::filesystem::path const &asset_root,
                                                      CharacterBody const &body)
 {
+    return load_model_asset(config.asset(), asset_root, body);
+}
+
+scene::ModelDefinition::Source load_model_asset(ModelAssetConfig const &config,
+                                                std::filesystem::path const &asset_root,
+                                                CharacterBody const &body)
+{
     constexpr std::string_view builtin = "builtin:";
     auto imported =
-        config.path.value() == "builtin:flashlight" ? make_flashlight_model()
-        : config.path.value() == "builtin:torch"    ? make_torch_model()
-        : config.path.value().starts_with(builtin)
-            ? make_inventory_model(std::string_view{config.path.value()}.substr(builtin.size()))
-        : config.path.value().empty() ? make_character_model(body)
-                                      : scene::ModelDefinition::load_from_file(
-                                            asset_root / path_from_utf8(config.path.value()));
-    auto const &material = config.material.value();
+        config.path == "builtin:flashlight" ? make_flashlight_model()
+        : config.path == "builtin:torch"    ? make_torch_model()
+        : config.path.starts_with(builtin)
+            ? make_inventory_model(std::string_view{config.path}.substr(builtin.size()))
+        : config.path.empty()
+            ? make_character_model(body)
+            : scene::ModelDefinition::load_from_file(asset_root / path_from_utf8(config.path));
+    auto const &material = config.material;
     auto const parameters = material.material().parameters;
     auto embedded = std::move(imported).embedded_materials();
     for (auto &entry : embedded.materials) {
@@ -265,8 +275,8 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
         meshes.emplace_back(std::vector<Vertex>{vertices.begin(), vertices.end()},
                             std::vector<std::uint32_t>{indices.begin(), indices.end()});
     }
-    auto nodes = model_nodes(config);
-    auto animations = model_animations(config);
+    auto nodes = model_nodes(config.nodes);
+    auto animations = model_animations(config.animations);
     if (nodes.empty()) {
         auto const &definition = imported.definition();
         nodes.assign(definition.nodes().begin(), definition.nodes().end());
@@ -275,20 +285,19 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
     // A parent node applies the configured local transform to the complete imported hierarchy.
     for (auto &node : nodes)
         node.parent_index = node.parent_index ? *node.parent_index + 1 : 0;
-    nodes.insert(nodes.begin(),
-                 {.name = "Model", .transform = config.transform.value().transform()});
+    nodes.insert(nodes.begin(), {.name = "Model", .transform = config.transform.transform()});
     for (auto &clip : animations)
         for (auto &channel : clip.channels)
             ++channel.node;
     std::vector<scene::SkinnedMesh> skins{imported.skins().begin(), imported.skins().end()};
-    if (!skins.empty() && !config.nodes.value().empty())
+    if (!skins.empty() && !config.nodes.empty())
         throw Error("configured nodes cannot replace a skinned hierarchy");
     for (auto &skin : skins) {
         ++skin.node;
         for (auto &joint : skin.skin.joints)
             ++joint;
     }
-    auto const hidden = first_person_hidden_nodes(config, nodes);
+    auto const hidden = first_person_hidden_nodes(config.first_person_hidden_nodes, nodes);
     for (auto &skin : skins) {
         std::vector<std::uint32_t> body_indices;
         std::vector<std::uint32_t> head_indices;

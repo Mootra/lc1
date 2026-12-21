@@ -71,6 +71,19 @@ struct ModelMaterialConfig {
     bool operator==(ModelMaterialConfig const &other) const;
 };
 
+// Only data that changes the imported geometry, skin indices or material.
+struct ModelAssetConfig {
+    std::string path;
+    ModelTransformConfig transform;
+    ModelMaterialConfig material;
+    std::vector<ModelNodeConfig> nodes;
+    std::vector<ModelAnimationConfig> animations;
+    std::vector<std::string> first_person_hidden_nodes{"Head"};
+    bool operator==(ModelAssetConfig const &) const = default;
+};
+
+enum class MotionProfile { Standard, Remiel };
+
 // Stored directly in each character/weapon record, not a separate content definition registry.
 struct ModelConfig {
     rfl::DefaultVal<std::string> path;
@@ -93,6 +106,9 @@ struct ModelConfig {
 
     rfl::DefaultVal<std::map<std::string, std::string>> animation_bindings;
 
+    rfl::DefaultVal<MotionProfile> motion_profile{MotionProfile::Standard};
+
+    ModelAssetConfig asset() const;
     std::string animation_name(CharacterAnimation action) const;
     bool operator==(ModelConfig const &other) const;
 };
@@ -101,8 +117,11 @@ struct ModelConfig {
 void validate_model_config(ModelConfig const &config);
 float configured_animation_duration(ModelConfig const &config, std::string const &name,
                                     std::filesystem::path const &asset_root);
-std::vector<bool> first_person_hidden_nodes(ModelConfig const &config,
+std::vector<bool> first_person_hidden_nodes(std::span<std::string const> names,
                                             std::span<scene::ModelNode const> nodes);
+scene::ModelDefinition::Source load_model_asset(ModelAssetConfig const &config,
+                                                std::filesystem::path const &asset_root,
+                                                CharacterBody const &body);
 scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
                                                      std::filesystem::path const &asset_root,
                                                      CharacterBody const &body);

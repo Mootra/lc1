@@ -35,8 +35,8 @@ bool Tree::section_detached(unsigned section) const
 
 glm::vec3 Tree::section_position(unsigned section) const
 {
-    return grip_position() +
-           glm::vec3{1.08F + 2.16F * section, section_detached(section) ? -0.618059F : -0.38F, 0};
+    return grip_position() + glm::vec3{section_length * (0.5F + section),
+                                       section_detached(section) ? -0.618059F : -0.38F, 0};
 }
 
 std::vector<TreeBounds> Tree::collision_boxes() const
@@ -52,7 +52,8 @@ std::vector<TreeBounds> Tree::collision_boxes() const
                 continue;
             auto const center = section_position(i);
             // The three authored log sections share the same axis and diameter.
-            boxes.push_back({center - glm::vec3{1.08F, 0, r}, center + glm::vec3{1.08F, 2 * r, r}});
+            boxes.push_back({center - glm::vec3{section_length * 0.5F, 0, r},
+                             center + glm::vec3{section_length * 0.5F, 2 * r, r}});
         }
     }
     return boxes;

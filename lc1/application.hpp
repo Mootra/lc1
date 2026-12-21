@@ -33,6 +33,7 @@ struct ApplicationConfig {
     struct GameConfig {
         std::filesystem::path asset_root;
         std::filesystem::path presentation_root;
+        bool debug_showcase;
         std::filesystem::path dialog_root;
         std::filesystem::path initial_save_directory;
         std::filesystem::path ui_settings_file;

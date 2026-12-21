@@ -1,7 +1,5 @@
 #include "lc1/game/world/world-presentation.hpp"
-#include "lc1/game/debug/world-setup.hpp"
 #include "lc1/game/dialog/dialog.hpp"
-#include "lc1/game/resources/catalog.hpp"
 #include "lc1/image.hpp"
 #include "lc1/scene/lights/directional-light.hpp"
 #include "lc1/text/utf8.hpp"
@@ -24,7 +22,8 @@ constexpr std::array lighting_names{"All",  "Directional", "Point",
 constexpr std::string_view font_file = "fonts/SourceHanSansCN-Regular.otf";
 
 // Include every possible dialog branch before the fixed atlas is uploaded.
-std::u32string font_codepoints(WorldSnapshot const &world, DialogCatalog const &dialogs)
+std::u32string font_codepoints(WorldSnapshot const &world, DialogCatalog const &dialogs,
+                               Continent const &continent)
 {
     std::u32string codepoints = text::ascii_codepoints();
     codepoints.append(dialogs.codepoints());
@@ -35,6 +34,8 @@ std::u32string font_codepoints(WorldSnapshot const &world, DialogCatalog const &
         append(character.name);
         append(character.faction);
     }
+    for (auto const &label : continent.labels())
+        append(label.text);
     return codepoints;
 }
 
@@ -44,55 +45,21 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
                                      std::filesystem::path const &presentation_root,
                                      Continent const &continent, WorldSnapshot const &world,
                                      OutputSettings output, PlayerId observer,
-                                     DialogCatalog const &dialogs)
+                                     DialogCatalog const &dialogs, bool debug_showcase)
     : world_(&world), continent_(&continent), observer_(observer),
       font_{device, text::GlyphAtlas{asset_root / font_file,
-                                     {.codepoints = font_codepoints(world, dialogs)}}},
+                                     {.codepoints = font_codepoints(world, dialogs, continent)}}},
       white_{device, Image::load_from_file(asset_root / "textures/prototype-white.png"),
              TextureColorSpace::Srgb},
       continent_view_{device, white_, continent},
-      showcase_{device, continent.spawn() + demo::showcase_offset(continent.identity())},
       environment_(EnvironmentDefinition::load(presentation_root / "maps.yaml", continent)),
       particles_(ParticleEffects::load(presentation_root / "effects.yaml")),
       resources_(device, asset_root),
       items_(presentation_root / "items.yaml", *world.definitions, resources_),
-      characters_(world, observer), output_(output), audio_(environment_.definition(), asset_root)
+      trees_(presentation_root / "trees.yaml", world.trees, scene_, resources_, items_),
+      ore_(world.ore_nodes, scene_, items_), characters_(world, observer), output_(output),
+      audio_(environment_.definition(), asset_root)
 {
-    for (auto const &tree : world.trees) {
-        TreeModels models{};
-        constexpr std::array paths{"oak.glb",         "oak-cut-01.glb",   "oak-cut-02.glb",
-                                   "oak-cut-03.glb",  "oak-felling.glb",  "oak-pruned.glb",
-                                   "oak-stump.glb",   "oak-pruned-0.glb", "oak-pruned-1.glb",
-                                   "oak-pruned-2.glb"};
-        for (std::size_t i = 0; i < paths.size(); ++i) {
-            ModelConfig config;
-            config.path = std::string{"models/vegetation/oak/"} + paths[i];
-
-            models.stages[i] = scene_.add_model(resources_.instantiate(config, {}));
-            models.stages[i]->state.world_transform = glm::translate(glm::mat4{1}, tree.position());
-            models.stages[i]->state.visible = false;
-        }
-        for (auto &log : models.logs) {
-            log = scene_.add_model(items_.model(game::wood.keyid));
-            log->state.visible = false;
-        }
-        auto const &definition = models.stages[4]->state.definition();
-        auto const animation = definition.find_animation("Fell");
-        auto const pivot = definition.find_node("Fall pivot");
-        if (!animation || !pivot)
-            throw Error("oak felling asset requires Fell animation and Fall pivot");
-        models.fall_animation = *animation;
-        models.fall_pivot = *pivot;
-        tree_models_.emplace(tree.keyid, models);
-    }
-    for (auto const &node : world.ore_nodes) {
-        std::array<scene::Model *, 4> models{};
-        for (auto &model : models) {
-            model = scene_.add_model(items_.model(game::pig_iron.keyid));
-            model->state.visible = false;
-        }
-        ore_models_.emplace(node.keyid, models);
-    }
     output_.bloom_strength = 0.12F;
 
     characters_.sync(scene_, resources_, items_);
@@ -100,17 +67,14 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
     lights_.push_back(sun_);
     for (auto const &light : environment_.definition().lights)
         lights_.push_back(scene_.add_light(light));
-    for (auto const &light : showcase_.lights())
-        lights_.push_back(scene_.add_light(light));
 
-    auto const add_draw = [this](scene::Model const &draw) { return scene_.add_model(draw); };
     std::vector<scene::Model *> terrain_models;
     for (auto const &draw : continent_view_.draw_items())
-        terrain_models.push_back(add_draw(draw));
+        terrain_models.push_back(scene_.add_model(draw));
     for (auto const &batch : continent_view_.grass_batches())
         grass_models_.emplace_back(terrain_models[batch.draw_index], batch.level);
-    for (auto const &draw : showcase_.draws())
-        showcase_models_.push_back(add_draw(draw));
+    if (debug_showcase)
+        showcase_.emplace(device, continent).attach(scene_, lights_);
 
     update_scene(0, false);
 
@@ -152,55 +116,8 @@ void WorldPresentation::update_scene(float delta_seconds, bool first_person)
 {
     auto const position = world_->player(observer_).pose.position();
     items_.update(scene_, position, world_->dropped_items);
-    for (auto const &node : world_->ore_nodes) {
-        auto const &models = ore_models_.at(node.keyid);
-        models[0]->state.visible = true;
-        // Authored pig-iron mesh bounds in metres; its base is at y=0.
-        constexpr glm::vec3 extent{0.1425F, 0.037958022F, 0.069F};
-        models[0]->state.world_transform =
-            glm::scale(glm::translate(glm::mat4{1}, node.position()), node.size() / extent);
-        for (unsigned i = 0; i < 3; ++i) {
-            models[i + 1]->state.visible = node.instance.drops[i];
-            models[i + 1]->state.world_transform =
-                glm::scale(glm::translate(glm::mat4{1}, node.drop_position(i)), glm::vec3{3.0F});
-        }
-    }
-    for (auto const &tree : world_->trees) {
-        auto const &models = tree_models_.at(tree.keyid);
-        auto const stage = tree.instance.pruned.value() ? 6U
-                           : tree.instance.cuts == tree.definition.cuts_required
-                               ? 4U
-                               : std::min(3U, tree.instance.cuts);
-        for (std::size_t i = 0; i < models.stages.size(); ++i)
-            models.stages[i]->state.visible =
-                i >= 7 ? tree.instance.pruned.value() &&
-                             !tree.section_detached(static_cast<unsigned>(i - 7))
-                       : i == stage;
-        for (unsigned i = 0; i < 3; ++i) {
-            models.logs[i]->state.visible =
-                tree.section_detached(i) && !tree.instance.collected.value()[i];
-            models.logs[i]->state.world_transform = glm::scale(
-                glm::translate(glm::mat4{1}, tree.section_position(i)),
-                glm::vec3{2.16F / 0.336022F, 2 * tree.definition.trunk_radius / 0.123328F,
-                          2 * tree.definition.trunk_radius / 0.121908F});
-        }
-        for (std::size_t i = 4; i < models.stages.size(); ++i) {
-            if (!models.stages[i]->state.visible)
-                continue;
-            auto &pose = models.stages[i]->state;
-            pose.play_animation(models.fall_animation, false);
-            pose.update_animation(tree.instance.fall_time);
-            auto transform = pose.local_transforms()[models.fall_pivot];
-            auto const &offset = tree.instance.log_offset;
-            transform.translation += glm::vec3{offset[0], offset[1], offset[2]};
-            pose.set_local_transform(models.fall_pivot, transform);
-        }
-    }
-
-    auto const showcase = showcase_.draws();
-    for (std::size_t i = 0; i < showcase.size(); ++i)
-        showcase_models_[i]->state.world_transform = showcase[i].state.world_transform;
-
+    ore_.update(world_->ore_nodes);
+    trees_.update(world_->trees);
     characters_.update_instances(first_person);
     auto const select = [this](scene::SceneLight &light) {
         light.enabled = lighting_mode_ == 0 ||
@@ -221,16 +138,15 @@ std::vector<WorldTextItem> WorldPresentation::world_labels(scene::FpsCamera cons
     // Printed panel lettering keeps the caller's colour.
     constexpr glm::vec3 label_color{1.F, 1.F, 1.F};
     std::vector<WorldTextItem> labels;
-    labels.append_range(showcase_.labels());
+    if (showcase_)
+        labels.append_range(showcase_->labels());
 
-    if (continent_->identity().id == "present") {
-        glm::vec3 const center{27.0F, 3.4F, 34.0F};
-        labels.push_back({.text = "Patrol House",
-                          .center = center,
-                          .line_height = 0.5F,
+    for (auto const &label : continent_->labels())
+        labels.push_back({.text = label.text,
+                          .center = label.position,
+                          .line_height = label.line_height,
                           .color = label_color,
-                          .normal = camera.position() - center});
-    }
+                          .normal = camera.position() - label.position});
 
     for (auto const &character : world_->characters) {
         auto const center =
@@ -271,14 +187,12 @@ GameLocation WorldPresentation::location() const
     auto const *region = continent_->region_at(position);
     auto const *place = continent_->location_at(position);
     auto const *road = continent_->road_at(position);
-    auto const local = world_->player(observer_).pose.position() - continent_->spawn() -
-                       demo::showcase_offset(continent_->identity());
-    bool const in_showcase = std::abs(local.x) < 24 && std::abs(local.z) < 23;
+    auto const exhibit = showcase_ ? showcase_->place(position) : std::string_view{};
     return {.region = region->name,
-            .place = in_showcase ? "Material Showcase"
-                     : place     ? std::string_view{place->name}
-                     : road      ? std::string_view{road->name}
-                                 : "Wilderness"};
+            .place = !exhibit.empty() ? exhibit
+                     : place          ? std::string_view{place->name}
+                     : road           ? std::string_view{road->name}
+                                      : "Wilderness"};
 }
 
 std::string_view WorldPresentation::lighting_name() const
@@ -291,15 +205,11 @@ void WorldPresentation::update(float delta_seconds, WorldPresentationInput const
     characters_.sync(scene_, resources_, items_);
     if (input.cycle_lighting)
         lighting_mode_ = (lighting_mode_ + 1) % lighting_names.size();
-    if (input.toggle_showcase_motion)
-        showcase_animated_ = !showcase_animated_;
+    if (showcase_)
+        showcase_->update(delta_seconds, input.toggle_showcase_motion);
     output_.exposure =
         std::clamp(output_.exposure * std::exp2(static_cast<float>(input.exposure_steps) * 0.5F),
                    0.03125F, 16.0F);
-    if (showcase_animated_)
-        showcase_time_ += delta_seconds;
-    showcase_.update(showcase_time_);
-
     characters_.prepare_animation();
     scene_.update_animations(delta_seconds);
     characters_.finish_animation(delta_seconds);
@@ -331,9 +241,11 @@ GpuFont const &WorldPresentation::font() const
     return font_;
 }
 
-bool WorldPresentation::showcase_animated() const
+std::optional<bool> WorldPresentation::showcase_animated() const
 {
-    return showcase_animated_;
+    if (!showcase_)
+        return std::nullopt;
+    return showcase_->animated();
 }
 
 double WorldPresentation::time_of_day() const

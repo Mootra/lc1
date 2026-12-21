@@ -1,6 +1,6 @@
 # 资源加载与借用生命周期
 
-当前游戏表现对象直接构造并持有资源，其成员 `ModelResources` 按模型配置和纹理路径缓存资源；见[模块依赖图](module-dependencies.md)。音频资源由 WorldPresentation 内的 AudioPresentation 持有，Soundscape 只描述逻辑声音；生命周期见[代码边界](code-layout.md#本地会话的职责)。
+当前游戏表现对象直接构造并持有资源，其成员 `ModelResources` 按资源定义和纹理路径缓存资源；见[模块依赖图](module-dependencies.md)。音频资源由 WorldPresentation 内的 AudioPresentation 持有，Soundscape 只描述逻辑声音；生命周期见[代码边界](code-layout.md#本地会话的职责)。
 本页规定资源接口的所有权与卸载约束，应用成员顺序见[代码边界](code-layout.md#生命周期与资源)。
 
 - CPU 资源按类型加载，GPU 资源接收对应的 CPU 数据并完成上传，例如 `GpuTexture` 接收 `Image`、
@@ -146,7 +146,9 @@ GLB 导入按 primitive 保留 PBR 材质和对应的内嵌贴图，从 `bufferV
 `GpuModel` 按图片索引和色彩空间共享 GPU 纹理，`Scene` 按网格选材质。程序装配仍可通过
 `Model.material` 指定整模材质。GLB 当前沿用不透明绘制和默认采样器，材质扩展与 AO 不参与绘制。
 
-`ModelResources` 按角色与武器的 YAML 模型配置加载 GPU 资源；相同配置共享资源与材质，
+`ModelConfig::asset()` 提取 `ModelAssetConfig`，供 `ModelResources` 加载和复用 GPU 资源。路径、变换、材质、节点、动画定义和 `first_person_hidden_nodes` 参与比较，后者会改变蒙皮索引排列。
+相机偏移、挂点名、动作绑定和 `motion_profile` 属于实例使用的绑定信息，不影响资源共享。
+
 占位几何另外按身体尺寸区分，YAML 外部贴图按规范路径和色彩空间共享，并逐槽覆盖 GLB 贴图。
 刚性模型的 CPU 几何在 GpuModel 构造返回前释放；蒙皮资产保留绑定姿态几何和权重；
 在 Scene 中为每个角色创建独立 `ModelState`，游戏层只保存借用指针。

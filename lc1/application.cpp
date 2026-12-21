@@ -44,6 +44,7 @@ ApplicationConfig read_config(int argc, char const *const *argv)
         struct GameConfig {
             std::string asset_root;
             std::string presentation_root;
+            rfl::DefaultVal<bool> debug_showcase{false};
             std::string dialog_root;
             std::string save_root;
             std::string default_save;
@@ -93,6 +94,7 @@ ApplicationConfig read_config(int argc, char const *const *argv)
             {
                 .asset_root = path_from_utf8(game.asset_root),
                 .presentation_root = path_from_utf8(game.presentation_root),
+                .debug_showcase = game.debug_showcase.value(),
                 .dialog_root = path_from_utf8(game.dialog_root),
                 .initial_save_directory =
                     Save::slot_directory(path_from_utf8(game.save_root), game.default_save),
@@ -278,7 +280,8 @@ Application::Application(int argc, char const *const *argv)
       simulation_{
           std::make_unique<GameSimulation>(Save{config_.game_config.initial_save_directory},
                                            config_.game_config.dialog_root / "catalog.yaml",
-                                           config_.game_config.asset_root),
+                                           config_.game_config.asset_root,
+                                           config_.game_config.debug_showcase),
       },
       game_{
           std::make_unique<GameSession>(
@@ -367,7 +370,7 @@ void Application::load_game(std::filesystem::path const &directory)
     try {
         auto simulation = std::make_unique<GameSimulation>(
             Save{directory}, config_.game_config.dialog_root / "catalog.yaml",
-            config_.game_config.asset_root);
+            config_.game_config.asset_root, config_.game_config.debug_showcase);
         auto next = std::make_unique<GameSession>(
             device_, config_.game_config.asset_root, config_.game_config.presentation_root,
             *simulation, directory, game_->world_presentation().output(), &window_,

@@ -15,7 +15,7 @@ class ModelResources {
     {
     }
 
-    scene::Model instantiate(ModelConfig const &config, CharacterBody const &body);
+    scene::Model instantiate(ModelAssetConfig const &config, CharacterBody const &body);
 
     std::size_t size() const { return model_resources_.size(); }
 
@@ -24,13 +24,14 @@ class ModelResources {
     std::filesystem::path asset_root_;
 
     struct Asset {
-        ModelConfig config;
+        ModelAssetConfig config;
         CharacterBody body;
         scene::GpuModel model;
         MaterialInfo material;
 
         Asset(Device const &device, std::filesystem::path const &asset_root,
-              ModelConfig const &config, CharacterBody const &body, MaterialInfo const &material);
+              ModelAssetConfig const &config, CharacterBody const &body,
+              MaterialInfo const &material);
     };
 
     std::map<std::pair<std::filesystem::path, TextureColorSpace>, std::unique_ptr<GpuTexture>>

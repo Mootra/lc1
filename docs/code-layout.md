@@ -9,7 +9,7 @@
 |---|---|---|
 | `lc1/main.cpp`、`lc1/application.*` | `lc1` | 进程入口、窗口和 Vulkan 生命周期、输入接入、交换链和每帧调度 |
 | `liblc1/include/lc1/game/`、`liblc1/src/game/` | `lc1_game` | 按玩法功能域划分的规则、状态、控制与表现适配代码 |
-| `game/debug/pbr-showcase.*`，分别位于上述头文件和源码目录 | `lc1_game` | 当前嵌入游戏世界的 PBR 展示，供游戏和 GPU 测试共同使用 |
+| `game/debug/pbr-showcase.*`，分别位于上述头文件和源码目录 | `lc1_game` | 可选的 PBR 展示，供游戏和 GPU 测试共同使用 |
 | `liblc1/include/lc1/platform/`、`liblc1/src/platform/` | `lc1_engine` | 窗口、设备输入与通用输入路由；类型仍使用 `lc1` 命名空间 |
 | 其余引擎模块，包括 `scene/`、`vk/` 及资源模块 | `lc1_engine` | 场景表达、渲染和平台能力 |
 
@@ -84,7 +84,9 @@
 | [maps.yaml](../runtime/presentation/maps.yaml) | `EnvironmentDefinition` 根据大陆 ID 选择[环境、区域、光源和特效位置](lighting.md#地图环境)，解析地标并保存音源定义 |
 | [effects.yaml](../runtime/presentation/effects.yaml) | `ParticleSystem` 持有火把、炉火和烟雾参数，合并角色与地图粒子后一次提交给 Scene |
 | [items.yaml](../runtime/presentation/items.yaml) | `ItemPresentation` 按资源编号装配[物品模型](resources.md#物品模型)，维护掉落物实例并生成预览 |
+| [trees.yaml](../runtime/presentation/trees.yaml) | `TreePresentation` 按砍伐次数选择模型，分别解析倒树、树桩和各段的动画与挂点 |
 
+`OrePresentation` 管理矿体和掉落实例。木段和矿体缩放使用 `ItemPresentation` 加载的实际模型尺寸。
 `WorldPresentation` 持有这些组件和 `CharacterPresentation`。所有组件都使用同一个持久 Scene。
 `ModelResources` 持有模型和纹理，生命周期覆盖 Scene 和借用它们的组件。角色同步完成后，
 `CharacterPresentation` 选择动画，Scene 统一推进一次，再由角色表现层应用姿态修正、更新装备挂点和手持光源。
@@ -112,8 +114,8 @@ Application 通过 `GameSession::world()`、`world_presentation()`、`player_vie
 模型与实例的索引及借用约定见[资源文档](resources.md#模型资源与实例)。`scene::Object` 仍可用于其他渲染场景，不再是角色世界姿态的所有者。
 
 CPU 侧的 `game/debug/world-setup.*` 装配示例内容。`game/world/world-setup.hpp` 定义 scenario 的输入数据，供 `GameWorld` 和展示代码引用。
-`GameWorld` 直接拥有 `Continent`，由 debug scenario 的 `make_continent()` 按存档标识创建并加入展示碰撞体。示例及 ambient controller 由具体 factory 装配 route、arrival radius 和 resume position；不经过 `WorldSetup` / `PatrolSetup` 中间对象。角色与 ambient route 的绑定见[存档格式](save-data.md#会话-sessionyaml)。
-这些演示内容不作为世界构造参数；以后移除时不影响调用方。
+`GameWorld` 直接拥有 `Continent`，按存档标识加载地图，接受可选的出生点相对碰撞体。示例及 ambient controller 由具体 factory 装配 route、arrival radius 和 resume position；不经过 `WorldSetup` / `PatrolSetup` 中间对象。角色与 ambient route 的绑定见[存档格式](save-data.md#会话-sessionyaml)。
+`game_config.debug_showcase` 由 Application 在启动和读档时传给 GameSimulation。仓库配置显式开启，省略时关闭。开启时 GameSimulation 提供展示台碰撞体，GameSession 根据同一个开关挂载 `demo::ShowcasePresentation`，后者负责展示模型、灯光、文字、区域名和动画。关闭时不创建这些资源。
 `GameWorld` 的对话目录路径由外部调用方显式传入，构造函数不提供默认参数。
 展示绘制和碰撞共用 `showcase_blocks()`；原 `PbrShowcase::spawn_blocks()` 转发该 CPU 数据入口。
 

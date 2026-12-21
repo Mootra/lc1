@@ -36,10 +36,11 @@ void CharacterPresentation::sync(scene::Scene &scene, ModelResources &resources,
         auto const i = next.size();
         auto const &config = *character.model;
 
-        auto body = resources.instantiate(config, character.pose.body);
+        auto body = resources.instantiate(config.asset(), character.pose.body);
         auto const &definition = body.state.definition();
         body.state.world_transform = character.pose.transform().model_matrix();
-        body.state.view_hidden_nodes = first_person_hidden_nodes(config, definition.nodes());
+        body.state.view_hidden_nodes =
+            first_person_hidden_nodes(config.first_person_hidden_nodes.value(), definition.nodes());
         auto *model = scene.add_model(std::move(body));
 
         auto const find_animation = [&](std::string const &name) -> std::optional<std::size_t> {
@@ -91,8 +92,7 @@ void CharacterPresentation::sync(scene::Scene &scene, ModelResources &resources,
             if (weapon_config.path.value().empty())
                 continue;
 
-            auto *placement =
-                scene.add_model(resources.instantiate(weapon_config, character.pose.body));
+            auto *placement = scene.add_model(items.model(id));
             placement->state.visible = false;
             auto const &name = weapon_config.action_animation.value();
             std::optional<std::size_t> animation;
@@ -129,7 +129,7 @@ void CharacterPresentation::sync(scene::Scene &scene, ModelResources &resources,
                         .eyes_offset = config.eyes_offset.value().transform().matrix(),
                         .animations = animations,
                         .crouch_animation = find_animation(*config.crouch_animation)});
-        if (config.path.value() == "models/remiel-swimsuit/remiel.glb") {
+        if (config.motion_profile.value() == MotionProfile::Remiel) {
             next.back().remiel_motion.emplace(model->state.definition());
             next.back().prone_animation = find_animation("Prone");
         }

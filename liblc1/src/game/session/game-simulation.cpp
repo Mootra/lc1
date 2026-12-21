@@ -1,5 +1,6 @@
 #include "lc1/game/session/game-simulation.hpp"
 #include "lc1/error.hpp"
+#include "lc1/game/debug/world-setup.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -9,8 +10,11 @@
 
 namespace lc1 {
 GameSimulation::GameSimulation(Save const &save, std::filesystem::path const &dialog_catalog,
-                               std::filesystem::path const &asset_root)
-    : world_(save, dialog_catalog, asset_root),
+                               std::filesystem::path const &asset_root, bool debug_showcase)
+    : debug_showcase_(debug_showcase),
+      world_(save, dialog_catalog, asset_root,
+             debug_showcase ? demo::showcase_blocks(save.continent())
+                            : std::vector<ContinentBlock>{}),
       snapshot_(std::make_shared<WorldSnapshot const>(capture_world(world_))),
       previous_snapshot_(snapshot_)
 {

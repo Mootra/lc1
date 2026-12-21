@@ -392,4 +392,35 @@ std::span<scene::Light const> PbrShowcase::lights() const
     return lights_;
 }
 
+ShowcasePresentation::ShowcasePresentation(Device const &device, Continent const &continent)
+    : origin_(continent.spawn() + showcase_offset(continent.identity())), showcase_(device, origin_)
+{
+}
+
+void ShowcasePresentation::attach(scene::Scene &scene, std::vector<scene::SceneLight *> &lights)
+{
+    for (auto const &light : showcase_.lights())
+        lights.push_back(scene.add_light(light));
+    for (auto const &model : showcase_.draws())
+        models_.push_back(scene.add_model(model));
+}
+
+void ShowcasePresentation::update(float delta_seconds, bool toggle_motion)
+{
+    if (toggle_motion)
+        animated_ = !animated_;
+    if (animated_)
+        time_ += delta_seconds;
+    showcase_.update(time_);
+    auto const draws = showcase_.draws();
+    for (std::size_t i = 0; i < draws.size(); ++i)
+        models_[i]->state.world_transform = draws[i].state.world_transform;
+}
+
+std::string_view ShowcasePresentation::place(glm::vec2 position) const
+{
+    auto const local = position - glm::vec2{origin_.x, origin_.z};
+    return std::abs(local.x) < 24 && std::abs(local.y) < 23 ? "Material Showcase" : "";
+}
+
 } // namespace lc1::demo

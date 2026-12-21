@@ -4,6 +4,8 @@
 #include "lc1/game/debug/pbr-showcase.hpp"
 #include "lc1/game/world/audio-presentation.hpp"
 #include "lc1/game/world/character-presentation.hpp"
+#include "lc1/game/world/ore-presentation.hpp"
+#include "lc1/game/world/tree-presentation.hpp"
 #include "lc1/vk/render/output-settings.hpp"
 #include "lc1/vk/resources/gpu-font.hpp"
 
@@ -32,7 +34,7 @@ class WorldPresentation {
     WorldPresentation(Device const &device, std::filesystem::path const &asset_root,
                       std::filesystem::path const &presentation_root, Continent const &continent,
                       WorldSnapshot const &world, OutputSettings output, PlayerId observer,
-                      DialogCatalog const &dialogs);
+                      DialogCatalog const &dialogs, bool debug_showcase = false);
 
     WorldPresentation(WorldPresentation const &) = delete;
     WorldPresentation &operator=(WorldPresentation const &) = delete;
@@ -65,7 +67,7 @@ class WorldPresentation {
     GameLocation location() const;
     std::string_view lighting_name() const;
 
-    bool showcase_animated() const;
+    std::optional<bool> showcase_animated() const;
     double time_of_day() const;
     float time_rate() const;
     // Finite multiplier in [0.01, 100], validated by the UI.
@@ -84,19 +86,10 @@ class WorldPresentation {
     Continent const *continent_;
     PlayerId observer_;
 
-    struct TreeModels {
-        std::array<scene::Model *, 10> stages;
-        std::array<scene::Model *, 3> logs;
-        std::size_t fall_animation;
-        std::size_t fall_pivot;
-    };
-
-    std::map<std::uint32_t, TreeModels> tree_models_;
-    std::map<std::uint32_t, std::array<scene::Model *, 4>> ore_models_;
     GpuFont const font_;
     GpuTexture const white_;
     ContinentView const continent_view_;
-    demo::PbrShowcase showcase_;
+    std::optional<demo::ShowcasePresentation> showcase_;
 
     Environment environment_;
     ParticleSystem particles_;
@@ -105,14 +98,13 @@ class WorldPresentation {
     // entries.
     scene::Scene scene_;
     ItemPresentation items_;
+    TreePresentation trees_;
+    OrePresentation ore_;
     CharacterPresentation characters_;
     // Required scene-owned borrows, valid until scene_ is destroyed.
-    std::vector<scene::Model *> showcase_models_;
     std::vector<scene::SceneLight *> lights_;
     OutputSettings output_;
     std::size_t lighting_mode_ = 0;
-    bool showcase_animated_ = true;
-    float showcase_time_ = 0.0F;
     int grass_density_ = 4;
     std::vector<std::pair<scene::Model *, int>> grass_models_;
     scene::SceneLight *sun_ = nullptr; // Scene-owned, valid until scene_ is destroyed.

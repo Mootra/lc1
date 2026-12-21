@@ -400,7 +400,7 @@ B 人物面板选中 10 号巨大娘后显示 `Giant body scale`（0.001～100 �
 
 ## Remiel 次级运动
 
-`CharacterPresentation` 仅为路径 `models/remiel-swimsuit/remiel.glb` 的实例创建独立的
+`CharacterPresentation` 为使用 `model.motion_profile: Remiel` 的实例创建独立的
 `RemielMotion`；不改变共享模型、其他角色、玩法碰撞或存档。
 采样现有动画后叠加待机呼吸、轻微转头与重心变化，并以约 65 ms 的指数姿态滤波
 柔化走跑、挥手、蹲起切换；零时间更新直接呈现采样姿态，死亡时不延迟死亡动画。

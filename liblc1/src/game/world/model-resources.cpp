@@ -7,14 +7,14 @@
 
 namespace lc1 {
 ModelResources::Asset::Asset(Device const &device, std::filesystem::path const &asset_root,
-                             ModelConfig const &config, CharacterBody const &body,
+                             ModelAssetConfig const &config, CharacterBody const &body,
                              MaterialInfo const &material)
     : config(config), body(body),
-      model(device, load_configured_model(config, asset_root, body), material), material(material)
+      model(device, load_model_asset(config, asset_root, body), material), material(material)
 {
 }
 
-scene::Model ModelResources::instantiate(ModelConfig const &config, CharacterBody const &body)
+scene::Model ModelResources::instantiate(ModelAssetConfig const &config, CharacterBody const &body)
 {
     auto const &asset_root = asset_root_;
     auto const &device = *device_;
@@ -25,7 +25,7 @@ scene::Model ModelResources::instantiate(ModelConfig const &config, CharacterBod
     };
     auto const found = std::ranges::find_if(model_resources_, [&](auto const &entry) {
         return entry->config == config &&
-               (!config.path.value().empty() ||
+               (!config.path.empty() ||
                 (entry->body.half_width == body.half_width && entry->body.height == body.height &&
                  entry->body.eye_height == body.eye_height));
     });
@@ -34,8 +34,8 @@ scene::Model ModelResources::instantiate(ModelConfig const &config, CharacterBod
 
     auto const started = std::chrono::steady_clock::now();
     spdlog::debug("[model] loading asset_root={} path={} body_height={}", asset_root.string(),
-                  config.path.value().empty() ? "<procedural>" : config.path.value(), body.height);
-    auto const &configured = config.material.value();
+                  config.path.empty() ? "<procedural>" : config.path, body.height);
+    auto const &configured = config.material;
     auto material = configured.material();
     auto const load_texture = [&](std::string const &path,
                                   TextureColorSpace space) -> MaterialTexture {
@@ -59,7 +59,7 @@ scene::Model ModelResources::instantiate(ModelConfig const &config, CharacterBod
     material.emissive = load_texture(configured.emissive_texture.value(), TextureColorSpace::Srgb);
     model_resources_.push_back(std::make_unique<Asset>(device, asset_root, config, body, material));
     spdlog::debug("[model] ready path={} meshes={} elapsed_ms={}",
-                  config.path.value().empty() ? "<procedural>" : config.path.value(),
+                  config.path.empty() ? "<procedural>" : config.path,
                   model_resources_.back()->model.meshes().size(),
                   std::chrono::duration_cast<std::chrono::milliseconds>(
                       std::chrono::steady_clock::now() - started)

@@ -24,6 +24,8 @@ class ItemPresentation {
 
     scene::Model const &model(std::uint32_t keyid) const { return item_models_.at(keyid).model; }
 
+    glm::vec3 extent(std::uint32_t keyid) const { return item_models_.at(keyid).extent; }
+
     CharacterPreview preview(std::uint32_t resource, float yaw, float zoom) const;
     void update(scene::Scene &scene, glm::vec3 observer, std::span<DroppedItem const> items);
 
@@ -32,6 +34,7 @@ class ItemPresentation {
         scene::Model model;
         glm::mat4 ground_transform;
         float preview_yaw;
+        glm::vec3 extent;
     };
 
     using DropLocation = std::tuple<std::array<float, 3>, std::uint32_t, float>;

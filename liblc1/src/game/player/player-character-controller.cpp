@@ -125,14 +125,12 @@ CharacterIntent PlayerCharacterController::decide(float)
     }
     intent.sprint = input_->sprint;
     intent.crouch = input_->crouch;
-    intent.toggle_prone = input_->toggle_prone && character.model_config().path.value() ==
-                                                      "models/remiel-swimsuit/remiel.glb";
+    bool const remiel = character.model_config().motion_profile.value() == MotionProfile::Remiel;
+    intent.toggle_prone = input_->toggle_prone && remiel;
     intent.toggle_debug_flight = input_->toggle_debug_flight;
     intent.debug_flight_speed = input_->debug_flight_speed;
     intent.flight_vertical = input_->flight_vertical;
     intent.jump = input_->jump;
-    bool const remiel =
-        character.model_config().path.value() == "models/remiel-swimsuit/remiel.glb";
     intent.swing_weapon = input_->swing_weapon && !remiel;
     intent.hold_attack = input_->hold_attack && mouse_enabled && !view_changed && !remiel;
     intent.release_attack = input_->release_attack && mouse_enabled && !remiel;

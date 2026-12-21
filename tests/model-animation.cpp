@@ -448,11 +448,13 @@ void first_person_visibility_mask()
                                  {.name = "Head", .parent_index = 0},
                                  {.name = "Hair", .parent_index = 1},
                                  {.name = "Hand", .parent_index = 0}};
-    auto const mask = lc1::first_person_hidden_nodes(config, nodes);
+    auto const mask =
+        lc1::first_person_hidden_nodes(config.first_person_hidden_nodes.value(), nodes);
     check(!mask[0] && mask[1] && mask[2] && !mask[3],
           "head visibility includes descendants but retains torso and hands");
     config.first_person_hidden_nodes = std::vector<std::string>{};
-    auto const all_visible = lc1::first_person_hidden_nodes(config, nodes);
+    auto const all_visible =
+        lc1::first_person_hidden_nodes(config.first_person_hidden_nodes.value(), nodes);
     check(std::ranges::none_of(all_visible, [](bool hidden) { return hidden; }),
           "empty first-person mask retains all nodes");
 }

@@ -49,6 +49,12 @@ flowchart TD
     view --> env[Environment]
     view --> actor[CharacterPresentation]
     view --> item[ItemPresentation]
+    view --> trees[TreePresentation]
+    view --> ore[OrePresentation]
+    view -.-> showcase["ShowcasePresentation · 可选"]
+    trees --> item
+    trees --> models
+    ore --> item
     view --> fx[ParticleSystem]
     actor --> fx
     actor --> item

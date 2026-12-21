@@ -1439,7 +1439,7 @@ void prone_toggle()
     data.blocks.push_back({{1, 0.6F, -1}, {4, 0.8F, 1}});
     lc1::Continent world{std::move(data)};
     lc1::CharacterInit config{.keyid = 44};
-    config.model.path = "models/remiel-swimsuit/remiel.glb";
+    config.model.motion_profile = lc1::MotionProfile::Remiel;
     lc1::Character character{world, {.position = {0, 0, 0}}, config};
     lc1::InputState devices;
     lc1::GameInputRouter input{lc1::default_game_bindings(), lc1::GameInputContext::Gameplay};
@@ -1479,7 +1479,7 @@ void remiel_point_input()
 {
     auto const world = make_world();
     lc1::CharacterInit config{.keyid = 44};
-    config.model.path = "models/remiel-swimsuit/remiel.glb";
+    config.model.motion_profile = lc1::MotionProfile::Remiel;
     lc1::Character character{world, {.position = {0, 0, 0}}, config};
     lc1::InputState devices;
     lc1::GameInputRouter input{lc1::default_game_bindings(), lc1::GameInputContext::Gameplay};
