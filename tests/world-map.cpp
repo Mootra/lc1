@@ -1,6 +1,7 @@
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/physics/world-collision.hpp"
+#include "support/check.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,13 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 lc1::ContinentData connected_world()
 {
@@ -195,19 +190,4 @@ void prototype_network()
     }
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        identity_and_queries();
-        polyline_queries();
-        invalid_maps();
-        prototype_network();
-        std::cout << "world map: identities, queries, validation and connected traversal passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << "world map test failed: " << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-}
+} // namespace tests

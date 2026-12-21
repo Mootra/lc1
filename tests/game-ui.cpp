@@ -1,17 +1,12 @@
 #include "lc1/game/ui/game-ui.hpp"
 #include "lc1/game/actions.hpp"
+#include "support/check.hpp"
 
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
-
+namespace tests {
 void panel_input_gate()
 {
     lc1::GameUi ui{{}};
@@ -66,18 +61,4 @@ void panel_binding()
     check(!router.pressed(lc1::GameAction::TogglePlayerInfo),
           "UI context suppresses gameplay bindings");
 }
-} // namespace
-
-int main()
-{
-    try {
-        panel_input_gate();
-        menu_overlay();
-        panel_binding();
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-    return EXIT_SUCCESS;
-}
+} // namespace tests

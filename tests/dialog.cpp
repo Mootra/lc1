@@ -1,4 +1,5 @@
 #include "lc1/game/dialog/dialog.hpp"
+#include "cases.hpp"
 #include "character-lookup.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/character/character.hpp"
@@ -10,6 +11,7 @@
 #include "lc1/game/world/interactable.hpp"
 #include "lc1/text/glyph-atlas.hpp"
 #include "lc1/text/text-layout.hpp"
+#include "support/check.hpp"
 
 #include <algorithm>
 
@@ -25,13 +27,7 @@
 #include <string>
 #include <string_view>
 
-namespace {
-
-void check(bool value, std::string_view message)
-{
-    if (!value)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 template <typename Function> void rejects(Function function, std::string_view message)
 {
@@ -537,36 +533,18 @@ void benchmark(std::filesystem::path const &path)
               << seconds * 1000.0 / 120.0 << " ms/update\n";
 }
 
-} // namespace
+} // namespace tests
 
 int main(int argc, char **argv)
 {
-    try {
-        if (argc != 2 && argc != 3)
-            throw std::runtime_error("usage: lc1_dialog_tests <catalog> [--validate]");
-        auto const path = std::filesystem::path{argv[1]};
-        if (argc == 3) {
-            if (std::string_view{argv[2]} == "--benchmark") {
-                benchmark(path);
-                return EXIT_SUCCESS;
-            }
-            check(std::string_view{argv[2]} == "--validate", "unknown argument");
-            lc1::DialogCatalog catalog{path};
-        }
-        else {
-            rules_and_lifecycle(path);
-            npc_initiates_and_player_decides(path);
-            two_human_participants(path);
-            npc_policy_and_limits(path);
-            ambient_scheduling_and_patrol(path);
-            nearby_search_boundaries(path);
-            invalid_catalogs(path);
-        }
-        std::cout << "dialog tests passed\n";
-        return EXIT_SUCCESS;
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
+    if (argc < 2) {
+        std::cerr << "usage: lc1_dialog_tests <catalog> [--validate|--benchmark|--case NAME]\n";
         return EXIT_FAILURE;
     }
+    auto const path = std::filesystem::path{argv[1]};
+    if (argc == 3 && std::string_view{argv[2]} == "--validate")
+        return tests::run_case("runtime_dialog_data", [&] { lc1::DialogCatalog catalog{path}; });
+    if (argc == 3 && std::string_view{argv[2]} == "--benchmark")
+        return tests::run_case("benchmark", [&] { tests::benchmark(path); });
+    return tests::run(tests::cases, argc - 1, argv + 1, path);
 }

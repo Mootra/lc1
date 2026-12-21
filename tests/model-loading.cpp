@@ -1,5 +1,7 @@
+#include "cases.hpp"
 #include "lc1/scene/model-definition.hpp"
 #include "lc1/scene/model-state.hpp"
+#include "support/check.hpp"
 
 #include <tiny_gltf.h>
 
@@ -10,13 +12,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
-
+namespace tests {
 template <typename F> void rejects(F action)
 {
     try {
@@ -170,8 +166,9 @@ bool near(glm::vec3 a, glm::vec3 b)
     return glm::length(a - b) < 1e-5F;
 }
 
-void files_and_animation(Fixture &fixture)
+void files_and_animation()
 {
+    Fixture fixture;
     for (bool binary : {false, true}) {
         auto source = triangle();
         tinygltf::Node correction;
@@ -197,8 +194,9 @@ void files_and_animation(Fixture &fixture)
     }
 }
 
-void geometry_variants(Fixture &fixture)
+void geometry_variants()
 {
+    Fixture fixture;
     auto source = triangle();
     source.meshes[0].primitives[0].attributes.erase("NORMAL");
     source.meshes[0].primitives[0].indices = -1;
@@ -222,8 +220,9 @@ void geometry_variants(Fixture &fixture)
           "root inference without scenes");
 }
 
-void attribute_encodings(Fixture &fixture)
+void attribute_encodings()
 {
+    Fixture fixture;
     for (auto const type :
          {TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE, TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT}) {
         auto source = triangle();
@@ -259,8 +258,9 @@ void attribute_encodings(Fixture &fixture)
     }
 }
 
-void skinning(Fixture &fixture)
+void skinning()
 {
+    Fixture fixture;
     auto source = triangle();
     auto add_attribute = [&](int component, int type, std::size_t count,
                              std::vector<unsigned char> bytes) {
@@ -384,8 +384,9 @@ void skinning(Fixture &fixture)
     rejects([&] { lc1::scene::ModelDefinition::load_from_file(fixture.write(invalid)); });
 }
 
-void invalid_files(Fixture &fixture)
+void invalid_files()
 {
+    Fixture fixture;
     auto invalid = [&](auto change) {
         auto source = triangle();
         change(source);
@@ -407,40 +408,31 @@ void invalid_files(Fixture &fixture)
     rejects([&] { lc1::scene::ModelDefinition::load_from_file("missing-model.glb"); });
     rejects([&] { lc1::scene::ModelDefinition::load_from_file("unsupported.fbx"); });
 }
-} // namespace
+} // namespace tests
 
 int main(int argc, char **argv)
 {
-    try {
-        Fixture fixture;
-        files_and_animation(fixture);
-        geometry_variants(fixture);
-        attribute_encodings(fixture);
-        invalid_files(fixture);
-        skinning(fixture);
-        if (argc == 2) {
-            auto const model = lc1::scene::ModelDefinition::load_from_file(argv[1]);
-            check(!model.skins().empty(), "asset has a skin");
-            lc1::scene::ModelState pose{model.definition()};
-            for (std::size_t clip = 0; clip < model.definition().animations().size(); ++clip) {
-                pose.play_animation(clip, false);
-                for (int step = 0; step < 31; ++step) {
-                    for (auto const &skin : model.skins()) {
-                        auto const vertices = pose.skin_vertices(skin);
-                        for (auto const &vertex : vertices)
-                            check(std::isfinite(glm::length(vertex.position)) &&
-                                      std::isfinite(glm::length(vertex.normal)),
-                                  "asset skinning stays finite");
-                    }
-                    pose.update_animation(model.definition().animations()[clip].duration() / 30.0F);
+    if (argc != 2 || std::string_view{argv[1]}.starts_with("--"))
+        return tests::run(tests::cases, argc, argv);
+    if (tests::run(tests::cases, 1, argv) != EXIT_SUCCESS)
+        return EXIT_FAILURE;
+    return tests::run_case("external_asset", [&] {
+        using tests::check;
+        auto const model = lc1::scene::ModelDefinition::load_from_file(argv[1]);
+        check(!model.skins().empty(), "asset has a skin");
+        lc1::scene::ModelState pose{model.definition()};
+        for (std::size_t clip = 0; clip < model.definition().animations().size(); ++clip) {
+            pose.play_animation(clip, false);
+            for (int step = 0; step < 31; ++step) {
+                for (auto const &skin : model.skins()) {
+                    auto const vertices = pose.skin_vertices(skin);
+                    for (auto const &vertex : vertices)
+                        check(std::isfinite(glm::length(vertex.position)) &&
+                                  std::isfinite(glm::length(vertex.normal)),
+                              "asset skinning stays finite");
                 }
+                pose.update_animation(model.definition().animations()[clip].duration() / 30.0F);
             }
-            std::cout << "External skinned asset and all selected clips passed\n";
         }
-        std::cout << "Model loading tests passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
+    });
 }

@@ -5,6 +5,7 @@
 #include "lc1/game/debug/world-setup.hpp"
 #include "lc1/game/physics/world-collision.hpp"
 #include "lc1/scene/camera.hpp"
+#include "support/check.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,13 +17,7 @@
 #include <string_view>
 #include <utility>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 bool near(float a, float b)
 {
@@ -550,27 +545,4 @@ void camera_lock_and_edge_pan()
           "free camera center stays within the continent");
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        grid_and_terrain();
-        collision_and_sliding();
-        terrain_collision_candidates();
-        player_and_city();
-        present_relief();
-        scenario_blocks();
-        showcase_platform_jump();
-        switchback_stairs();
-        camera_projection();
-        perspective_camera_zoom();
-        camera_lock_and_edge_pan();
-        std::cout
-            << "continent: terrain, continuous collision, sliding and city traversal passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << "continent test failed: " << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-}
+} // namespace tests

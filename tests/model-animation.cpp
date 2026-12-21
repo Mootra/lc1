@@ -1,6 +1,8 @@
 #include "lc1/game/character/character-model.hpp"
 #include "lc1/game/character/character.hpp"
 #include "lc1/scene/model-state.hpp"
+#include "support/check.hpp"
+#include "support/fixtures.hpp"
 
 #include <fstream>
 #include <rfl/yaml.hpp>
@@ -11,14 +13,8 @@
 #include <limits>
 #include <stdexcept>
 
-namespace {
+namespace tests {
 using namespace lc1::scene;
-
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
 
 bool near(glm::vec3 a, glm::vec3 b)
 {
@@ -353,7 +349,7 @@ void player_nod_clip()
 
 void imported_player_and_weapon()
 {
-    auto const root = std::filesystem::path{__FILE__}.parent_path() / "fixtures";
+    auto const root = fixtures;
     auto const read = [&](char const *name) {
         std::ifstream stream{root / name};
         auto result = rfl::yaml::read<lc1::ModelConfig, rfl::NoOptionals>(stream);
@@ -448,35 +444,20 @@ void first_person_visibility_mask()
                                  {.name = "Head", .parent_index = 0},
                                  {.name = "Hair", .parent_index = 1},
                                  {.name = "Hand", .parent_index = 0}};
+    config.first_person_hidden_nodes = std::vector<std::string>{"Head"};
+    auto const with_head_mask = config.asset();
+    config.motion_profile = lc1::MotionProfile::Remiel;
+    check(config.asset() == with_head_mask, "motion profiles share the same GPU asset");
     auto const mask =
         lc1::first_person_hidden_nodes(config.first_person_hidden_nodes.value(), nodes);
     check(!mask[0] && mask[1] && mask[2] && !mask[3],
           "head visibility includes descendants but retains torso and hands");
     config.first_person_hidden_nodes = std::vector<std::string>{};
+    check(config.asset() != with_head_mask, "first-person triangle masks distinguish GPU assets");
     auto const all_visible =
         lc1::first_person_hidden_nodes(config.first_person_hidden_nodes.value(), nodes);
     check(std::ranges::none_of(all_visible, [](bool hidden) { return hidden; }),
           "empty first-person mask retains all nodes");
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        linear_and_independent_playback();
-        steps_and_rotations();
-        invalid_data_and_atomic_updates();
-        mesh_expansion_and_character_content();
-        definition_outlives_geometry();
-        flashlight_content();
-        player_nod_clip();
-        imported_player_and_weapon();
-        first_person_visibility_mask();
-        std::cout << "Model animation tests passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

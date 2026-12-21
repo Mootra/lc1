@@ -13,6 +13,8 @@ nodes:
         recruiter: Talker
         npc_priority: 10
         next: reply
+      - {id: follow, text: "Follow", condition: CanCommand, action: Follow, recruiter: Talker, npc_priority: -1, next: end}
+      - {id: wait, text: "Wait", condition: CanCommand, action: Wait, recruiter: Talker, npc_priority: -1, next: end}
       - id: goodbye
         text: "See you later."
         condition: Always

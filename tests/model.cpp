@@ -1,5 +1,6 @@
 #include "lc1/scene/model-definition.hpp"
 #include "lc1/scene/model-state.hpp"
+#include "support/check.hpp"
 
 #include <iostream>
 #include <limits>
@@ -10,13 +11,7 @@ static_assert(!std::is_constructible_v<lc1::scene::ModelState, lc1::scene::Model
 static_assert(
     !std::is_constructible_v<lc1::scene::ModelState, lc1::scene::ModelDefinition const &&>);
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
-
+namespace tests {
 template <typename F> void rejects(F &&action)
 {
     try {
@@ -137,19 +132,4 @@ void single_mesh_compatibility()
     check(near(glm::vec3{point}, {1, 0, 0}),
           "single-mesh construction preserves geometry under its identity root");
 }
-} // namespace
-
-int main()
-{
-    try {
-        hierarchy_and_instances();
-        invalid_models();
-        single_mesh_compatibility();
-        shared_meshes();
-        std::cout << "Model tests passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

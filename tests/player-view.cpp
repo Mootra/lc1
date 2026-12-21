@@ -1,6 +1,7 @@
 #include "lc1/game/player/player-view.hpp"
 #include "character-input.hpp"
 #include "player-input.hpp"
+#include "support/check.hpp"
 
 #include "lc1/game/camera/oblique-camera-controller.hpp"
 #include "lc1/game/character/character-model.hpp"
@@ -19,13 +20,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 bool near(float left, float right)
 {
@@ -555,28 +550,4 @@ void weapon_mouse_binding()
     check(router.pressed(lc1::GameAction::SwingWeapon), "a fresh click requests another swing");
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        shared_position_and_remembered_look();
-        zoom_and_unlock_survive_switching();
-        disabled_input_preserves_pose();
-        independent_capture_gates();
-        pointer_pan_and_recenter_priority();
-        first_person_pitch_axes();
-        animated_eye_mount();
-        villager_eye_forward();
-        long_frame_camera_pan();
-        directional_mouse_input();
-        weapon_mouse_binding();
-        third_person_follow();
-        third_person_collision();
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-    return EXIT_SUCCESS;
-}
+} // namespace tests

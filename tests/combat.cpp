@@ -2,6 +2,7 @@
 #include "lc1/game/character/character-model.hpp"
 #include "lc1/game/party/party.hpp"
 #include "lc1/game/physics/world-collision.hpp"
+#include "support/check.hpp"
 
 #include <array>
 #include <cmath>
@@ -10,13 +11,7 @@
 #include <stdexcept>
 #include <type_traits>
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
-
+namespace tests {
 template <typename F> void rejects(F &&action)
 {
     try {
@@ -630,29 +625,4 @@ void visual_reactions()
     check(down == lc1::character_reaction_transform(true, 100, body),
           "death holds its final pose instead of looping or standing up");
 }
-} // namespace
-
-int main()
-{
-    try {
-        axe_tree_hits();
-        fallen_tree_processing();
-        overhead_reaches_log_underfoot();
-        directional_attacks();
-        polymorphic_weapon_use();
-        damage_and_reactions();
-        preparation_allows_movement();
-        attack_blocks_locomotion();
-        animation_controls_attack_duration();
-        attack_timing_and_deduplication();
-        frame_rates_and_multiple_targets();
-        geometry_and_occlusion();
-        visual_reactions();
-        std::cout << "Combat tests passed\n";
-        return 0;
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests
