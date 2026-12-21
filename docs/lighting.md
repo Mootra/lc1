@@ -215,7 +215,7 @@ PBR GPU 测试覆盖投影、物体平移、逆转置法线、镜像/非均匀�
 - `environment` 指定初始时间、倍率、日光、天空和距离雾。颜色与辐亮度使用线性 RGB。
 - `zones` 按声明顺序混合日光颜色、强度和 DDGI 天空辐亮度。中心为 XZ 坐标，半径单位为米。内圈权重为 1，外圈以外为 0，两圈之间用 smoothstep 过渡。每个区域可配置多个循环音源，`sounds: []` 表示无音源。
 - 光照使用角色位置，音量使用最终相机的 listener 位置。两者共用区域范围，平移相机时可以听到远处的声音，角色周围的光照保持不变。
-- `sphere_lights` 和 `effects` 使用 `anchor` 加世界空间 `offset`。可选地标有世界原点 `World`、出生点 `Spawn`、炉床 `Hearth`、烟囱 `Chimney` 和钟楼地面中心 `Tower`。音源还可使用 `Listener`。地标在加载时解析。
+- `sphere_lights` 和 `effects` 使用 `anchor` 加世界空间 `offset`。`World` 和 `Spawn` 分别表示世界原点和出生点，音源还可使用 `Listener`。地图布局提供 `Hearth`、`Chimney` 和 `Tower`。可在 maps.yaml 的地图条目中添加与 `zones` 同级的 `anchors: {Waterfall: [5, 0, 0]}`，再用 `anchor: Waterfall` 引用该世界坐标。加载时解析名称，不能覆盖已有地标。
 - `effects` 中的 `Furnace` 和 `Smoke` 可放置多次。每个位置使用 [effects.yaml](../runtime/presentation/effects.yaml) 中对应的参数。速度单位为米/秒，寿命单位为秒，发射率单位为粒子数/秒。
 
 ## 昼夜时间

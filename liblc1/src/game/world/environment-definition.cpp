@@ -1,4 +1,4 @@
-#include "lc1/game/continent/village.hpp"
+#include "lc1/game/continent/continent.hpp"
 #include "lc1/game/world/environment.hpp"
 #include "lc1/scene/lights/sphere-light.hpp"
 #include "presentation-yaml.hpp"
@@ -7,11 +7,10 @@
 
 namespace lc1 {
 namespace {
-enum class Anchor { World, Spawn, Hearth, Chimney, Tower, Listener };
 
 struct Sound {
     std::string clip;
-    Anchor anchor;
+    std::string anchor;
     glm::vec3 offset;
     float gain;
     float reference_distance;
@@ -26,7 +25,7 @@ struct Zone {
 };
 
 struct Sphere {
-    Anchor anchor;
+    std::string anchor;
     glm::vec3 offset;
     glm::vec3 color;
     float intensity;
@@ -36,7 +35,7 @@ struct Sphere {
 
 struct Effect {
     StationaryEffect effect;
-    Anchor anchor;
+    std::string anchor;
     glm::vec3 offset;
 };
 
@@ -51,6 +50,7 @@ struct Map {
         FogSettings fog;
     } environment;
 
+    rfl::DefaultVal<std::map<std::string, glm::vec3>> anchors;
     std::vector<Zone> zones;
     std::vector<Sphere> sphere_lights;
     std::vector<Effect> effects;
@@ -79,28 +79,17 @@ EnvironmentDefinition EnvironmentDefinition::load(std::filesystem::path const &p
         throw Error("{}: invalid clock or fog range for {}", path.string(), id);
     EnvironmentDefinition result{
         base.initial_hour, base.time_rate, base.daylight, base.sky, base.fog, {}, {}, {}, {}};
-    auto const origin = [&](Anchor anchor) -> glm::vec3 {
-        switch (anchor) {
-        case Anchor::World:
-            return {};
-        case Anchor::Spawn:
-            return continent.spawn();
-        case Anchor::Hearth:
-        case Anchor::Chimney:
-            if (continent.location(village::smithy))
-                return anchor == Anchor::Hearth ? village::hearth : village::chimney;
-            break;
-        case Anchor::Tower:
-            if (auto const *tower = continent.location(village::tower)) {
-                auto const center = (tower->bounds.min + tower->bounds.max) * 0.5F;
-                return {center.x, 0, center.y};
-            }
-            break;
-        case Anchor::Listener:
-            break;
-        }
-        throw Error("{}: invalid or unavailable anchor {} for {}", path.string(),
-                    static_cast<int>(anchor), id);
+    auto anchors = continent.anchors();
+    anchors.emplace("World", glm::vec3{0});
+    anchors.emplace("Spawn", continent.spawn());
+    for (auto const &[name, point] : found->anchors.value())
+        if (name.empty() || name == "Listener" || !anchors.emplace(name, point).second)
+            throw Error("{}: invalid or duplicate map anchor '{}' for {}", path.string(), name, id);
+    auto const origin = [&](std::string const &name) {
+        auto const it = anchors.find(name);
+        if (it == anchors.end())
+            throw Error("{}: unknown anchor '{}' for {}", path.string(), name, id);
+        return it->second;
     };
     for (auto const &zone : found->zones) {
         if (!(zone.inner_radius >= 0 && zone.outer_radius > zone.inner_radius &&
@@ -116,7 +105,7 @@ EnvironmentDefinition EnvironmentDefinition::load(std::filesystem::path const &p
                 !(sound.reference_distance > 0 && sound.gain >= 0 &&
                   std::isfinite(sound.reference_distance) && std::isfinite(sound.gain)))
                 throw Error("{}: invalid sound emitter {}", path.string(), sound.clip);
-            bool const follow = sound.anchor == Anchor::Listener;
+            bool const follow = sound.anchor == "Listener";
             result.sounds.push_back({sound.clip,
                                      follow ? sound.offset : origin(sound.anchor) + sound.offset,
                                      follow, sound.gain, sound.reference_distance, index});

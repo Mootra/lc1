@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -98,6 +99,12 @@ struct Road {
     bool contains(glm::vec2 position, float clearance = 0.0F) const;
 };
 
+struct LandmarkLabel {
+    std::string text;
+    glm::vec3 position;
+    float line_height;
+};
+
 struct ContinentData {
     glm::vec2 origin;
     float tile_size;
@@ -112,6 +119,8 @@ struct ContinentData {
     // (rows + 1) x (columns + 1). Empty means a flat world at Y=0.
     std::vector<std::vector<float>> height_samples;
     ContinentIdentity identity{.id = "custom", .version = 1};
+    std::map<std::string, glm::vec3> anchors{};
+    std::vector<LandmarkLabel> labels{};
 };
 
 class Continent {
@@ -140,6 +149,10 @@ class Continent {
     std::optional<TileData> tile_at(glm::vec2 position) const;
 
     glm::vec3 spawn() const;
+
+    auto const &anchors() const { return data_.anchors; }
+
+    std::span<LandmarkLabel const> labels() const { return data_.labels; }
 
     std::span<GroundPatch const> patches() const;
 

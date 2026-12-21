@@ -443,6 +443,11 @@ void add_starter_buildings(ContinentData &data)
                               region,
                               {{-20, 180}, {-7, 194}},
                               {-8, 183}});
+    data.anchors.emplace("Hearth", village::hearth);
+    data.anchors.emplace("Chimney", village::chimney);
+    auto const &tower_bounds = data.locations.back().bounds;
+    auto const center = (tower_bounds.min + tower_bounds.max) * 0.5F;
+    data.anchors.emplace("Tower", glm::vec3{center.x, 0, center.y});
     data.roads.push_back({RoadId{101},
                           "Smithy Approach",
                           LocationId{2},

@@ -7,6 +7,7 @@ namespace lc1 {
 
 void add_patrol_house(ContinentData &data)
 {
+    data.labels.push_back({"Patrol House", {27.0F, 3.4F, 34.0F}, 0.5F});
     auto block = [&](glm::vec3 min, glm::vec3 max, ContinentSurface surface,
                      bool walkable = false) {
         data.blocks.push_back({min, max, surface, true, walkable});
