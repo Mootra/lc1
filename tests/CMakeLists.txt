@@ -379,6 +379,19 @@ if(NOT CMAKE_CROSSCOMPILING)
 
     add_executable(lc1_pbr_tests EXCLUDE_FROM_ALL
         pbr.cpp
+        pbr/atmosphere.cpp
+        pbr/capture.cpp
+        pbr/characters.cpp
+        pbr/ddgi.cpp
+        pbr/first-person.cpp
+        pbr/gathering.cpp
+        pbr/inventory.cpp
+        pbr/materials.cpp
+        pbr/model-animation.cpp
+        pbr/player-models.cpp
+        pbr/showcase.cpp
+        pbr/torch.cpp
+        pbr/village.cpp
         "${PROJECT_SOURCE_DIR}/lc1/imgui-layer.cpp"
         "${PROJECT_SOURCE_DIR}/lc1/character-preview-renderer.cpp"
     )
@@ -390,7 +403,9 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_sources(lc1_pbr_tests PRIVATE
         "${IMGUI_FREETYPE_DIR}/imgui_freetype.cpp"
     )
-    target_include_directories(lc1_pbr_tests PRIVATE "${IMGUI_FREETYPE_DIR}")
+    target_include_directories(lc1_pbr_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${IMGUI_FREETYPE_DIR}"
+    )
     lc1_enable_warnings(lc1_pbr_tests)
     add_dependencies(lc1_pbr_tests shaders)
 

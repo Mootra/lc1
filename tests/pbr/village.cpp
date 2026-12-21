@@ -1,0 +1,167 @@
+#include "capture.hpp"
+#include "lc1/game/character/character-model.hpp"
+#include "tests.hpp"
+#include "world.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+#include <iostream>
+#include <memory>
+#include <utility>
+
+namespace tests::pbr {
+void village_test(lc1::Device const &device)
+{
+    auto world = load_world();
+    auto state = lc1::capture_world(world);
+    auto &player = state.characters.front();
+    player.pose.world_transform.position = {-5, 0, 103};
+    auto const villager = std::ranges::find(state.characters, 12, &lc1::CharacterSnapshot::keyid);
+    check(villager != state.characters.end(), "the seed save includes the villager");
+    auto const other = std::ranges::find(state.characters, 5, &lc1::CharacterSnapshot::keyid);
+    check(other != state.characters.end(), "the seed save includes a second NPC for overrides");
+    auto &override_character = *other;
+    auto override_config = *villager->model;
+    override_config.animation_bindings.value() = {{"Idle", "Idle"}, {"Walk", "Walk"}};
+    override_character.timed_animation = lc1::TimedCharacterAnimation{};
+    override_config.material.value().base_color_texture =
+        std::string{"textures/prototype-white.png"};
+    override_character.model = std::make_shared<lc1::ModelConfig const>(std::move(override_config));
+    auto presentation = make_presentation(
+        device, world, state,
+        {.exposure = 2, .bloom_strength = 0.08F, .encoding = lc1::OutputEncoding::Srgb},
+        lc1::PlayerId{1});
+    presentation.update(0.2F, {});
+    check(!presentation.scene().particles().empty(), "smithy furnace burns without a held torch");
+    override_character.timed_animation =
+        lc1::TimedCharacterAnimation{lc1::CharacterAnimation::SprintStart};
+    override_character.moving = true;
+    override_character.running = true;
+    presentation.update(0.2F, {});
+    auto const &sparse_pose = presentation.character_model(override_character.keyid).state;
+    auto const sparse_playback = sparse_pose.playback();
+    check(sparse_playback && sparse_playback->looping &&
+              sparse_pose.definition().animations()[sparse_playback->animation].name == "Walk",
+          "a character without a sprint or transition binding falls back to its walk loop");
+    auto const &villager_pose = presentation.character_model(villager->keyid).state;
+    for (std::size_t index = 0; index < lc1::character_animation_count; ++index) {
+        auto const action = static_cast<lc1::CharacterAnimation>(index);
+        auto const name = villager->model->animation_name(action);
+        if (name.empty())
+            continue;
+        auto const clip = villager_pose.definition().find_animation(name);
+        check(clip.has_value(), "configured villager animation exists in the asset");
+        auto const seconds = villager_pose.definition().animations()[*clip].duration() * 0.5F;
+        villager->timed_animation = lc1::TimedCharacterAnimation{action, seconds};
+        presentation.update(0.2F, {});
+        auto const playback = *villager_pose.playback();
+        check(playback.animation == *clip && std::abs(playback.time - seconds) < 0.001F,
+              "villager presentation samples the simulation's clip and time");
+        if (action == lc1::CharacterAnimation::Attack) {
+            auto const &body = presentation.character_model(villager->keyid);
+            auto const grip =
+                *body.state.definition().find_node(villager->model->weapon_mount.value());
+            auto const *sword = presentation.weapon_model(villager->keyid);
+            check(sword && !sword->state.playback(),
+                  "villager Slash drives the sword from the hand animation");
+            check_weapon_mount(*sword, body, grip);
+        }
+    }
+    villager->timed_animation = lc1::TimedCharacterAnimation{};
+    presentation.update(0, {});
+    auto const &embedded_model = *presentation.character_model(villager->keyid).asset;
+    auto const &override_model = *presentation.character_model(override_character.keyid).asset;
+    check(embedded_model.has_embedded_materials() && override_model.has_embedded_materials(),
+          "both villagers retain GLB material bindings");
+    auto const draws = presentation.scene().draws();
+    lc1::GpuTexture const *first_color = nullptr;
+    bool distinct_colors = false;
+    bool preserved_normal = false;
+    for (std::size_t mesh_index = 0; mesh_index < embedded_model.meshes().size(); ++mesh_index) {
+        auto const &embedded = embedded_model.embedded_material(mesh_index);
+        auto const &overridden = override_model.embedded_material(mesh_index);
+        check(overridden.base_color.texture &&
+                  overridden.base_color.texture->image().extent() == vk::Extent2D{1, 1} &&
+                  overridden.base_color.texture->color_space() == lc1::TextureColorSpace::Srgb,
+              "YAML base color texture overrides the GLB base color slot");
+        if (embedded.base_color.texture) {
+            distinct_colors |= first_color && first_color != embedded.base_color.texture;
+            first_color = embedded.base_color.texture;
+        }
+        if (embedded.normal.texture) {
+            check(overridden.normal.texture && overridden.normal.texture->image().extent() ==
+                                                   embedded.normal.texture->image().extent(),
+                  "base color override preserves the embedded normal map");
+            preserved_normal = true;
+        }
+        check(std::ranges::any_of(draws,
+                                  [&](auto const &draw) {
+                                      return draw.mesh == &embedded_model.meshes()[mesh_index] &&
+                                             draw.material == &embedded;
+                                  }),
+              "scene binds each villager mesh to its authored material");
+    }
+    check(distinct_colors && preserved_normal, "villager uses multiple GLB textures");
+    auto const *existing_model = &presentation.character_model(villager->keyid);
+    auto entrant = *villager;
+    auto bindings = std::make_shared<lc1::ModelConfig>(*entrant.model);
+    bindings->eyes_offset.value().translation = std::array{0.0F, 0.2F, 0.0F};
+    bindings->animation_bindings.value() = {{"Idle", "Idle"}, {"Walk", "Walk"}};
+    entrant.model = std::move(bindings);
+    entrant.timed_animation = lc1::TimedCharacterAnimation{};
+    ++entrant.keyid;
+    while (std::ranges::any_of(state.characters,
+                               [&](auto const &entry) { return entry.keyid == entrant.keyid; }))
+        ++entrant.keyid;
+    auto const entrant_id = entrant.keyid;
+    auto const insert_at =
+        std::ranges::lower_bound(state.characters, entrant_id, {}, &lc1::CharacterSnapshot::keyid);
+    state.characters.insert(insert_at, std::move(entrant));
+    auto const initial_capacity = presentation.object_capacity();
+    presentation.update(0, {});
+    check(!presentation.showcase_animated().has_value(), "ordinary worlds omit the debug showcase");
+    check(presentation.character_model(entrant_id).asset == existing_model->asset,
+          "different camera and animation bindings share the same GPU asset");
+    check(&presentation.character_model(12) == existing_model &&
+              &presentation.character_model(entrant_id) != existing_model &&
+              presentation.object_capacity() > initial_capacity,
+          "new roster entry creates an instance and preserves existing instances");
+    std::erase_if(state.characters, [&](auto const &entry) { return entry.keyid == entrant_id; });
+    presentation.update(0, {});
+    check(presentation.object_capacity() == initial_capacity,
+          "departed NPC releases its draw placements");
+    rejects([&] { presentation.character_model(entrant_id); }, "departed NPC instance is gone");
+    lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e1};
+    auto frame = renderer.make_frame_resources(presentation.object_capacity());
+    lc1::scene::FpsCamera camera;
+    camera.set_zfar(350);
+    camera.set_fov_y(65);
+    camera.set_aspect_ratio(1.5F);
+    int view = 0;
+    for (auto const position :
+         {glm::vec3{1, 2.2F, 82}, glm::vec3{24, 32, 86}, glm::vec3{-12, 1.65F, 106}}) {
+        camera.set_position(position);
+        camera.set_fov_y(view == 2 ? 45 : 65);
+        camera.look_at(view == 0   ? glm::vec3{-9, 4, 120}
+                       : view == 1 ? glm::vec3{-2, 2, 133}
+                                   : glm::vec3{-23, 1.5F, 110});
+        auto const camera_draws = presentation.scene().draws(camera.view_projection_matrix());
+        check(camera_draws.size() == presentation.scene().draws().size() &&
+                  std::ranges::any_of(
+                      camera_draws,
+                      [](auto const &draw) { return draw.outside_view && draw.casts_shadow; }),
+              "off-camera terrain skips rasterization and retains shadow geometry");
+        presentation.update_listener(camera);
+        Capture image;
+        double gpu_ms = 0;
+        for (int warmup = 0; warmup < 20; ++warmup)
+            image = capture(device, renderer, frame, camera, presentation.scene(),
+                            {.width = 1200, .height = 800}, presentation.output(),
+                            vk::Format::eR8G8B8A8Unorm, {}, &gpu_ms);
+        save_capture(image, std::format("artifacts/village-{}.ppm", view++));
+        std::cout << "Village view GPU ms: " << gpu_ms << '\n';
+    }
+    device.wait_idle();
+}
+} // namespace tests::pbr

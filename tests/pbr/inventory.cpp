@@ -1,0 +1,197 @@
+#include "../../lc1/character-preview-renderer.hpp"
+#include "../../lc1/imgui-layer.hpp"
+#include "capture.hpp"
+#include "lc1/game/player/player-view.hpp"
+#include "lc1/game/resources/catalog.hpp"
+#include "lc1/game/ui/game-ui.hpp"
+#include "lc1/game/ui/music-browser.hpp"
+#include "lc1/platform/window.hpp"
+#include "lc1/vk/core/instance.hpp"
+#include "lc1/vk/core/loader.hpp"
+#include "lc1/vk/render/render-graph.hpp"
+#include "lc1/vk/resources/one-time-submit.hpp"
+#include "tests.hpp"
+#include "world.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+#include <imgui.h>
+#include <imgui_freetype.h>
+#include <imgui_impl_vulkan.h>
+#include <optional>
+
+namespace tests::pbr {
+void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &loader,
+                            lc1::Instance const &instance, lc1::Window const &window)
+{
+    auto world = load_world();
+    auto state = lc1::capture_world(world);
+    auto presentation = make_presentation(device, world, state, {}, lc1::PlayerId{1});
+    auto const id = state.players.at(lc1::PlayerId{1}).character_id;
+    auto &wearer = *std::ranges::find(state.characters, id.value, &lc1::CharacterSnapshot::keyid);
+    wearer.pose.body.half_width = 0.42F;
+    presentation.update(0.1F, {.first_person = true});
+    auto const drop_position = state.character(id).pose.position() + glm::vec3{0, 0, -1};
+    lc1::PlayerView player_view{world.continent(), state.character(id).pose.position()};
+    auto preview = presentation.character_preview(id, -20, 1);
+    auto &preview_scene = preview.scene;
+    check(std::ranges::none_of(preview_scene.draws(),
+                               [](auto const &draw) { return draw.view_index_count.has_value(); }),
+          "inventory restores the head and helmet hidden in first person");
+    lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e1};
+    std::array frames{
+        renderer.make_frame_resources(static_cast<std::uint32_t>(preview_scene.draw_count())),
+        renderer.make_frame_resources(static_cast<std::uint32_t>(preview_scene.draw_count()))};
+    lc1::app::CharacterPreviewRenderer portrait_renderer{device, lc1::OutputEncoding::Srgb};
+    std::array<lc1::app::CharacterPreviewRenderer::Frame, 2> portrait_frames;
+    auto camera = preview.camera;
+
+    auto const undropped = presentation.scene().draws();
+    for (auto const *resource : lc1::game::resources) {
+        auto item = presentation.item_preview(resource->keyid, -20, 1);
+        auto const meshes = item.scene.draws();
+        if (resource == &lc1::game::iron_helmet) {
+            check(meshes.front().material->base_color.texture != nullptr &&
+                      std::ranges::any_of(
+                          preview_scene.draws(),
+                          [&](auto const &draw) { return draw.mesh == meshes.front().mesh; }),
+                  "the worn and previewed helmet share the GLB's textured geometry");
+        }
+        auto const fit = resource == &lc1::game::iron_helmet
+                             ? std::optional{wearer.pose.body.half_width}
+                             : std::nullopt;
+        lc1::DroppedItem const drop{
+            resource->keyid, {drop_position.x, drop_position.y, drop_position.z}, fit};
+        state.dropped_items = {drop, drop};
+        presentation.update(0, {.first_person = true});
+        auto const placed = presentation.scene().draws();
+        check(placed.size() == undropped.size() + meshes.size(),
+              "co-located units of the same resource contribute one model instance");
+        for (auto const &mesh : meshes) {
+            auto const on_ground = std::ranges::find_if(placed, [&](auto const &draw) {
+                if (draw.mesh != mesh.mesh || draw.view_index_count)
+                    return false;
+                auto const &bounds = draw.mesh->bounds();
+                auto const center =
+                    glm::vec3{draw.model_matrix * glm::vec4{(bounds[0] + bounds[1]) * 0.5F, 1}};
+                return glm::distance(center, drop_position) < 0.5F;
+            });
+            check(on_ground != placed.end(),
+                  "the drop uses the preview geometry and is visible near the discard position");
+            if (resource->category == lc1::game::ResourceCategory::Equipment) {
+                auto equipped_matrix = mesh.model_matrix;
+                if (fit) {
+                    auto const worn = preview_scene.draws();
+                    equipped_matrix =
+                        std::ranges::find(worn, mesh.mesh, &lc1::DrawItem::mesh)->model_matrix;
+                }
+                else if (wearer.main_hand == resource->keyid) {
+                    auto const *held = presentation.weapon_model(id.value);
+                    check(held != nullptr, "the equipped weapon has a visible model");
+                    auto const held_meshes = held->state.mesh_placements();
+                    auto const held_mesh = std::ranges::find_if(held_meshes, [&](auto const &part) {
+                        return &held->asset->meshes()[part.mesh] == mesh.mesh;
+                    });
+                    check(held_mesh != held_meshes.end(),
+                          "equipped and dropped weapons share geometry");
+                    equipped_matrix = held_mesh->model_matrix;
+                }
+                for (int axis = 0; axis < 3; ++axis)
+                    near(glm::length(glm::vec3{on_ground->model_matrix[axis]}),
+                         glm::length(glm::vec3{equipped_matrix[axis]}),
+                         "drop placement preserves the equipped model scale");
+            }
+        }
+        state.dropped_items.clear();
+        presentation.update(0, {.first_person = true});
+        check(presentation.scene().draws().size() == undropped.size(),
+              "collecting the last item removes the world model");
+        auto item_frame =
+            renderer.make_frame_resources(static_cast<std::uint32_t>(item.scene.draw_count()));
+        auto const image = capture(device, renderer, item_frame, item.camera, item.scene,
+                                   {.width = 128, .height = 192},
+                                   {.exposure = 1.2F,
+                                    .encoding = lc1::OutputEncoding::Srgb,
+                                    .transparent_background = true});
+        check(image.output[3] == 0, "item preview background is transparent");
+        bool visible = false;
+        for (std::size_t pixel = 3; pixel < image.output.size(); pixel += 4)
+            visible |= image.output[pixel] == 255;
+        check(visible, "every catalog item has visible 3D geometry");
+    }
+
+    glfwSetWindowSize(window.handle(), 1280, 900);
+    glfwPollEvents();
+    lc1::app::ImGuiLayer imgui{window, loader, instance, device, "runtime/assets"};
+    check(imgui.prepare_swapchain(vk::Format::eR8G8B8A8Unorm, 2, 2),
+          "initial backend creation requires texture registration");
+    auto texture = imgui.register_texture(*portrait_renderer.image().view());
+    lc1::GameUi ui{{}};
+    state.players.at(lc1::PlayerId{1}).pruning_progress = .5F;
+    presentation.set_volume(0);
+    lc1::MusicBrowser music{presentation.audio_context()};
+    ui.start_game();
+    ui.toggle_player_info();
+    auto &io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {1280, 900};
+    io.DeltaTime = 1.0F / 30.0F;
+    lc1::scene::Scene backdrop;
+    backdrop.set_sky(lc1::scene::Sky{.color = {0.01F, 0.015F, 0.02F}});
+    for (int frame = 0; frame < 24; ++frame) {
+        if (frame == 1) {
+            io.AddMousePosEvent(180, 740);
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        }
+        if (frame == 2) {
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            io.AddMousePosEvent(1000, 850);
+        }
+        if (frame == 12) {
+            device.wait_idle();
+            check(imgui.prepare_swapchain(vk::Format::eR8G8B8A8Unorm, 2, 3),
+                  "changed swapchain image count requires texture registration");
+            texture = imgui.register_texture(*portrait_renderer.image().view());
+        }
+        check(!imgui.prepare_swapchain(vk::Format::eR8G8B8A8Unorm, 2, frame < 12 ? 2 : 3),
+              "unchanged swapchain preserves texture registrations");
+        imgui.begin_frame();
+        io.DisplaySize = {1280, 900};
+        ui.update({.world = state,
+                   .player_id = lc1::PlayerId{1},
+                   .presentation = presentation,
+                   .player_view = player_view,
+                   .window = window,
+                   .music = music,
+                   .saves = {},
+                   .current_save = "01",
+                   .character_preview_texture = texture});
+        check(ui.character_preview().has_value(),
+              "open inventory requests a real character preview");
+        auto const request = *ui.character_preview();
+        auto current =
+            request.resource
+                ? presentation.item_preview(*request.resource, request.yaw, request.zoom)
+                : presentation.character_preview(request.character, request.yaw, request.zoom);
+        lc1::one_time_submit(device, [&](lc1::CommandBuffer &commands) {
+            portrait_renderer.record(commands, portrait_frames[frame % 2], current);
+        });
+        imgui.end_frame();
+        auto const image =
+            capture(device, renderer, frames[frame % 2], camera, backdrop,
+                    {.width = 1280, .height = 900}, {}, vk::Format::eR8G8B8A8Unorm, {}, nullptr,
+                    [&](lc1::CommandBuffer &commands, lc1::GpuImage const &target) {
+                        lc1::RenderGraph graph;
+                        graph.import_resource("output.ui_text");
+                        imgui.add_pass(graph, {&target.view(), target.extent()});
+                        check(graph.compile().has_value(), "compile inventory overlay");
+                        graph.execute(commands);
+                    });
+        if (frame == 23) {
+            save_capture(image, "artifacts/inventory.ppm");
+        }
+    }
+    device.wait_idle();
+}
+} // namespace tests::pbr
