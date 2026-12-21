@@ -78,7 +78,7 @@ void giantess_test(lc1::Device const &device)
                           {.exposure = 4, .encoding = lc1::OutputEncoding::Srgb}, lc1::PlayerId{1});
     presentation.update(0, {});
     auto const &giant = world.character(lc1::CharacterId{10});
-    auto &giant_state = *std::ranges::find(state.characters, 10U, &lc1::CharacterSnapshot::keyid);
+    auto &initial_state = *std::ranges::find(state.characters, 10U, &lc1::CharacterSnapshot::keyid);
     auto const &display = presentation.character_model(giant.id().value);
     check(!display.asset->skins().empty(), "giantess retains the imported skin and skeleton");
     auto selected_clip = [&]() -> std::string_view {
@@ -87,31 +87,31 @@ void giantess_test(lc1::Device const &device)
         return display.state.definition().animations()[playback->animation].name;
     };
     check(selected_clip() == "Idle", "stationary giantess breathes in idle");
-    giant_state.moving = true;
+    initial_state.moving = true;
     presentation.update(0, {});
     check(selected_clip() == "Walk", "moving snapshot selects the walk cycle");
-    giant_state.running = true;
+    initial_state.running = true;
     presentation.update(0, {});
     check(selected_clip() == "Run", "running snapshot selects the run cycle");
-    giant_state.moving = false;
-    giant_state.running = false;
-    ++giant_state.nod_sequence;
+    initial_state.moving = false;
+    initial_state.running = false;
+    ++initial_state.nod_sequence;
     presentation.update(0, {});
     check(selected_clip() == "Wave", "action snapshot selects the greeting");
     presentation.update(3, {});
     presentation.update(0, {});
     check(selected_clip() == "Idle", "finished greeting returns to idle");
-    giant_state.crouch_amount = 0.5F;
+    initial_state.crouch_amount = 0.5F;
     presentation.update(0, {});
     check(selected_clip() == "Crouch", "partial crouch selects the baked pose");
     auto const halfway = display.state.playback()->time;
-    giant_state.crouch_amount = 0.25F;
+    initial_state.crouch_amount = 0.25F;
     presentation.update(0, {});
     check(display.state.playback()->time < halfway, "release reverses the crouch pose smoothly");
-    giant_state.crouch_amount = 1;
+    initial_state.crouch_amount = 1;
     presentation.update(0, {});
     check(selected_clip() == "Crouch", "held Ctrl keeps the full crouch pose");
-    giant_state.crouch_amount = 0;
+    initial_state.crouch_amount = 0;
     presentation.update(0, {});
     check(selected_clip() == "Idle", "standing resumes idle without replaying crouch");
 
@@ -144,6 +144,8 @@ void giantess_test(lc1::Device const &device)
               "resetting leg proportions restores the original animated rig");
     }
 
+    auto &giant_state =
+        *std::ranges::find(state.characters, giant.id().value, &lc1::CharacterSnapshot::keyid);
     {
         auto const original_pose = giant_state.pose;
         auto const &model = presentation.character_model(10);
