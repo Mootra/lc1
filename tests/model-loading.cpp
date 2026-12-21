@@ -177,7 +177,11 @@ void files_and_animation()
         correction.children = source.scenes[0].nodes;
         source.scenes[0].nodes = {static_cast<int>(source.nodes.size())};
         source.nodes.push_back(std::move(correction));
-        auto model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source, binary));
+        auto const path = fixture.write(source, binary);
+        auto model = lc1::scene::ModelDefinition::load_from_file(path);
+        auto const durations = lc1::scene::ModelDefinition::load_animation_durations(path);
+        check(durations.at("Move") == model.definition().animations()[0].duration(),
+              "simulation and presentation use the same clip duration");
         check(model.mesh_count() == 1 && model.indices(0).size() == 3, "triangle geometry");
         check(near(model.vertices(0)[1].position, {1, 0, 0}), "strided positions");
         check(near(model.vertices(0)[1].normal, {0, 0, 1}), "strided normals with accessor offset");

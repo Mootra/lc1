@@ -41,12 +41,52 @@ bool loops(CharacterAnimation clip)
 
 } // namespace
 
-std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
-                                                     std::filesystem::path const &asset_root)
+float AnimationMetadata::duration(ModelConfig const &config, std::string const &name)
+{
+    if (name.empty())
+        return 0;
+    if (!config.animations.value().empty()) {
+        for (auto const &clip : config.animations.value())
+            if (clip.name == name) {
+                float duration = 0;
+                for (auto const &channel : clip.channels)
+                    if (!channel.times.empty())
+                        duration = std::max(duration, channel.times.back());
+                return duration;
+            }
+        throw Error("model is missing animation {}", name);
+    }
+    auto const &path = config.path.value();
+    if (!config.nodes.value().empty() || path.empty() || path.starts_with("builtin:") ||
+        path_from_utf8(path).extension() == ".obj")
+        throw Error("model is missing animation {}", name);
+    auto found = durations_.find(path);
+    if (found == durations_.end()) {
+        auto clips = scene::ModelDefinition::load_animation_durations(root_ / path_from_utf8(path));
+        found = durations_.emplace(path, std::move(clips)).first;
+    }
+    auto const clip = found->second.find(name);
+    if (clip == found->second.end())
+        throw Error("model is missing animation {}", name);
+    return clip->second;
+}
+
+std::optional<AnimationMotion> AnimationMetadata::motion(ModelConfig const &config)
+{
+    // Inline hierarchies replace the file's clips and can differ even for identical paths.
+    if (!config.nodes.value().empty())
+        return read_motion(config);
+    ProfileKey key{config.path.value(), config.animation_bindings.value()};
+    if (auto found = profiles_.find(key); found != profiles_.end())
+        return found->second;
+    return profiles_.emplace(std::move(key), read_motion(config)).first->second;
+}
+
+std::optional<AnimationMotion> AnimationMetadata::read_motion(ModelConfig const &config)
 {
     if (config.path.value().empty())
         return std::nullopt;
-    auto path = asset_root / path_from_utf8(config.path.value());
+    auto path = root_ / path_from_utf8(config.path.value());
     path.replace_extension(".motion.yaml");
     if (!std::filesystem::exists(path))
         return std::nullopt;
@@ -62,7 +102,6 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
         throw Error("invalid attack window in {}", path.string());
     AnimationMotion motion{.attack_start = attack_start * combat::swing_duration,
                            .attack_end = attack_end * combat::swing_duration};
-    auto const model = load_configured_model(config, asset_root, CharacterBody{});
     for (auto const &[name, entry] : file->actions) {
         auto const action = rfl::string_to_enum<CharacterAnimation>(name);
         if (!action || *action == CharacterAnimation::Count || !loops(entry.next.value()) ||
@@ -74,10 +113,7 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
         auto const binding = config.animation_bindings.value().find(name);
         auto const &clip =
             binding == config.animation_bindings.value().end() ? entry.clip : binding->second;
-        auto const index = model.definition().find_animation(clip);
-        if (!index)
-            throw Error("model is missing animation {} for {}", clip, name);
-        auto const duration = model.definition().animations()[*index].duration();
+        auto const duration = this->duration(config, clip);
         if (!std::isfinite(duration) || duration <= 0)
             throw Error("animation {} must have a positive duration", clip);
         motion.clips[static_cast<std::size_t>(*action)] = {clip,

@@ -309,9 +309,8 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
     }
     return {std::move(vertices), std::move(indices)};
 }
-} // namespace
 
-ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path const &path)
+tinygltf::Model read_gltf(std::filesystem::path const &path, bool decode_images)
 {
     auto const extension = path.extension();
     if (extension != ".gltf" && extension != ".glb")
@@ -324,9 +323,10 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
                                 .decode = [](auto const &, auto *, void *) { return false; },
                                 .user_data = nullptr});
     loader.SetImageLoader(
-        [embedded](tinygltf::Image *image, int index, std::string *error, std::string *warning,
-                   int width, int height, unsigned char const *bytes, int size, void *) {
-            if (!embedded || image->bufferView < 0)
+        [embedded, decode_images](tinygltf::Image *image, int index, std::string *error,
+                                  std::string *warning, int width, int height,
+                                  unsigned char const *bytes, int size, void *) {
+            if (!decode_images || !embedded || image->bufferView < 0)
                 return true;
             return tinygltf::LoadImageData(image, index, error, warning, width, height, bytes, size,
                                            nullptr);
@@ -348,6 +348,138 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             return !embedded || image.bufferView < 0;
         }))
         throw Error("model textures must be embedded in a GLB bufferView");
+    return source;
+}
+
+struct AnimatedHierarchy {
+    std::vector<ModelNode> nodes;
+    std::vector<std::optional<std::size_t>> mapping;
+    std::vector<AnimationClip> animations;
+};
+
+AnimatedHierarchy import_hierarchy(tinygltf::Model const &source,
+                                   std::vector<std::vector<std::size_t>> const *mesh_indices)
+{
+    // Keep a common identity root outside authored hierarchy and animation targets.
+    std::vector<ModelNode> nodes{{.name = "Import root"}};
+    std::vector<std::optional<std::size_t>> mapping(source.nodes.size());
+    std::vector<int> roots;
+    if (!source.scenes.empty()) {
+        auto const scene_index = source.defaultScene < 0 ? 0 : source.defaultScene;
+        roots = element(source.scenes, scene_index).nodes;
+    }
+    else {
+        std::vector<bool> children(source.nodes.size());
+        for (auto const &node : source.nodes)
+            for (auto const child : node.children) {
+                element(source.nodes, child);
+                children[static_cast<std::size_t>(child)] = true;
+            }
+        for (std::size_t i = 0; i < children.size(); ++i)
+            if (!children[i])
+                roots.push_back(static_cast<int>(i));
+    }
+    std::vector<std::pair<int, std::size_t>> pending;
+    for (auto it = roots.rbegin(); it != roots.rend(); ++it)
+        pending.emplace_back(*it, 0);
+    while (!pending.empty()) {
+        auto const [index, parent] = pending.back();
+        pending.pop_back();
+        auto const &node = element(source.nodes, index);
+        if (mapping[static_cast<std::size_t>(index)])
+            throw Error("glTF nodes contain a cycle or multiple parents");
+        if (!node.weights.empty())
+            throw Error("glTF morph weights are unsupported");
+        auto const imported = nodes.size();
+        mapping[static_cast<std::size_t>(index)] = imported;
+        nodes.push_back(
+            {.name = node.name, .parent_index = parent, .transform = node_transform(node)});
+        if (mesh_indices && node.mesh >= 0) {
+            auto const &primitives = element(*mesh_indices, node.mesh);
+            if (primitives.size() == 1)
+                nodes[imported].mesh_index = primitives.front();
+            else
+                for (auto const mesh : primitives)
+                    nodes.push_back({.name = node.name + "/primitive",
+                                     .parent_index = imported,
+                                     .mesh_index = mesh});
+        }
+        for (auto it = node.children.rbegin(); it != node.children.rend(); ++it)
+            pending.emplace_back(*it, imported);
+    }
+    if (source.scenes.empty() && std::ranges::any_of(mapping, [](auto const &v) { return !v; }))
+        throw Error("glTF hierarchy contains an unreachable cycle");
+
+    std::vector<AnimationClip> animations;
+    for (auto const &animation : source.animations) {
+        AnimationClip clip{.name = animation.name, .channels = {}};
+        for (auto const &channel : animation.channels) {
+            auto const &target = element(source.nodes, channel.target_node);
+            auto const mapped = mapping[static_cast<std::size_t>(channel.target_node)];
+            if (!mapped)
+                continue;
+            if (!target.matrix.empty())
+                throw Error("glTF animation cannot target a matrix node");
+            auto const &sampler = element(animation.samplers, channel.sampler);
+            AnimationChannel imported{
+                .node = *mapped, .times = {}, .values = std::vector<glm::vec3>{}};
+            if (sampler.interpolation == "STEP")
+                imported.interpolation = AnimationChannel::Interpolation::Step;
+            else if (sampler.interpolation != "LINEAR")
+                throw Error("unsupported glTF animation interpolation");
+            if (channel.target_path == "translation")
+                imported.path = AnimationChannel::Path::Translation;
+            else if (channel.target_path == "rotation")
+                imported.path = AnimationChannel::Path::Rotation;
+            else if (channel.target_path == "scale")
+                imported.path = AnimationChannel::Path::Scale;
+            else
+                throw Error("unsupported glTF animation target: {}", channel.target_path);
+            AccessorReader times{source, sampler.input, TINYGLTF_TYPE_SCALAR};
+            times.require_float();
+            bool const rotation = imported.path == AnimationChannel::Path::Rotation;
+            AccessorReader values{source, sampler.output,
+                                  rotation ? TINYGLTF_TYPE_VEC4 : TINYGLTF_TYPE_VEC3};
+            values.require_float();
+            if (times.count() != values.count())
+                throw Error("glTF animation key count mismatch");
+            if (rotation)
+                imported.values = std::vector<glm::quat>{};
+            for (std::size_t i = 0; i < times.count(); ++i) {
+                imported.times.push_back(static_cast<float>(times.read(i)));
+                if (rotation)
+                    std::get<std::vector<glm::quat>>(imported.values)
+                        .emplace_back(values.read(i, 3), values.read(i, 0), values.read(i, 1),
+                                      values.read(i, 2));
+                else
+                    std::get<std::vector<glm::vec3>>(imported.values).push_back(values.vec3(i));
+            }
+            clip.channels.push_back(std::move(imported));
+        }
+        if (!clip.channels.empty())
+            animations.push_back(std::move(clip));
+    }
+    return {std::move(nodes), std::move(mapping), std::move(animations)};
+}
+} // namespace
+
+std::map<std::string, float>
+ModelDefinition::load_animation_durations(std::filesystem::path const &path)
+{
+    auto const source = read_gltf(path, false);
+    auto const hierarchy = import_hierarchy(source, nullptr);
+    std::map<std::string, float> durations;
+    for (auto const &clip : hierarchy.animations) {
+        clip.validate(hierarchy.nodes.size());
+        durations.try_emplace(clip.name, clip.duration());
+    }
+    return durations;
+}
+
+ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path const &path)
+{
+    auto source = read_gltf(path, true);
+    bool const embedded = path.extension() == ".glb";
     EmbeddedMaterials imported_materials;
     if (embedded && !source.materials.empty()) {
         std::vector<std::optional<std::size_t>> image_indices(source.images.size());
@@ -415,105 +547,7 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             meshes.push_back(import_primitive(source, primitive, influences.back()));
         }
     }
-    // Keep a common identity root outside authored hierarchy and animation targets.
-    std::vector<ModelNode> nodes{{.name = "Import root"}};
-    std::vector<std::optional<std::size_t>> mapping(source.nodes.size());
-    std::vector<int> roots;
-    if (!source.scenes.empty()) {
-        auto const scene_index = source.defaultScene < 0 ? 0 : source.defaultScene;
-        roots = element(source.scenes, scene_index).nodes;
-    }
-    else {
-        std::vector<bool> children(source.nodes.size());
-        for (auto const &node : source.nodes)
-            for (auto const child : node.children) {
-                element(source.nodes, child);
-                children[static_cast<std::size_t>(child)] = true;
-            }
-        for (std::size_t i = 0; i < children.size(); ++i)
-            if (!children[i])
-                roots.push_back(static_cast<int>(i));
-    }
-    std::vector<std::pair<int, std::size_t>> pending;
-    for (auto it = roots.rbegin(); it != roots.rend(); ++it)
-        pending.emplace_back(*it, 0);
-    while (!pending.empty()) {
-        auto const [index, parent] = pending.back();
-        pending.pop_back();
-        auto const &node = element(source.nodes, index);
-        if (mapping[static_cast<std::size_t>(index)])
-            throw Error("glTF nodes contain a cycle or multiple parents");
-        if (!node.weights.empty())
-            throw Error("glTF morph weights are unsupported");
-        auto const imported = nodes.size();
-        mapping[static_cast<std::size_t>(index)] = imported;
-        nodes.push_back(
-            {.name = node.name, .parent_index = parent, .transform = node_transform(node)});
-        if (node.mesh >= 0) {
-            auto const &primitives = element(mesh_indices, node.mesh);
-            if (primitives.size() == 1)
-                nodes[imported].mesh_index = primitives.front();
-            else
-                for (auto const mesh : primitives)
-                    nodes.push_back({.name = node.name + "/primitive",
-                                     .parent_index = imported,
-                                     .mesh_index = mesh});
-        }
-        for (auto it = node.children.rbegin(); it != node.children.rend(); ++it)
-            pending.emplace_back(*it, imported);
-    }
-    if (source.scenes.empty() && std::ranges::any_of(mapping, [](auto const &v) { return !v; }))
-        throw Error("glTF hierarchy contains an unreachable cycle");
-
-    std::vector<AnimationClip> animations;
-    for (auto const &animation : source.animations) {
-        AnimationClip clip{.name = animation.name, .channels = {}};
-        for (auto const &channel : animation.channels) {
-            auto const &target = element(source.nodes, channel.target_node);
-            auto const mapped = mapping[static_cast<std::size_t>(channel.target_node)];
-            if (!mapped)
-                continue;
-            if (!target.matrix.empty())
-                throw Error("glTF animation cannot target a matrix node");
-            auto const &sampler = element(animation.samplers, channel.sampler);
-            AnimationChannel imported{
-                .node = *mapped, .times = {}, .values = std::vector<glm::vec3>{}};
-            if (sampler.interpolation == "STEP")
-                imported.interpolation = AnimationChannel::Interpolation::Step;
-            else if (sampler.interpolation != "LINEAR")
-                throw Error("unsupported glTF animation interpolation");
-            if (channel.target_path == "translation")
-                imported.path = AnimationChannel::Path::Translation;
-            else if (channel.target_path == "rotation")
-                imported.path = AnimationChannel::Path::Rotation;
-            else if (channel.target_path == "scale")
-                imported.path = AnimationChannel::Path::Scale;
-            else
-                throw Error("unsupported glTF animation target: {}", channel.target_path);
-            AccessorReader times{source, sampler.input, TINYGLTF_TYPE_SCALAR};
-            times.require_float();
-            bool const rotation = imported.path == AnimationChannel::Path::Rotation;
-            AccessorReader values{source, sampler.output,
-                                  rotation ? TINYGLTF_TYPE_VEC4 : TINYGLTF_TYPE_VEC3};
-            values.require_float();
-            if (times.count() != values.count())
-                throw Error("glTF animation key count mismatch");
-            if (rotation)
-                imported.values = std::vector<glm::quat>{};
-            for (std::size_t i = 0; i < times.count(); ++i) {
-                imported.times.push_back(static_cast<float>(times.read(i)));
-                if (rotation)
-                    std::get<std::vector<glm::quat>>(imported.values)
-                        .emplace_back(values.read(i, 3), values.read(i, 0), values.read(i, 1),
-                                      values.read(i, 2));
-                else
-                    std::get<std::vector<glm::vec3>>(imported.values).push_back(values.vec3(i));
-            }
-            clip.channels.push_back(std::move(imported));
-        }
-        if (!clip.channels.empty())
-            animations.push_back(std::move(clip));
-    }
+    auto [nodes, mapping, animations] = import_hierarchy(source, &mesh_indices);
     // Validate even unused skin records at the file boundary.
     std::vector<Skin> skins;
     for (auto const &skin : source.skins) {

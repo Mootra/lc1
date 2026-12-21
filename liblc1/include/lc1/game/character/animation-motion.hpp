@@ -4,6 +4,7 @@
 
 #include <array>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 
@@ -37,7 +38,26 @@ struct AnimationMotion {
     }
 };
 
-std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
-                                                     std::filesystem::path const &asset_root);
+// One cache per world load. Characters copy resolved values and own their playback clocks.
+class AnimationMetadata {
+  public:
+    explicit AnimationMetadata(std::filesystem::path const &root) : root_(root) {}
+
+    void clear()
+    {
+        durations_.clear();
+        profiles_.clear();
+    }
+
+    float duration(ModelConfig const &config, std::string const &name);
+    std::optional<AnimationMotion> motion(ModelConfig const &config);
+
+  private:
+    std::optional<AnimationMotion> read_motion(ModelConfig const &config);
+    std::filesystem::path root_;
+    std::map<std::string, std::map<std::string, float>> durations_;
+    using ProfileKey = std::pair<std::string, std::map<std::string, std::string>>;
+    std::map<ProfileKey, std::optional<AnimationMotion>> profiles_;
+};
 
 } // namespace lc1

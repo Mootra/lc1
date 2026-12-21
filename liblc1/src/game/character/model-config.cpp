@@ -165,29 +165,6 @@ std::string ModelConfig::animation_name(CharacterAnimation action) const
     }
 }
 
-float configured_animation_duration(ModelConfig const &config, std::string const &name,
-                                    std::filesystem::path const &asset_root)
-{
-    if (name.empty())
-        return 0;
-    if (!config.animations.value().empty()) {
-        for (auto const &clip : config.animations.value())
-            if (clip.name == name) {
-                float duration = 0;
-                for (auto const &channel : clip.channels)
-                    if (!channel.times.empty())
-                        duration = std::max(duration, channel.times.back());
-                return duration;
-            }
-        throw Error("model is missing animation {}", name);
-    }
-    auto const model = load_configured_model(config, asset_root, CharacterBody{});
-    auto const index = model.definition().find_animation(name);
-    if (!index)
-        throw Error("model is missing animation {}", name);
-    return model.definition().animations()[*index].duration();
-}
-
 void validate_model_config(ModelConfig const &config)
 {
     auto const &material = config.material.value();

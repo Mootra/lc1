@@ -108,7 +108,7 @@ class GameWorld {
     Character *character_by_id(std::uint32_t keyid, std::string_view what) const;
     Character *find_interaction_target(Character &actor, std::span<Character *const> nearby) const;
 
-    std::filesystem::path asset_root_;
+    AnimationMetadata animation_metadata_;
     Continent continent_;
     std::vector<Tree> trees_;
     std::vector<OreNode> ore_nodes_;

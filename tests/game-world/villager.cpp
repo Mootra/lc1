@@ -115,6 +115,32 @@ void villager_activity(std::filesystem::path const &runtime,
     auto const &profile = villager.animation_motion();
     check(profile.has_value(), "villager loads its motion profile");
     auto const motion = *profile;
+    // A second binding must reuse the clip table without inheriting the first actor's choice.
+    {
+        auto config = villager.model_config();
+        auto const source = runtime / "assets" / config.path.value();
+        auto const local = save.directory() / "actor.glb";
+        auto const sidecar = save.directory() / "actor.motion.yaml";
+        std::filesystem::copy_file(source, local);
+        std::filesystem::copy_file(std::filesystem::path{source}.replace_extension(".motion.yaml"),
+                                   sidecar);
+        config.path = "actor.glb";
+        lc1::AnimationMetadata metadata{save.directory()};
+        auto const original = metadata.motion(config).value();
+        std::filesystem::remove(local);
+        auto const &walk = original[CharacterAnimation::Walk];
+        config.animation_bindings.value()["Attack"] = walk.name;
+        auto const rebound = metadata.motion(config).value();
+        check(rebound[CharacterAnimation::Attack].name == walk.name &&
+                  rebound[CharacterAnimation::Attack].duration == walk.duration,
+              "another binding resolves against the same imported clips");
+        std::filesystem::remove(sidecar);
+        check(metadata.motion(config).has_value(),
+              "a repeated binding reuses its resolved profile");
+        metadata.clear();
+        check(!metadata.motion(config), "a new load observes removed motion data");
+    }
+
     constexpr auto action_count = static_cast<std::size_t>(CharacterAnimation::Action);
     std::bitset<action_count> seen;
     for (std::size_t slot = 0; slot < seen.size(); ++slot) {

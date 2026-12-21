@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -22,6 +23,8 @@ class ModelDefinition {
     class Source;
     static Source load_from_file(std::filesystem::path const &path);
     static Source load_from_obj(std::filesystem::path const &path);
+    // Reads active glTF clips without decoding textures or building meshes and skins.
+    static std::map<std::string, float> load_animation_durations(std::filesystem::path const &path);
     static Source load_from_gltf(std::filesystem::path const &path);
 
     ModelDefinition(std::size_t mesh_count, std::vector<ModelNode> nodes,

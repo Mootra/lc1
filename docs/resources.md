@@ -149,6 +149,12 @@ GLB 导入按 primitive 保留 PBR 材质和对应的内嵌贴图，从 `bufferV
 `ModelConfig::asset()` 提取 `ModelAssetConfig`，供 `ModelResources` 加载和复用 GPU 资源。路径、变换、材质、节点、动画定义和 `first_person_hidden_nodes` 参与比较，后者会改变蒙皮索引排列。
 相机偏移、挂点名、动作绑定和 `motion_profile` 属于实例使用的绑定信息，不影响资源共享。
 
+`GameWorld` 在装配角色、生成 NPC 和读取武器动作时共用 `AnimationMetadata`。每次 load 清空 cache。
+外部 glTF 的 clip 时长按模型路径复用。simulation 与完整 import 使用同一套 scene 层级和 animation channel 解析规则，
+读取时跳过纹理解码、mesh 和 skin 构建，只保留时长表。presentation 仍单独读取模型并上传 GPU 资源。
+同一路径与相同 `animation_bindings` 复用解析后的 motion profile，角色各自保存播放进度。
+显式 nodes 替换了文件中的层级，使用记录自身的 clips，不按文件路径共享。
+
 占位几何另外按身体尺寸区分，YAML 外部贴图按规范路径和色彩空间共享，并逐槽覆盖 GLB 贴图。
 刚性模型的 CPU 几何在 GpuModel 构造返回前释放；蒙皮资产保留绑定姿态几何和权重；
 在 Scene 中为每个角色创建独立 `ModelState`，游戏层只保存借用指针。

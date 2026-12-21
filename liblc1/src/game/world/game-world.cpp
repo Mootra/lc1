@@ -20,16 +20,15 @@
 
 namespace lc1 {
 namespace {
-void resolve_character_motion(CharacterInit &config, std::filesystem::path const &asset_root)
+void resolve_character_motion(CharacterInit &config, AnimationMetadata &metadata)
 {
-    config.animation_motion = load_animation_motion(config.model, asset_root);
+    config.animation_motion = metadata.motion(config.model);
     config.attack_animation_duration =
         config.animation_motion &&
                 (*config.animation_motion)[CharacterAnimation::Attack].duration > 0
             ? (*config.animation_motion)[CharacterAnimation::Attack].duration
-            : configured_animation_duration(config.model,
-                                            config.model.animation_name(CharacterAnimation::Attack),
-                                            asset_root);
+            : metadata.duration(config.model,
+                                config.model.animation_name(CharacterAnimation::Attack));
 }
 
 } // namespace
@@ -37,7 +36,7 @@ void resolve_character_motion(CharacterInit &config, std::filesystem::path const
 GameWorld::GameWorld(Save const &save, std::filesystem::path const &dialog_catalog,
                      std::filesystem::path const &asset_root,
                      std::span<ContinentBlock const> spawn_blocks)
-    : asset_root_(asset_root), continent_(Continent::load(save.continent(), spawn_blocks)),
+    : animation_metadata_(asset_root), continent_(Continent::load(save.continent(), spawn_blocks)),
       dialogs_(dialog_catalog)
 {
     load(save);
@@ -69,6 +68,7 @@ void GameWorld::load(Save const &save)
     character_roster_.clear();
     retired_character_ids_.clear();
     characters_.clear();
+    animation_metadata_.clear();
     parties_.clear();
     weapons_.clear();
     equipments_.clear();
@@ -153,8 +153,8 @@ void GameWorld::build_world(Save const &save)
     for (auto const &entry : save.weapons()) {
         auto const &record = entry.second;
         std::unique_ptr<Weapon> weapon;
-        auto const duration = configured_animation_duration(
-            record.model.value(), record.model.value().action_animation.value(), asset_root_);
+        auto const duration = animation_metadata_.duration(
+            record.model.value(), record.model.value().action_animation.value());
         WeaponProperty const property{.attack = record.attack,
                                       .range = record.range,
                                       .attack_duration =
@@ -205,7 +205,7 @@ void GameWorld::build_world(Save const &save)
         };
         config.base_walk_speed = record.base_walk_speed.value();
         config.run_speed_bonus = record.run_speed_bonus.value();
-        resolve_character_motion(config, asset_root_);
+        resolve_character_motion(config, animation_metadata_);
         for (auto const &slot : record.equipment)
             config.equipment[slot.first] = equipments_.at(slot.second).get();
         if (record.main_hand)
@@ -248,7 +248,7 @@ Character &GameWorld::spawn_npc(std::uint32_t party_id, CharacterInit config, sc
     if (retired_character_ids_.contains(config.keyid))
         throw Error("character keyid {} was already removed from this world", config.keyid);
     config.party = &party;
-    resolve_character_motion(config, asset_root_);
+    resolve_character_motion(config, animation_metadata_);
     auto character = std::make_unique<Character>(continent_, pose, std::move(config));
     auto &npc = *character;
     auto controller = std::make_unique<IdleAiCharacterController>(
