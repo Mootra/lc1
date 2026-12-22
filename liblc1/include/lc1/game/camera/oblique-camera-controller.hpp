@@ -12,7 +12,7 @@ class FpsCamera;
 // Inputs are finite; update/pan use nonnegative simulation time validated by GameWorld.
 class ObliqueCameraController {
   public:
-    explicit ObliqueCameraController(glm::vec3 player_position);
+    explicit ObliqueCameraController(glm::vec3 player_position, float map_span = 0);
 
     void toggle_lock();
 

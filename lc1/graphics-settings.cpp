@@ -4,11 +4,18 @@
 #include <cmath>
 #include <fstream>
 #include <imgui.h>
+#include <rfl/DefaultIfMissing.hpp>
 #include <rfl/yaml.hpp>
 
 namespace lc1::app {
 void validate_graphics_settings(GraphicsSettings const &s)
 {
+    for (float value : {s.water_absorption, s.water_scattering, s.water_waves, s.water_foam,
+                        s.water_caustics, s.water_mist})
+        if (!(value >= 0 && value <= 3))
+            throw Error("invalid water intensity");
+    if (s.water_bounces < 1 || s.water_bounces > 3 || s.water_steps > 8)
+        throw Error("invalid water ray budget");
     if (!std::isfinite(s.render_scale) || s.render_scale < 0.5F || s.render_scale > 1.0F ||
         (s.msaa != 1 && s.msaa != 2 && s.msaa != 4) || s.shadow_samples < 1 ||
         s.shadow_samples > 32 || s.gi_rays < 8 || s.gi_rays > 64 ||
@@ -23,7 +30,8 @@ GraphicsPresets read_graphics_presets(std::filesystem::path const &path)
     std::ifstream stream{path};
     if (!stream)
         throw Error("cannot read graphics presets {}", path.string());
-    auto values = rfl::yaml::read<GraphicsPresets, rfl::NoExtraFields>(stream);
+    auto values =
+        rfl::yaml::read<GraphicsPresets, rfl::NoExtraFields, rfl::DefaultIfMissing>(stream);
     if (!values)
         throw Error("invalid graphics presets: {}", values.error().what());
     if (!values->contains(default_graphics_preset))
@@ -41,7 +49,8 @@ GraphicsSettings read_graphics_settings(std::filesystem::path const &path,
     std::ifstream stream{path};
     if (!stream)
         throw Error("cannot read graphics settings {}", path.string());
-    auto value = rfl::yaml::read<GraphicsSettings, rfl::NoExtraFields>(stream);
+    auto value =
+        rfl::yaml::read<GraphicsSettings, rfl::NoExtraFields, rfl::DefaultIfMissing>(stream);
     if (!value)
         throw Error("invalid graphics settings: {}", value.error().what());
     validate_graphics_settings(*value);
@@ -117,6 +126,25 @@ bool graphics_settings_ui(GraphicsSettings &draft, GraphicsSettings const &activ
                          "6.25%\0"))
             draft.gi_update_divisor = 1U << divisor;
         ImGui::EndDisabled();
+        if (ImGui::CollapsingHeader("Water")) {
+            int bounces = draft.water_bounces, steps = draft.water_steps;
+            if (ImGui::SliderInt("Water interfaces", &bounces, 1, 3, "%d",
+                                 ImGuiSliderFlags_AlwaysClamp))
+                draft.water_bounces = bounces;
+            if (ImGui::SliderInt("Scattering samples", &steps, 0, 8, "%d",
+                                 ImGuiSliderFlags_AlwaysClamp))
+                draft.water_steps = steps;
+            auto intensity = [](char const *name, float &value) {
+                ImGui::SliderFloat(name, &value, 0, 3, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            };
+            intensity("Absorption", draft.water_absorption);
+            intensity("Scattering", draft.water_scattering);
+            intensity("Ripples", draft.water_waves);
+            intensity("Foam", draft.water_foam);
+            intensity("Caustics", draft.water_caustics);
+            intensity("Spray mist", draft.water_mist);
+            ImGui::Checkbox("Wet banks", &draft.wet_banks);
+        }
         ImGui::Checkbox("Clouds", &draft.clouds);
         ImGui::BeginDisabled(!draft.clouds);
         int view_steps = static_cast<int>(draft.cloud_view_steps);

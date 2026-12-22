@@ -10,6 +10,7 @@
 #include <rfl/yaml.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -455,6 +456,9 @@ void save_round_trip()
     // Move the player and transfer an ordinary member between two parties.
     auto &player_state = *std::ranges::find(data.characters, 1, &lc1::SerializedCharacter::keyid);
     player_state.x = 12.5F;
+    // The next representable height above 2.7 is a real stair top. Rounding
+    // down by even one ULP makes a valid pose intersect its supporting step.
+    player_state.y = std::nextafter(2.7F, 3.F);
     auto &example = *std::ranges::find(data.characters, 2, &lc1::SerializedCharacter::keyid);
     example.patrol = false;
     auto &recruit = *std::ranges::find(data.characters, 100025, &lc1::SerializedCharacter::keyid);
@@ -477,6 +481,8 @@ void save_round_trip()
               std::ranges::contains(saved.parties().at(1).members, 100025U) &&
               !std::ranges::contains(saved.parties().at(3).members, 100025U),
           "replacement save restores both sides of recruitment and UTF-8 names");
+    check(saved.characters().at(1).y == player_state.y,
+          "a character on a stair reloads at the exact supporting height");
     check(saved.characters().at(1).x == 12.5F && !saved.characters().at(2).patrol,
           "replacement save keeps movement and the stopped patrol");
 
@@ -732,8 +738,8 @@ void invalid_continents()
 {
     check_rejected("unknown-continent", "continent.yaml", "id: missing\nversion: 1\n",
                    "unknown continent id");
-    check_rejected("unknown-continent-version", "continent.yaml", "id: present\nversion: 2\n",
-                   "unsupported continent");
+    check_rejected("unknown-continent-version", "continent.yaml",
+                   "id: present\nversion: 4294967295\n", "unsupported continent");
     check_rejected("missing-continent-version", "continent.yaml", "id: present\n",
                    "cannot read save file");
 }

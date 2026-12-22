@@ -5,8 +5,8 @@
 
 - `ContinentView` 在加载时准备首批地形。后续 streaming 由 worker 生成 geometry、分配 Buffer 并用独立 command pool 录制 copy。
   只有渲染线程向 graphics queue 提交。提交后即可替换 Scene 实例，同一队列上的 copy barrier 保证后续绘制能读到新数据。
-  每次最多一批上传在途。旧地面、草丛、staging 和 command pool 保留到该批 fence 完成，帧内只轮询，析构时等待未完成的上传和后台任务。
-  加载范围与编辑规则见[大陆设计](continent.md#可编辑地形)。
+  每次最多一批上传在途。旧地面、建筑、植被、staging 和 command pool 保留到该批 fence 完成，帧内只轮询，析构时等待未完成的上传和后台任务。
+  固定实例由 WorldPresentation 注册。动态地形和建筑由 ContinentView 在同一个 Scene 内增删，切换时借用的 GPU 资产随上传批次退役。见[地形区块](continent.md#地形区块)。
 - 会话装配时，`ModelResources` 按 `ModelAssetConfig` 去重，最多并行导入四份外部角色模型。
   后台任务持有配置、路径和体型副本。渲染线程按角色装配顺序接收 CPU 数据、加载外部材质贴图并上传 GPU。
   `[model] imported` 记录后台导入时间，`[model] ready` 记录渲染线程等待和装配耗时，两者可能重叠。
@@ -49,6 +49,22 @@ AVIF、BMP、TIFF、ICO 和 SVG 图片交给 Git LFS（扩展名不区分大小�
 本次接入不重写历史：既有文档图片从新提交开始使用 LFS，旧提交中的普通 Git blob 保留。
 原始资源与运行时派生资源一并跟踪；修改兰博原始 GLB 后需执行 `scripts/prepare-rumble.py`，
 将原文件、派生 GLB 和贴图在同一提交中更新。CI 在检出后下载测试所需的 LFS 文件。
+
+## 建筑模型
+
+[buildings.yaml](../runtime/presentation/buildings.yaml) 将地基的模型名映射到 GLB，共用一套 PBR 贴图。`BuildingModels` 按地基边界、朝向和檐高放置实例，单独缩放 `Roof` 节点以匹配屋脊高度。水车使用 `MillWheel` 锚点。建筑碰撞与坍塌仍按地基编号和地图体块处理。
+
+在安装 NumPy 的 Python 环境下运行 `python tools/assets/village.py` 可从仓库内的 Modular Village ZIP 重建模型和 YAML。重建贴图另需 Pillow，运行 `python tools/assets/village_materials.py <缓存目录>` 从 Poly Haven 获取原始贴图。正常构建直接读取 Git LFS 中的生成资源。
+
+## 野外树木
+
+`WorldPresentation` 加载一次 [trees.yaml](../runtime/presentation/trees.yaml)。`TreeModels::forest` 直接使用 `standing[0]` 作为近景树，和未砍伐的树共享 `ModelResources` 中的模型、材质和 BLAS。每个实例只保存变换和显示状态。后台地形任务只生成放置数据，渲染线程按观察点距离增删 Scene 实例，按镜头距离选择细节。卸载 Chunk 时同时移除对应树木。
+
+对原尺寸树，`full_detail_distance` 内使用原始 GLB。随后依次选择 `forest_lods` 中覆盖当前距离的模型，镜头拉得更远时保留最后一档，直到树木离开观察点的显示范围。各档距离以米为单位，随树高等比缩放。砍伐、倒木和树桩仍由 `TreePresentation` 根据存档状态选择模型。
+
+更新 `oak.glb` 后，在仓库根目录运行 `uv run --with numpy --with pillow --with meshoptimizer==0.2.30a0 tools/assets/oak_lods.py`。
+脚本从原树干和枝条简化网格，将树皮颜色烘入顶点，按原树冠中的叶片位置、朝向与颜色选取样本，并补偿稀疏采样损失的叶面积。
+三个派生 GLB 和原模型一起由 Git LFS 管理。运行和正常构建不需要这些 Python 依赖。
 
 ## 持久渲染场景
 
@@ -284,7 +300,7 @@ GPU 目标 `lc1_pbr_tests` 增加共享网格的多节点动画回读，检查�
 
 ### GI 网格读取
 
-`GpuMesh` 暴露已有顶点/索引缓冲的只读 GPU 地址、索引步长和三角形数，供 DDGI 命中着色使用，
+`GpuMesh` 暴露已有顶点/索引缓冲的只读 GPU 地址、索引步长和三角形数，供 DDGI 与水面命中着色使用，
 不复制网格或延长 CPU 几何寿命。上传屏障同时覆盖片元阶段的物理地址读取。
 16 位索引缓冲分配到四字节边界，shader 以 32 位字读取并取半字，避免要求额外的 shaderInt16 feature；
 三角形索引和光栅绘制数量不变。地址和借用的有效期与对应 mesh 一致，必须活到提交完成。
@@ -292,7 +308,7 @@ GPU 目标 `lc1_pbr_tests` 增加共享网格的多节点动画回读，检查�
 `GpuMesh` 上传静态顶点、更新帧槽蒙皮顶点时同时保留局部空间包围盒，不保留整份静态 CPU 顶点。
 人物面板用各网格包围盒与当前节点变换计算人物及装备的整体范围，自动取景；预览资产仍借用原有 GPU 模型。
 
-静态 mesh 的 BLAS 延迟到首个 ray-query consumer 录制时构建。画质设置关闭所有 ray-query consumer 后，
+静态 mesh 的 BLAS 延迟到首个 ray-query consumer 录制时构建。阴影和 DDGI 都关闭且没有可见水面时，
 动态 vertex 上传继续执行，BLAS/TLAS 不再更新；已有 allocations 保留供重新开启使用。设置与 pass 依赖见
 [RenderGraph](render-graph.md#graphics-settings)。
 
@@ -303,4 +319,6 @@ GPU 目标 `lc1_pbr_tests` 增加共享网格的多节点动画回读，检查�
 
 `FrameResources` 在自身 fence 完成后复用可见水块的 mapped Buffer。相同数据仍在该位置时跳过上传，容量不足时仅替换当前 slot 的 Buffer。
 `ObjectData` 携带 Buffer device address、层号、行宽、层数、插值进度和波纹时间。普通物体行宽为零，不读取水位数据。
-水面接收光照但不加入 TLAS。visibility pass 保留水下的不透明 receiver，HDR 阶段调用 `frame_uniforms.slang` 计算水面位置、法线和水深。
+`WaterField` 是跨块的只读水位表。以 0.25 m 格点 XZ 为键，线性探测同一列内离查询位置最近的水层。
+每项保存水位、湿度、水平速度、水深和底面。退水痕迹仅参与岸边着色。每个 frame slot 在快照变化时上传一次并复用 Buffer。
+水面查询场景但自身不加入 TLAS。DDGI 和水面共用当前帧的 `ray_geometry`，表项按 TLAS 的原始 draw ID 查找顶点、索引和材质。visibility pass 保留水下的不透明 receiver，HDR 阶段调用 `frame_uniforms.slang` 计算水面位置、法线和水深。

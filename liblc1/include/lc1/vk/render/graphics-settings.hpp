@@ -18,6 +18,15 @@ struct GraphicsSettings {
     bool bloom = true;
     bool vsync = false;
     std::uint32_t fps_limit = 0;
+    std::uint32_t water_bounces = 2;
+    std::uint32_t water_steps = 3;
+    float water_absorption = 1;
+    float water_scattering = 0.14F;
+    float water_waves = 1;
+    float water_foam = 1;
+    float water_caustics = 1;
+    float water_mist = 1;
+    bool wet_banks = true;
     bool operator==(GraphicsSettings const &) const = default;
 };
 } // namespace lc1

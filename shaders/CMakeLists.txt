@@ -36,7 +36,7 @@ function(add_slang_shaders target)
         set(spv ${CMAKE_CURRENT_BINARY_DIR}/${name}.spv)
 
         set(shader_capabilities)
-        if(name STREQUAL "ddgi-trace")
+        if(name STREQUAL "ddgi-trace" OR name STREQUAL "water")
             list(APPEND shader_capabilities -capability spvShaderNonUniformEXT)
         endif()
         add_custom_command(
@@ -97,6 +97,7 @@ set_target_properties(descriptor_heap_bulk_test_shader PROPERTIES
 
 add_slang_shaders(shaders
     shader.slang
+    water.slang
     clouds.slang
     clouds-composite.slang
     ddgi-emitter-prepare.slang

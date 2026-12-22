@@ -68,7 +68,7 @@ void daily_routine()
 {
     TestSaveSlot slot;
     auto data = lc1::Save{slot.directory()}.data();
-    auto const map = lc1::Continent::make_present();
+    auto const map = lc1::Continent::load(data.continent);
     auto const &routine = map.routines().at("daily_200");
     auto worker = data.characters.front();
     worker.keyid = 200;

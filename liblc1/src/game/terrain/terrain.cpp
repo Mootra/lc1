@@ -2,6 +2,7 @@
 #include "density.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
+#include "lc1/game/terrain/ground-noise.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -216,7 +217,9 @@ void settle(std::span<glm::ivec3 const> modified, bool cut, float bottom, auto c
 float Terrain::relief(Continent const &continent, glm::vec2 point)
 {
     float height = 0;
-    for (auto const &hill : continent.hills()) {
+    auto const &chunk = continent.chunk_at(point);
+    for (auto index : chunk.hills) {
+        auto const &hill = continent.hills()[index];
         if (height >= hill.peak)
             continue;
         auto const &end = hill.end ? *hill.end : hill.center;
@@ -238,7 +241,27 @@ float Terrain::relief(Continent const &continent, glm::vec2 point)
         if (hill.end) {
             float const distance = std::sqrt(squared);
             float profile = 1.F - glm::smoothstep(hill.crest, hill.radius, distance);
-            if (hill.ruggedness > 0) {
+            if (hill.erosion_scale > 0 && hill.ruggedness > 0) {
+                // Displace the spine and branch its gullies on the scale of
+                // the range. Taper to zero inside the authored footprint.
+                auto const p =
+                    point / hill.erosion_scale + glm::vec2{float(continent.seed() % 997), 0};
+                auto noise = [](glm::vec2 v) { return 2.F * ground_noise(v, 4096) - 1.F; };
+                auto const warp = glm::vec2{noise(p), noise(p + glm::vec2{37, 83})};
+                auto q = p + .37F * warp;
+                float folds = 0;
+                for (float amplitude : {.26F, .13F, .065F, .0325F}) {
+                    float const ridge = 1.F - std::abs(noise(q));
+                    folds += amplitude * ridge * ridge;
+                    q = glm::vec2(1.76F * q.x + 1.32F * q.y, 1.76F * q.y - 1.32F * q.x) +
+                        glm::vec2{43, 71};
+                }
+                float const axis = glm::length(offset / hill.radius + .34F * warp);
+                float const taper = 1.F - glm::smoothstep(.14F, 1.F, distance / hill.radius);
+                float const spine = std::max(0.F, 1.F - axis);
+                profile = taper * glm::mix(profile, spine * (.5F + folds), hill.ruggedness);
+            }
+            else if (hill.ruggedness > 0) {
                 // Carve oblique gullies inside the existing footprint, with sharper summits.
                 auto const q = point + glm::vec2{float(continent.seed() % 997), 0};
                 float const folds = std::abs(std::sin(q.x * 0.023F + q.y * 0.039F +
@@ -269,8 +292,9 @@ float Terrain::relief(Continent const &continent, glm::vec2 point)
                               .72F * std::sin(p.x * .8F + p.y * .43F));
         }
     }
-    for (auto const &r : continent.rivers()) {
-        float const extent = r.radius + std::min(r.elevations.x * .28F, 26.F);
+    for (auto index : chunk.rivers) {
+        auto const &r = continent.rivers()[index];
+        float const extent = r.valley_radius();
         if (point.x < std::min(r.from.x, r.to.x) - extent ||
             point.x > std::max(r.from.x, r.to.x) + extent ||
             point.y < std::min(r.from.y, r.to.y) - extent ||

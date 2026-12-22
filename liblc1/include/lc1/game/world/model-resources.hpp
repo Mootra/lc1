@@ -11,6 +11,8 @@
 namespace lc1 {
 struct CharacterSnapshot;
 
+std::array<glm::vec3, 2> model_bounds(scene::Model const &model);
+
 // Device outlives the cache. All returned models borrow assets until session teardown.
 class ModelResources {
   public:

@@ -52,12 +52,18 @@ void GameWorld::load(Save const &save)
     auto lookup = [this](CharacterId id) -> Character & { return character(id); };
     std::map<std::uint32_t, std::unique_ptr<AiCharacterController>> patrol_controllers;
     std::map<std::uint32_t, std::string> patrols;
+    // Resolve live bindings so a control transfer also moves the high-frequency area.
+    auto near_player = [this](glm::vec3 point) {
+        return std::ranges::any_of(players_, [&](auto const &entry) {
+            return glm::distance(entry.second.character->position(), point) <= 320.F;
+        });
+    };
     for (auto const &binding : save.ambient_patrols()) {
         auto const &record = save.characters().at(binding.character);
         patrol_controllers.emplace(
-            binding.character,
-            demo::make_ambient_controller(continent_, binding.route, dialogs_, lookup,
-                                          {record.x, record.y, record.z}, local_hour_));
+            binding.character, demo::make_ambient_controller(continent_, binding.route, dialogs_,
+                                                             lookup, {record.x, record.y, record.z},
+                                                             local_hour_, near_player));
         patrols.emplace(binding.character, binding.route);
     }
     terrain_ = save.terrain();

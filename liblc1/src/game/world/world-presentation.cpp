@@ -49,11 +49,18 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
       white_{device, Image::load_from_file(asset_root / "textures/prototype-white.png"),
              TextureColorSpace::Srgb},
       resources_(device, asset_root, world.characters),
-      continent_view_{device, white_, continent, world.player(observer).pose.position()},
+      tree_models_(TreeModels::load(presentation_root / "trees.yaml")),
+      continent_view_{
+          device,
+          white_,
+          continent,
+          world.player(observer).pose.position(),
+          tree_models_.forest(resources_),
+          BuildingModels::load(presentation_root / "buildings.yaml", continent, resources_)},
       environment_(EnvironmentDefinition::load(presentation_root / "maps.yaml", continent)),
       particles_(ParticleEffects::load(presentation_root / "effects.yaml")),
       items_(presentation_root / "items.yaml", *world.definitions, resources_),
-      trees_(presentation_root / "trees.yaml", world.trees, scene_, resources_, items_),
+      trees_(tree_models_, world.trees, scene_, resources_, items_),
       ore_(world.ore_nodes, scene_, items_), characters_(world, observer), output_(output),
       audio_(environment_.definition(), asset_root)
 {
@@ -71,7 +78,7 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
     if (debug_showcase)
         showcase_.emplace(device, continent).attach(scene_, lights_);
 
-    update_scene(0, false);
+    update_scene(0, {});
 
     spdlog::info("[presentation] ready characters={} model_resources={} draws={}",
                  world.characters.size(), resources_.size(), scene_.draw_count());
@@ -107,16 +114,17 @@ scene::Scene const &WorldPresentation::scene() const
     return scene_;
 }
 
-void WorldPresentation::update_scene(float delta_seconds, bool first_person)
+void WorldPresentation::update_scene(float delta_seconds, WorldPresentationInput const &input)
 {
     auto const position = world_->player(observer_).pose.position();
-    continent_view_.stream(scene_, world_->terrain, terrain_models_, position);
+    continent_view_.stream(scene_, world_->terrain, terrain_models_,
+                           input.map_focus.value_or(position), input.camera_position);
 
     continent_view_.sync_water(scene_, world_->water, delta_seconds);
     items_.update(scene_, position, world_->dropped_items);
     ore_.update(world_->ore_nodes);
     trees_.update(world_->trees);
-    characters_.update_instances(first_person);
+    characters_.update_instances(input.first_person);
     auto const select = [this](scene::SceneLight &light) {
         light.enabled = lighting_mode_ == 0 ||
                         (lighting_mode_ <= 4 && light.parameters.type == lighting_mode_ - 1);
@@ -132,6 +140,7 @@ void WorldPresentation::update_scene(float delta_seconds, bool first_person)
         if (world_->water->raining)
             particles_.rain(position, *continent_);
         particles_.rapids(world_->water->rapids, position);
+        particles_.mist(world_->water->impacts, position);
         for (auto spring : world_->water->springs)
             particles_.spring(spring);
     }
@@ -219,7 +228,7 @@ void WorldPresentation::update(float delta_seconds, WorldPresentationInput const
     characters_.prepare_animation();
     scene_.update_animations(delta_seconds);
     characters_.finish_animation(delta_seconds);
-    update_scene(delta_seconds, input.first_person);
+    update_scene(delta_seconds, input);
 }
 
 void WorldPresentation::update_listener(scene::FpsCamera const &camera)
@@ -227,6 +236,11 @@ void WorldPresentation::update_listener(scene::FpsCamera const &camera)
     if (world_->water && world_->water->depth_at(camera.position()) > 0)
         scene_.set_fog(
             scene::DistanceFog{.radiance = {0.022F, 0.12F, 0.16F}, .start = 0, .end = 6});
+    else if (auto fog = scene_.fog(); fog && camera.position().y * 4.F > fog->end) {
+        // At overview height even the closest terrain would disappear in distance fog.
+        fog->end = camera.position().y * 4.F;
+        scene_.set_fog(fog);
+    }
     audio_.update(camera.position(), camera.forward(), camera.up());
 }
 

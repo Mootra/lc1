@@ -4,9 +4,27 @@
 #include "lc1/utf8-path.hpp"
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <spdlog/spdlog.h>
 
 namespace lc1 {
+std::array<glm::vec3, 2> model_bounds(scene::Model const &model)
+{
+    glm::vec3 low{std::numeric_limits<float>::max()};
+    glm::vec3 high{std::numeric_limits<float>::lowest()};
+    for (auto const &instance : model.state.mesh_placements()) {
+        auto const &bounds = model.asset->meshes()[instance.mesh].bounds();
+        for (int corner = 0; corner < 8; ++corner) {
+            glm::vec3 const point{bounds[(corner & 1) != 0].x, bounds[(corner & 2) != 0].y,
+                                  bounds[(corner & 4) != 0].z};
+            auto const world = glm::vec3{instance.model_matrix * glm::vec4{point, 1}};
+            low = glm::min(low, world);
+            high = glm::max(high, world);
+        }
+    }
+    return {low, high};
+}
+
 ModelResources::ModelResources(Device const &device, std::filesystem::path const &asset_root,
                                std::span<CharacterSnapshot const> characters)
     : device_(&device), asset_root_(asset_root)

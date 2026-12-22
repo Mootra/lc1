@@ -221,7 +221,22 @@ unsigned outside_planes(glm::mat4 const &projection, std::array<glm::vec3, 2> co
 
     return outside;
 }
+
+bool outside_bounds(glm::mat4 const &projection, Model const &model)
+{
+    return model.state.local_bounds &&
+           outside_planes(projection * model.state.world_transform, *model.state.local_bounds) != 0;
+}
 } // namespace
+
+bool Scene::has_visible_water(glm::mat4 const &view_projection) const
+{
+    return std::ranges::any_of(models_, [&](auto const &entry) {
+        auto const &model = entry.second->model;
+        return model.water.grid && model.state.visible && model.state.view_visible &&
+               !outside_bounds(view_projection, model);
+    });
+}
 
 std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, bool ray_queries) const
 {
@@ -322,10 +337,7 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, boo
                 entry->skin_matrices = matrices;
                 entry->skin_source = model->asset;
             }
-            bool const outside_view =
-                view_projection && model->state.local_bounds &&
-                outside_planes(*view_projection * model->state.world_transform,
-                               *model->state.local_bounds) != 0;
+            bool const outside_view = view_projection && outside_bounds(*view_projection, *model);
             std::size_t draw_index = 0;
             for (std::size_t node = 0; node < model->state.definition().nodes().size(); ++node) {
                 if (!model->state.definition().nodes()[node].mesh_index)

@@ -186,6 +186,7 @@ add_library(lc1_game STATIC
     src/game/terrain/hydrology.cpp
     src/game/terrain/surface.cpp
     src/game/continent/continent.cpp
+    src/game/continent/terrain-lod.cpp
     src/game/continent/prototype.cpp
     src/game/continent/present.cpp
     src/game/continent/patrol-house.cpp
@@ -205,6 +206,7 @@ add_library(lc1_game STATIC
     src/game/world/world-snapshot.cpp
     src/game/world/tree.cpp
     src/game/world/game-world.cpp
+    src/game/world/building-models.cpp
     src/game/world/world-presentation.cpp
     src/game/world/tree-presentation.cpp
     src/game/world/ore-presentation.cpp

@@ -395,9 +395,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -656
+  x: -3807
   y: 0
-  z: -384
+  z: -2205
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -419,9 +419,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -640
+  x: -3791
   y: 0
-  z: -384
+  z: -2205
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -443,9 +443,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 400
+  x: 2381
   y: 0
-  z: -144
+  z: -799
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -467,9 +467,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 416
+  x: 2397
   y: 0
-  z: -144
+  z: -799
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -491,9 +491,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -16
+  x: -57
   y: 0
-  z: -1280
+  z: -7455
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -515,9 +515,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 0
+  x: -41
   y: 0
-  z: -1280
+  z: -7455
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -539,9 +539,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 1184
+  x: 6974
   y: 0
-  z: -624
+  z: -3611
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -563,9 +563,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 1200
+  x: 6990
   y: 0
-  z: -624
+  z: -3611
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -587,9 +587,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -1456
+  x: -8494
   y: 0
-  z: 208
+  z: 1264
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -611,9 +611,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -1440
+  x: -8478
   y: 0
-  z: 208
+  z: 1264
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -635,9 +635,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 1216
+  x: 7162
   y: 0
-  z: 256
+  z: 1545
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -659,9 +659,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 1232
+  x: 7178
   y: 0
-  z: 256
+  z: 1545
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -683,9 +683,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -2000
+  x: -11682
   y: 0
-  z: -736
+  z: -4268
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -707,9 +707,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -1984
+  x: -11666
   y: 0
-  z: -736
+  z: -4268
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -731,9 +731,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -1728
+  x: -10088
   y: 0
-  z: -1392
+  z: -8111
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -755,9 +755,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -1712
+  x: -10072
   y: 0
-  z: -1392
+  z: -8111
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -779,9 +779,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 1152
+  x: 6787
   y: 0
-  z: -1952
+  z: -11393
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -803,9 +803,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 1168
+  x: 6803
   y: 0
-  z: -1952
+  z: -11393
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -827,9 +827,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -48
+  x: -244
   y: 0
-  z: -2176
+  z: -12705
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -851,9 +851,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -32
+  x: -228
   y: 0
-  z: -2176
+  z: -12705
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -875,9 +875,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -992
+  x: -5776
   y: 0
-  z: -2128
+  z: -12424
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -899,9 +899,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -976
+  x: -5760
   y: 0
-  z: -2128
+  z: -12424
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -923,9 +923,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 2192
+  x: 12824
   y: 0
-  z: -528
+  z: -2840
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -947,9 +947,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 2208
+  x: 12840
   y: 0
-  z: -528
+  z: -2840
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -971,9 +971,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 2128
+  x: 12536
   y: 0
-  z: 32
+  z: 440
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -995,9 +995,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 2144
+  x: 12552
   y: 0
-  z: 32
+  z: 440
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -1115,9 +1115,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: -9
+  x: -25
   y: 0
-  z: 208
+  z: 1600
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -1139,9 +1139,9 @@
     path: models/characters/runtime/villager.glb
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
-  x: 9
+  x: -7
   y: 0
-  z: 208
+  z: 1600
   body_yaw: 0
   look_yaw: 0
   look_pitch: 0
@@ -1151,71 +1151,71 @@
   bag_capacity: 10000
   bag: []
 
-- {keyid: 400, name: 农夫·阿洛, sex: false, age: 18, party: 120, level: 1, equipment: [], main_hand: 1009, model: {path: 'builtin:resident/farmer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.48, x: -654, y: 0, z: -383, body_yaw: -27, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_400}
-- {keyid: 401, name: 面包师·莎拉, sex: true, age: 25, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.001, leg_height_scale: 1}, base_walk_speed: 1.56, x: -642, y: 0, z: -383, body_yaw: -108, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_401}
-- {keyid: 402, name: 牧人·莉娜, sex: true, age: 32, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.16, x: -651, y: 0, z: -384, body_yaw: 87, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_402}
-- {keyid: 403, name: 脚夫·伊凡, sex: false, age: 39, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.24, x: -645, y: 0, z: -384, body_yaw: 75, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_403}
-- {keyid: 404, name: 信使·阿雅, sex: true, age: 46, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.32, x: -638, y: 0, z: -382, body_yaw: 118, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_404}
-- {keyid: 405, name: 长者·西恩, sex: false, age: 66, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/elder', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 0.92, x: -659, y: 0, z: -382, body_yaw: -77, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_405}
-- {keyid: 406, name: 脚夫·塔克, sex: false, age: 25, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.48, x: 402, y: 0, z: -143, body_yaw: 66, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_406}
-- {keyid: 407, name: 农夫·杜安, sex: false, age: 32, party: 121, level: 1, equipment: [], main_hand: 1009, model: {path: 'builtin:resident/farmer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.56, x: 414, y: 0, z: -143, body_yaw: -18, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_407}
-- {keyid: 408, name: 书记员·芬妮, sex: true, age: 39, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/scribe', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.16, x: 405, y: 0, z: -144, body_yaw: 130, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_408}
-- {keyid: 409, name: 面包师·安妮, sex: true, age: 46, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.24, x: 411, y: 0, z: -144, body_yaw: -133, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_409}
-- {keyid: 410, name: 牧人·莉亚, sex: true, age: 18, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.32, x: 418, y: 0, z: -142, body_yaw: 79, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_410}
-- {keyid: 411, name: 行商·马丁, sex: false, age: 25, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.4, x: -14, y: 0, z: -1279, body_yaw: 36, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_411}
-- {keyid: 412, name: 染织匠·黛芙, sex: true, age: 32, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.48, x: -2, y: 0, z: -1279, body_yaw: 95, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_412}
-- {keyid: 413, name: 面包师·塔莎, sex: true, age: 39, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.56, x: -11, y: 0, z: -1280, body_yaw: 86, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_413}
-- {keyid: 414, name: 脚夫·莱恩, sex: false, age: 46, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.16, x: -5, y: 0, z: -1280, body_yaw: -67, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_414}
-- {keyid: 415, name: 信使·西蒙, sex: false, age: 18, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.24, x: 2, y: 0, z: -1278, body_yaw: 60, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_415}
-- {keyid: 416, name: 巡卫·纳特, sex: false, age: 25, party: 122, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: -19, y: 0, z: -1278, body_yaw: -114, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_416}
-- {keyid: 417, name: 书记员·迪恩, sex: false, age: 32, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/scribe', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.4, x: -7, y: 0, z: -1281, body_yaw: -159, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_417}
-- {keyid: 418, name: 猎人·维克, sex: false, age: 39, party: 123, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.48, x: 1186, y: 0, z: -623, body_yaw: -40, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_418}
-- {keyid: 419, name: 采药人·玛蕾, sex: true, age: 46, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.56, x: 1198, y: 0, z: -623, body_yaw: 40, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_419}
-- {keyid: 420, name: 脚夫·伍德, sex: false, age: 18, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.16, x: 1189, y: 0, z: -624, body_yaw: -157, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_420}
-- {keyid: 421, name: 长者·巴恩, sex: false, age: 69, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/elder', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 0.92, x: 1195, y: 0, z: -624, body_yaw: 42, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_421}
-- {keyid: 422, name: 染织匠·露莎, sex: true, age: 32, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.32, x: 1202, y: 0, z: -622, body_yaw: 10, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_422}
-- {keyid: 423, name: 猎人·雷文, sex: false, age: 39, party: 124, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.4, x: -1454, y: 0, z: 209, body_yaw: 115, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_423}
-- {keyid: 424, name: 哨兵·奥托, sex: false, age: 46, party: 124, level: 1, equipment: [], main_hand: 0, model: {path: models/characters/runtime/bandit.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.48, x: -1442, y: 0, z: 209, body_yaw: 46, look_yaw: 0, look_pitch: 0, patrol: false, companion_order: None, bag_capacity: 10000, bag: []}
-- {keyid: 425, name: 采药人·菲奥, sex: true, age: 18, party: 124, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.56, x: -1451, y: 0, z: 208, body_yaw: 85, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_425}
-- {keyid: 426, name: 采药人·朱诺, sex: true, age: 25, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.001, leg_height_scale: 1}, base_walk_speed: 1.16, x: 1218, y: 0, z: 257, body_yaw: 113, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_426}
-- {keyid: 427, name: 信使·艾德, sex: false, age: 32, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.24, x: 1230, y: 0, z: 257, body_yaw: 51, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_427}
-- {keyid: 428, name: 猎人·艾文, sex: false, age: 39, party: 125, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.32, x: 1221, y: 0, z: 256, body_yaw: -78, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_428}
-- {keyid: 429, name: 牧人·贝尔, sex: false, age: 46, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.4, x: 1227, y: 0, z: 256, body_yaw: -142, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_429}
-- {keyid: 430, name: 面包师·弥莎, sex: true, age: 18, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.48, x: 1234, y: 0, z: 258, body_yaw: -35, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_430}
-- {keyid: 431, name: 行商·达克, sex: false, age: 25, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.56, x: -1998, y: 0, z: -735, body_yaw: 121, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_431}
-- {keyid: 432, name: 脚夫·伊恩, sex: false, age: 32, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.16, x: -1986, y: 0, z: -735, body_yaw: 134, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_432}
-- {keyid: 433, name: 染织匠·艾琳, sex: true, age: 39, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.24, x: -1995, y: 0, z: -736, body_yaw: -67, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_433}
-- {keyid: 434, name: 哨兵·巴林, sex: false, age: 46, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: models/characters/runtime/bandit.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.32, x: -1989, y: 0, z: -736, body_yaw: -124, look_yaw: 0, look_pitch: 0, patrol: false, companion_order: None, bag_capacity: 10000, bag: []}
-- {keyid: 435, name: 牧人·尤里, sex: false, age: 18, party: 127, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.4, x: -1726, y: 0, z: -1391, body_yaw: 67, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_435}
-- {keyid: 436, name: 猎人·菲恩, sex: false, age: 25, party: 127, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.48, x: -1714, y: 0, z: -1391, body_yaw: 8, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_436}
-- {keyid: 437, name: 行商·雨果, sex: false, age: 32, party: 127, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.56, x: -1723, y: 0, z: -1392, body_yaw: -19, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_437}
-- {keyid: 438, name: 矿工·莫里, sex: false, age: 39, party: 128, level: 1, equipment: [], main_hand: 1008, model: {path: 'builtin:resident/miner', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.16, x: 1154, y: 0, z: -1951, body_yaw: -104, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_438}
-- {keyid: 439, name: 铁匠·穆恩, sex: false, age: 46, party: 128, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/smith', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.24, x: 1166, y: 0, z: -1951, body_yaw: -53, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_439}
-- {keyid: 440, name: 巡卫·洛恩, sex: false, age: 18, party: 128, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: 1157, y: 0, z: -1952, body_yaw: -158, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_440}
-- {keyid: 441, name: 矿工·奥尔, sex: false, age: 25, party: 128, level: 1, equipment: [], main_hand: 1008, model: {path: 'builtin:resident/miner', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.4, x: 1163, y: 0, z: -1952, body_yaw: -59, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_441}
-- {keyid: 442, name: 信使·莉娜, sex: true, age: 32, party: 128, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.48, x: 1170, y: 0, z: -1950, body_yaw: -32, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_442}
-- {keyid: 443, name: 巡卫·哈尔, sex: false, age: 39, party: 128, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: 1149, y: 0, z: -1950, body_yaw: -30, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_443}
-- {keyid: 444, name: 牧人·阿雅, sex: true, age: 46, party: 129, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.16, x: -46, y: 0, z: -2175, body_yaw: -145, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_444}
-- {keyid: 445, name: 长者·凯恩, sex: false, age: 67, party: 129, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/elder', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 0.92, x: -34, y: 0, z: -2175, body_yaw: -49, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_445}
-- {keyid: 446, name: 猎人·凯尔, sex: false, age: 25, party: 129, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.32, x: -43, y: 0, z: -2176, body_yaw: 88, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_446}
-- {keyid: 447, name: 猎人·齐格, sex: false, age: 32, party: 130, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.4, x: -990, y: 0, z: -2127, body_yaw: -83, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_447}
-- {keyid: 448, name: 采药人·芬妮, sex: true, age: 39, party: 130, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.48, x: -978, y: 0, z: -2127, body_yaw: 144, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_448}
-- {keyid: 449, name: 脚夫·狄克, sex: false, age: 46, party: 130, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.56, x: -987, y: 0, z: -2128, body_yaw: 50, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_449}
-- {keyid: 450, name: 铁匠·阿洛, sex: false, age: 18, party: 130, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/smith', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.16, x: -981, y: 0, z: -2128, body_yaw: -127, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_450}
-- {keyid: 451, name: 牧人·亚瑟, sex: false, age: 25, party: 130, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.24, x: -974, y: 0, z: -2126, body_yaw: -128, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_451}
-- {keyid: 452, name: 水手·赛斯, sex: false, age: 32, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.32, x: 2201, y: 0, z: -527, body_yaw: -129, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_452}
-- {keyid: 453, name: 行商·伊凡, sex: false, age: 39, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.4, x: 2206, y: 0, z: -527, body_yaw: 163, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_453}
-- {keyid: 454, name: 脚夫·米洛, sex: false, age: 46, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.48, x: 2197, y: 0, z: -528, body_yaw: -73, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_454}
-- {keyid: 455, name: 染织匠·琳达, sex: true, age: 18, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.56, x: 2203, y: 0, z: -528, body_yaw: -103, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_455}
-- {keyid: 456, name: 水手·塔克, sex: false, age: 25, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.16, x: 2205, y: 0, z: -527, body_yaw: 114, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_456}
-- {keyid: 457, name: 哨兵·杜安, sex: false, age: 32, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: models/characters/runtime/bandit.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.24, x: 2189, y: 0, z: -526, body_yaw: -98, look_yaw: 0, look_pitch: 0, patrol: false, companion_order: None, bag_capacity: 10000, bag: []}
-- {keyid: 458, name: 信使·赛琳, sex: true, age: 39, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.32, x: 2201, y: 0, z: -529, body_yaw: 54, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_458}
-- {keyid: 459, name: 水手·恩佐, sex: false, age: 46, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.4, x: 2137, y: 0, z: 33, body_yaw: 66, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_459}
-- {keyid: 460, name: 行商·伊诺, sex: false, age: 18, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.48, x: 2142, y: 0, z: 33, body_yaw: 79, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_460}
-- {keyid: 461, name: 脚夫·马丁, sex: false, age: 25, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.56, x: 2133, y: 0, z: 32, body_yaw: 116, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_461}
-- {keyid: 462, name: 水手·兰斯, sex: false, age: 32, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.16, x: 2140, y: 0, z: 33, body_yaw: -47, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_462}
-- {keyid: 463, name: 采药人·薇拉, sex: true, age: 39, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.24, x: 2146, y: 0, z: 34, body_yaw: 9, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_463}
-- {keyid: 464, name: 信使·希尔, sex: true, age: 46, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.32, x: 2125, y: 0, z: 34, body_yaw: -15, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_464}
+- {keyid: 400, name: 农夫·阿洛, sex: false, age: 18, party: 120, level: 1, equipment: [], main_hand: 1009, model: {path: 'builtin:resident/farmer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.48, x: -3805, y: 0, z: -2204, body_yaw: -27, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_400}
+- {keyid: 401, name: 面包师·莎拉, sex: true, age: 25, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.001, leg_height_scale: 1}, base_walk_speed: 1.56, x: -3793, y: 0, z: -2204, body_yaw: -108, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_401}
+- {keyid: 402, name: 牧人·莉娜, sex: true, age: 32, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.16, x: -3802, y: 0, z: -2205, body_yaw: 87, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_402}
+- {keyid: 403, name: 脚夫·伊凡, sex: false, age: 39, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.24, x: -3796, y: 0, z: -2205, body_yaw: 75, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_403}
+- {keyid: 404, name: 信使·阿雅, sex: true, age: 46, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.32, x: -3789, y: 0, z: -2203, body_yaw: 118, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_404}
+- {keyid: 405, name: 长者·西恩, sex: false, age: 66, party: 120, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/elder', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 0.92, x: -3810, y: 0, z: -2203, body_yaw: -77, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_405}
+- {keyid: 406, name: 脚夫·塔克, sex: false, age: 25, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.48, x: 2383, y: 0, z: -798, body_yaw: 66, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_406}
+- {keyid: 407, name: 农夫·杜安, sex: false, age: 32, party: 121, level: 1, equipment: [], main_hand: 1009, model: {path: 'builtin:resident/farmer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.56, x: 2395, y: 0, z: -798, body_yaw: -18, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_407}
+- {keyid: 408, name: 书记员·芬妮, sex: true, age: 39, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/scribe', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.16, x: 2386, y: 0, z: -799, body_yaw: 130, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_408}
+- {keyid: 409, name: 面包师·安妮, sex: true, age: 46, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.24, x: 2392, y: 0, z: -799, body_yaw: -133, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_409}
+- {keyid: 410, name: 牧人·莉亚, sex: true, age: 18, party: 121, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.32, x: 2399, y: 0, z: -797, body_yaw: 79, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_410}
+- {keyid: 411, name: 行商·马丁, sex: false, age: 25, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.4, x: -55, y: 0, z: -7454, body_yaw: 36, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_411}
+- {keyid: 412, name: 染织匠·黛芙, sex: true, age: 32, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.48, x: -43, y: 0, z: -7454, body_yaw: 95, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_412}
+- {keyid: 413, name: 面包师·塔莎, sex: true, age: 39, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.56, x: -52, y: 0, z: -7455, body_yaw: 86, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_413}
+- {keyid: 414, name: 脚夫·莱恩, sex: false, age: 46, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.16, x: -46, y: 0, z: -7455, body_yaw: -67, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_414}
+- {keyid: 415, name: 信使·西蒙, sex: false, age: 18, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.24, x: -39, y: 0, z: -7453, body_yaw: 60, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_415}
+- {keyid: 416, name: 巡卫·纳特, sex: false, age: 25, party: 122, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: -60, y: 0, z: -7453, body_yaw: -114, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_416}
+- {keyid: 417, name: 书记员·迪恩, sex: false, age: 32, party: 122, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/scribe', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.4, x: -48, y: 0, z: -7456, body_yaw: -159, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_417}
+- {keyid: 418, name: 猎人·维克, sex: false, age: 39, party: 123, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.48, x: 6976, y: 0, z: -3610, body_yaw: -40, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_418}
+- {keyid: 419, name: 采药人·玛蕾, sex: true, age: 46, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.56, x: 6988, y: 0, z: -3610, body_yaw: 40, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_419}
+- {keyid: 420, name: 脚夫·伍德, sex: false, age: 18, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.16, x: 6979, y: 0, z: -3611, body_yaw: -157, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_420}
+- {keyid: 421, name: 长者·巴恩, sex: false, age: 69, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/elder', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 0.92, x: 6985, y: 0, z: -3611, body_yaw: 42, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_421}
+- {keyid: 422, name: 染织匠·露莎, sex: true, age: 32, party: 123, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.32, x: 6992, y: 0, z: -3609, body_yaw: 10, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_422}
+- {keyid: 423, name: 猎人·雷文, sex: false, age: 39, party: 124, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.4, x: -8492, y: 0, z: 1265, body_yaw: 115, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_423}
+- {keyid: 424, name: 哨兵·奥托, sex: false, age: 46, party: 124, level: 1, equipment: [], main_hand: 0, model: {path: models/characters/runtime/bandit.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.48, x: -8480, y: 0, z: 1265, body_yaw: 46, look_yaw: 0, look_pitch: 0, patrol: false, companion_order: None, bag_capacity: 10000, bag: []}
+- {keyid: 425, name: 采药人·菲奥, sex: true, age: 18, party: 124, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.56, x: -8489, y: 0, z: 1264, body_yaw: 85, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_425}
+- {keyid: 426, name: 采药人·朱诺, sex: true, age: 25, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.001, leg_height_scale: 1}, base_walk_speed: 1.16, x: 7164, y: 0, z: 1546, body_yaw: 113, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_426}
+- {keyid: 427, name: 信使·艾德, sex: false, age: 32, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.24, x: 7176, y: 0, z: 1546, body_yaw: 51, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_427}
+- {keyid: 428, name: 猎人·艾文, sex: false, age: 39, party: 125, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.32, x: 7167, y: 0, z: 1545, body_yaw: -78, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_428}
+- {keyid: 429, name: 牧人·贝尔, sex: false, age: 46, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.4, x: 7173, y: 0, z: 1545, body_yaw: -142, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_429}
+- {keyid: 430, name: 面包师·弥莎, sex: true, age: 18, party: 125, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.48, x: 7180, y: 0, z: 1547, body_yaw: -35, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_430}
+- {keyid: 431, name: 行商·达克, sex: false, age: 25, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.56, x: -11680, y: 0, z: -4267, body_yaw: 121, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_431}
+- {keyid: 432, name: 脚夫·伊恩, sex: false, age: 32, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.16, x: -11668, y: 0, z: -4267, body_yaw: 134, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_432}
+- {keyid: 433, name: 染织匠·艾琳, sex: true, age: 39, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.24, x: -11677, y: 0, z: -4268, body_yaw: -67, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_433}
+- {keyid: 434, name: 哨兵·巴林, sex: false, age: 46, party: 126, level: 1, equipment: [], main_hand: 0, model: {path: models/characters/runtime/bandit.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.32, x: -11671, y: 0, z: -4268, body_yaw: -124, look_yaw: 0, look_pitch: 0, patrol: false, companion_order: None, bag_capacity: 10000, bag: []}
+- {keyid: 435, name: 牧人·尤里, sex: false, age: 18, party: 127, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.4, x: -10086, y: 0, z: -8110, body_yaw: 67, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_435}
+- {keyid: 436, name: 猎人·菲恩, sex: false, age: 25, party: 127, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.48, x: -10074, y: 0, z: -8110, body_yaw: 8, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_436}
+- {keyid: 437, name: 行商·雨果, sex: false, age: 32, party: 127, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.56, x: -10083, y: 0, z: -8111, body_yaw: -19, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_437}
+- {keyid: 438, name: 矿工·莫里, sex: false, age: 39, party: 128, level: 1, equipment: [], main_hand: 1008, model: {path: 'builtin:resident/miner', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.16, x: 6789, y: 0, z: -11392, body_yaw: -104, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_438}
+- {keyid: 439, name: 铁匠·穆恩, sex: false, age: 46, party: 128, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/smith', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.24, x: 6801, y: 0, z: -11392, body_yaw: -53, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_439}
+- {keyid: 440, name: 巡卫·洛恩, sex: false, age: 18, party: 128, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: 6792, y: 0, z: -11393, body_yaw: -158, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_440}
+- {keyid: 441, name: 矿工·奥尔, sex: false, age: 25, party: 128, level: 1, equipment: [], main_hand: 1008, model: {path: 'builtin:resident/miner', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.4, x: 6798, y: 0, z: -11393, body_yaw: -59, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_441}
+- {keyid: 442, name: 信使·莉娜, sex: true, age: 32, party: 128, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.48, x: 6805, y: 0, z: -11391, body_yaw: -32, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_442}
+- {keyid: 443, name: 巡卫·哈尔, sex: false, age: 39, party: 128, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: 6784, y: 0, z: -11391, body_yaw: -30, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_443}
+- {keyid: 444, name: 牧人·阿雅, sex: true, age: 46, party: 129, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.16, x: -242, y: 0, z: -12704, body_yaw: -145, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_444}
+- {keyid: 445, name: 长者·凯恩, sex: false, age: 67, party: 129, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/elder', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 0.92, x: -230, y: 0, z: -12704, body_yaw: -49, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_445}
+- {keyid: 446, name: 猎人·凯尔, sex: false, age: 25, party: 129, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.32, x: -239, y: 0, z: -12705, body_yaw: 88, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_446}
+- {keyid: 447, name: 猎人·齐格, sex: false, age: 32, party: 130, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/hunter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.4, x: -5774, y: 0, z: -12423, body_yaw: -83, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_447}
+- {keyid: 448, name: 采药人·芬妮, sex: true, age: 39, party: 130, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.48, x: -5762, y: 0, z: -12423, body_yaw: 144, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_448}
+- {keyid: 449, name: 脚夫·狄克, sex: false, age: 46, party: 130, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.56, x: -5771, y: 0, z: -12424, body_yaw: 50, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_449}
+- {keyid: 450, name: 铁匠·阿洛, sex: false, age: 18, party: 130, level: 1, equipment: [], main_hand: 1007, model: {path: 'builtin:resident/smith', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.16, x: -5765, y: 0, z: -12424, body_yaw: -127, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_450}
+- {keyid: 451, name: 牧人·亚瑟, sex: false, age: 25, party: 130, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/shepherd', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.24, x: -5758, y: 0, z: -12422, body_yaw: -128, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_451}
+- {keyid: 452, name: 水手·赛斯, sex: false, age: 32, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.32, x: 12833, y: 0, z: -2839, body_yaw: -129, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_452}
+- {keyid: 453, name: 行商·伊凡, sex: false, age: 39, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.4, x: 12838, y: 0, z: -2839, body_yaw: 163, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_453}
+- {keyid: 454, name: 脚夫·米洛, sex: false, age: 46, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.48, x: 12829, y: 0, z: -2840, body_yaw: -73, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_454}
+- {keyid: 455, name: 染织匠·琳达, sex: true, age: 18, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/dyer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.92, leg_height_scale: 1}, base_walk_speed: 1.56, x: 12835, y: 0, z: -2840, body_yaw: -103, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_455}
+- {keyid: 456, name: 水手·塔克, sex: false, age: 25, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.16, x: 12837, y: 0, z: -2839, body_yaw: 114, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_456}
+- {keyid: 457, name: 哨兵·杜安, sex: false, age: 32, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: models/characters/runtime/bandit.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.24, x: 12821, y: 0, z: -2838, body_yaw: -98, look_yaw: 0, look_pitch: 0, patrol: false, companion_order: None, bag_capacity: 10000, bag: []}
+- {keyid: 458, name: 信使·赛琳, sex: true, age: 39, party: 131, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.32, x: 12833, y: 0, z: -2841, body_yaw: 54, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_458}
+- {keyid: 459, name: 水手·恩佐, sex: false, age: 46, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.4, x: 12545, y: 0, z: 441, body_yaw: 66, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_459}
+- {keyid: 460, name: 行商·伊诺, sex: false, age: 18, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.48, x: 12550, y: 0, z: 441, body_yaw: 79, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_460}
+- {keyid: 461, name: 脚夫·马丁, sex: false, age: 25, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.56, x: 12541, y: 0, z: 440, body_yaw: 116, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_461}
+- {keyid: 462, name: 水手·兰斯, sex: false, age: 32, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.16, x: 12548, y: 0, z: 441, body_yaw: -47, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_462}
+- {keyid: 463, name: 采药人·薇拉, sex: true, age: 39, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.24, x: 12554, y: 0, z: 442, body_yaw: 9, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_463}
+- {keyid: 464, name: 信使·希尔, sex: true, age: 46, party: 132, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/courier', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.32, x: 12533, y: 0, z: 442, body_yaw: -15, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_464}
 - {keyid: 465, name: 巡卫·西蒙, sex: false, age: 18, party: 133, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: -3.45, y: 0, z: -12, body_yaw: -67, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_465}
 - {keyid: 466, name: 脚夫·纳特, sex: false, age: 25, party: 133, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.48, x: -3.45, y: 0, z: -17, body_yaw: -142, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_466}
 - {keyid: 467, name: 面包师·瑞雅, sex: true, age: 32, party: 133, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.947, leg_height_scale: 1}, base_walk_speed: 1.56, x: -3.45, y: 0, z: -22, body_yaw: 39, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_467}
@@ -1258,12 +1258,12 @@
 - {keyid: 504, name: 长者·米洛, sex: false, age: 74, party: 134, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/elder', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 0.92, x: -7, y: 0, z: -114, body_yaw: 4, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_504}
 - {keyid: 505, name: 巡卫·西恩, sex: false, age: 18, party: 134, level: 1, equipment: [], main_hand: 1001, model: {path: models/characters/runtime/knight.glb, eyes_offset: {rotation_degrees: [0, 180, 0]}, first_person_hidden_nodes: [head], idle_animation: Idle, move_animation: Walk, run_animation: Sprint, attack_animation: Slash, death_animation: Death}, proportions: {scale: 1.055, leg_height_scale: 1}, base_walk_speed: 0.63, x: -7, y: 0, z: -120, body_yaw: -62, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_505}
 - {keyid: 506, name: 行商·塔克, sex: false, age: 25, party: 134, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.32, x: -7, y: 0, z: -126, body_yaw: 131, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_506}
-- {keyid: 507, name: 水手·杜安, sex: false, age: 32, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.4, x: -5, y: 0, z: 212, body_yaw: -40, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_507}
-- {keyid: 508, name: 脚夫·科尔, sex: false, age: 39, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.48, x: -5, y: 0, z: 225, body_yaw: -64, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_508}
-- {keyid: 509, name: 行商·恩佐, sex: false, age: 46, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.56, x: -5, y: 0, z: 238, body_yaw: -64, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_509}
-- {keyid: 510, name: 水手·伊诺, sex: false, age: 18, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.16, x: 5, y: 0, z: 212, body_yaw: -28, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_510}
-- {keyid: 511, name: 脚夫·马洛, sex: false, age: 25, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.24, x: 5, y: 0, z: 225, body_yaw: -154, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_511}
-- {keyid: 512, name: 行商·兰斯, sex: false, age: 32, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.32, x: 5, y: 0, z: 238, body_yaw: 86, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_512}
+- {keyid: 507, name: 水手·杜安, sex: false, age: 32, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.4, x: -21, y: 0, z: 1604, body_yaw: -40, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_507}
+- {keyid: 508, name: 脚夫·科尔, sex: false, age: 39, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.068, leg_height_scale: 1}, base_walk_speed: 1.48, x: -21, y: 0, z: 1617, body_yaw: -64, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_508}
+- {keyid: 509, name: 行商·恩佐, sex: false, age: 46, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.014, leg_height_scale: 1}, base_walk_speed: 1.56, x: -21, y: 0, z: 1630, body_yaw: -64, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_509}
+- {keyid: 510, name: 水手·伊诺, sex: false, age: 18, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/sailor', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.16, x: -11, y: 0, z: 1604, body_yaw: -28, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_510}
+- {keyid: 511, name: 脚夫·马洛, sex: false, age: 25, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/porter', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.041, leg_height_scale: 1}, base_walk_speed: 1.24, x: -11, y: 0, z: 1617, body_yaw: -154, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_511}
+- {keyid: 512, name: 行商·兰斯, sex: false, age: 32, party: 135, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/merchant', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.987, leg_height_scale: 1}, base_walk_speed: 1.32, x: -11, y: 0, z: 1630, body_yaw: 86, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_512}
 - {keyid: 513, name: 面包师·艾琳, sex: true, age: 39, party: 4, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/baker', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 1.028, leg_height_scale: 1}, base_walk_speed: 1.4, x: -3.8, y: 0, z: 87, body_yaw: 30, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_513}
 - {keyid: 514, name: 采药人·凯拉, sex: true, age: 46, party: 4, level: 1, equipment: [], main_hand: 0, model: {path: 'builtin:resident/herbalist', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.974, leg_height_scale: 1}, base_walk_speed: 1.48, x: 3.8, y: 0, z: 94, body_yaw: -52, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_514}
 - {keyid: 515, name: 农夫·西蒙, sex: false, age: 18, party: 4, level: 1, equipment: [], main_hand: 1009, model: {path: 'builtin:resident/farmer', idle_animation: Idle, move_animation: Walk, action_animation: Greet, crouch_animation: Work}, proportions: {scale: 0.96, leg_height_scale: 1}, base_walk_speed: 1.56, x: -3.8, y: 0, z: 101, body_yaw: 152, look_yaw: 0, look_pitch: 0, patrol: true, companion_order: None, bag_capacity: 10000, bag: [], patrol_route: daily_515}

@@ -38,7 +38,7 @@ void add_mill_walk(ContinentData &data)
     block({-27.65F, 5.6F, 22.5F}, {-22.35F, 6.95F, 27.5F}, Roof, true, false, BlockShape::GableX);
     block({-27.3F, .22F, 22.55F}, {-22.7F, .72F, 23}, Wood);
     block({-23, .22F, 23}, {-22.55F, .72F, 26.8F}, Wood);
-    finish_building(data, first, {{{-28, 22}, {-22, 28}}, 0});
+    finish_building(data, first, {{{-28, 22}, {-22, 28}}, 0, {"pavilion", 3.62F, 3.33F}});
 
     // The axle projects from the plaster mill through the bank to the paddles.
     first = data.blocks.size();
@@ -58,7 +58,7 @@ void add_mill_walk(ContinentData &data)
     block({-33.55F, 1.63F, 47.83F}, {-30.4F, 1.97F, 48.17F}, Wood, true, false,
           BlockShape::CylinderX);
     data.anchors.emplace("MillWheel", glm::vec3{-32.8F, 1.8F, 48});
-    finish_building(data, first, {{{-30.5F, 44}, {-25.5F, 50}}, -.6F});
+    finish_building(data, first, {{{-30.5F, 44}, {-25.5F, 50}}, -.6F, {"mill", 4.5F, 2.4F}});
 
     // Flush deck: each plank ends at the same support height as both approaches.
     first = data.blocks.size();

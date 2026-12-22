@@ -131,16 +131,13 @@ float3 scattered_sunlight(float optical_depth, float cosine, CloudData data)
 }
 
 // Entry and exit distances of the ray through the layer's two height planes.
-// Returns false when the ray never enters the layer, including the near-horizontal
-// case where the divisor degenerates: a ray parallel to the layer either lies inside
-// it, which this milestone does not observe from, or never meets it.
 bool intersect_layer(float3 origin, float3 direction, float bottom, float top, float max_distance,
                      out float enter, out float leave)
 {
     enter = 0.0;
-    leave = 0.0;
+    leave = max_distance;
     if (abs(direction.y) < 1e-6)
-        return false;
+        return origin.y > bottom && origin.y < top;
 
     float to_bottom = (bottom - origin.y) / direction.y;
     float to_top = (top - origin.y) / direction.y;
@@ -199,7 +196,13 @@ float4 fragMain(float4 position : SV_Position) : SV_Target
 
     uint debug = data.steps.z;
     uint view_steps = max(data.steps.x, 1u);
-    float step_length = (leave - enter) / float(view_steps);
+    // Concentrate samples near the eye on long in-cloud rays. Fade back to
+    // uniform spacing as the camera retreats from the layer or sees a short segment.
+    float span = leave - enter;
+    float thickness = data.layer.y - data.layer.x;
+    float bias = (1.0 - smoothstep(0.0, thickness, enter)) *
+                 smoothstep(0.0, thickness, span);
+    float start = enter;
     float cosine = dot(ray_direction, data.sun_direction_anisotropy.xyz);
     // A fixed screen-space offset decorrelates the strata between neighbouring
     // rays. Identical midpoints expose the 48 integration slices as contour bands
@@ -213,7 +216,11 @@ float4 fragMain(float4 position : SV_Position) : SV_Target
     float peak_sun = 0.0;
     for (uint i = 0; i < view_steps; ++i) {
         marched = i + 1;
-        float distance = enter + (float(i) + sample_offset) * step_length;
+        float u = float(i + 1) / float(view_steps);
+        float end = enter + span * lerp(u, u * u * u, bias);
+        float step_length = end - start;
+        float distance = start + sample_offset * step_length;
+        start = end;
         float3 sample = camera_position + ray_direction * distance;
         // Fade towards the far cut instead of clipping the layer at a plane. The fade
         // starts at half the trace distance so the horizon dissolves into haze rather

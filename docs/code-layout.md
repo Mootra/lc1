@@ -85,7 +85,8 @@
 | [maps.yaml](../runtime/presentation/maps.yaml) | `EnvironmentDefinition` 根据大陆 ID 选择[环境、区域、光源和特效位置](lighting.md#地图环境)，解析地标并保存音源定义 |
 | [effects.yaml](../runtime/presentation/effects.yaml) | `ParticleSystem` 持有火把、炉火和烟雾参数，合并角色与地图粒子后一次提交给 Scene |
 | [items.yaml](../runtime/presentation/items.yaml) | `ItemPresentation` 按资源编号装配[物品模型](resources.md#物品模型)，维护掉落物实例并生成预览 |
-| [trees.yaml](../runtime/presentation/trees.yaml) | `TreePresentation` 按砍伐次数选择模型，分别解析倒树、树桩和各段的动画与挂点 |
+| [buildings.yaml](../runtime/presentation/buildings.yaml) | `BuildingModels` 按地基放置[建筑模型](resources.md#建筑模型)，并装配水车 |
+| [trees.yaml](../runtime/presentation/trees.yaml) | [野外树木](resources.md#野外树木)与砍伐共用站立模型。`TreePresentation` 分别解析倒树、树桩和各段的动画与挂点 |
 
 `OrePresentation` 管理矿体和掉落实例。木段和矿体缩放使用 `ItemPresentation` 加载的实际模型尺寸。
 `WorldPresentation` 持有这些组件和 `CharacterPresentation`。所有组件都使用同一个持久 Scene。
@@ -148,9 +149,10 @@ Application 轮询事件、开始 ImGui 帧，然后调用一次 `GameSession::u
    第三人称移动和随后的相机更新使用同一个由本帧观察角计算的水平朝向。
 5. 会话在本帧开始获取一次表现快照，保存到自己的 `WorldSnapshot`；UI、相机、表现和 Application
    都读取这一份状态，不访问模拟线程的角色、控制器、队伍或对话对象。
-6. `PlayerView::update_pointer()` 在鼠标门控允许时处理滚轮与边缘平移；`WorldPresentation::update()`
-   按本帧表现快照与上一帧的模拟时间差推进 Scene 动画，用快照更新角色和武器实例，再由 `PlayerView::update_camera()`
-   读取角色快照与最终 `Eyes` 挂点更新相机。`AudioPresentation` 随后读取最终相机的位置与朝向，更新 listener 和 Soundscape。
+6. `PlayerView::update_pointer()` 在鼠标门控允许时处理滚轮与边缘平移。斜俯视和第三人称先更新相机，按镜头位置选择树木 LOD。
+   `WorldPresentation::update()` 按本帧表现快照与上一帧的模拟时间差推进 Scene 动画，用快照更新角色和武器实例。
+   第一人称用角色快照的眼睛位置选择树木 LOD，等动画完成后再由 `PlayerView::update_camera()` 读取最终 `Eyes` 挂点。
+   `AudioPresentation` 随后读取最终相机的位置与朝向，更新 listener 和 Soundscape。
 7. `GameUi::update()` 构建 UI 并返回开始、退出、保存及音量请求；会话接通开始操作，
    会话把 F6/F9 转为打开保存/读档窗口，将确认的槽位请求交给 Application；Application 在下一帧开始执行宿主保存/读档并反馈结果，同时处理退出。主菜单/设置屏蔽玩法输入，世界继续模拟；返回主菜单会释放光标。
    菜单切换后的玩法门控在下一帧生效。
@@ -177,7 +179,7 @@ ImGuiLayer 不启用 ImGui 键盘导航，并显式保留 `io.ConfigNavCaptureKe
 
 `GameSimulation` 拥有一个 `std::jthread` 和世界，使用 `steady_clock` 的绝对截止时间，
 每个 tick 调用一次 `GameWorld::update(1/60, controls)`。角色控制器、物理、AI、冷却和对话
-在同一个固定步长推进；角色名单按 keyid 排序，非跟随者先更新、跟随者后更新。所有角色移动完成后结算近战命中，再推进交互与对话；战斗规则见[角色文档](character.md#近战命中受击与死亡)。
+在同一个固定步长推进。远处居民可复用[作息决策](character.md#聚落居民)。角色名单按 keyid 排序，非跟随者先更新、跟随者后更新。所有角色移动完成后结算近战命中，再推进交互与对话；战斗规则见[角色文档](character.md#近战命中受击与死亡)。
 `Game speed` 改变两次 tick 之间的现实时间，目标间隔为 `1 / (60 × rate)` 秒。切换倍率时唤醒线程，保留正在等待的步内进度。若旧倍率下已过期，下一步立即执行，从切换时刻重新排期，避免退出快进后继续追赶旧进度。
 `WorldSnapshot::simulation_seconds` 按已完成的 tick 计算，表现快照和角色位姿用同一个插值系数。居民作息以地图起始小时和模拟时间为准，每 60 个游戏秒推进一小时。
 倍率不变时，工作线程延误按原有截止时间补步，主线程卡顿不会暂停世界；

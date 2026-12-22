@@ -174,10 +174,18 @@ Continent Continent::make_prototype(std::span<ContinentBlock const> spawn_blocks
                 });
             if (near_road || near_location)
                 continue;
-            block({center.x - 0.7F, 0, center.y - 0.7F}, {center.x + 0.7F, 6, center.y + 0.7F},
-                  ContinentSurface::Wood);
-            block({center.x - 3, 4, center.y - 3}, {center.x + 3, 10, center.y + 3},
-                  ContinentSurface::Foliage);
+            data.blocks.push_back({{center.x - 0.7F, 0, center.y - 0.7F},
+                                   {center.x + 0.7F, 6, center.y + 0.7F},
+                                   ContinentSurface::Wood,
+                                   true,
+                                   false,
+                                   BlockShape::TreeTrunk});
+            data.blocks.push_back({{center.x - 3, 4, center.y - 3},
+                                   {center.x + 3, 10, center.y + 3},
+                                   ContinentSurface::Foliage,
+                                   true,
+                                   false,
+                                   BlockShape::TreeCrown});
         }
     }
     data.identity = {"prototype", 1};

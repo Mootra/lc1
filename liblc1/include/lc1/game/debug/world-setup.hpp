@@ -4,6 +4,7 @@
 #include "lc1/game/character/waypoint.hpp"
 #include "lc1/game/continent/continent.hpp"
 
+#include <functional>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -22,5 +23,5 @@ std::vector<Waypoint> ambient_route(Continent const &continent, std::string_view
 std::unique_ptr<AiCharacterController>
 make_ambient_controller(Continent const &continent, std::string_view route,
                         DialogSystem const &dialogs, CharacterLookup characters, glm::vec3 position,
-                        double const &local_hour);
+                        double const &local_hour, std::function<bool(glm::vec3)> near_player);
 } // namespace lc1::demo

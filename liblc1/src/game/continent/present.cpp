@@ -30,6 +30,7 @@ struct RidgeFile {
     XZ start, end;
     float radius, peak, crest;
     rfl::DefaultVal<float> ruggedness{0.F};
+    rfl::DefaultVal<float> erosion_scale{0.F};
 };
 
 struct TunnelFile {
@@ -69,6 +70,7 @@ struct MapFile {
 };
 
 struct CoastFile {
+    std::array<unsigned, 2> size;
     std::vector<std::array<unsigned, 4>> runs;
 };
 
@@ -84,14 +86,17 @@ template <class T> T read_map(char const *path)
 }
 } // namespace
 
-Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks)
+Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks,
+                                  std::uint32_t version)
 {
-    auto map = read_map<MapFile>("runtime/maps/present.yaml");
-    if (map.id != "present" || map.version != 1)
-        throw Error("expected present map version 1");
-    auto const coast = read_map<CoastFile>("runtime/maps/present-land.yaml");
+    auto map = read_map<MapFile>(version == 1 ? "runtime/maps/present-v1.yaml"
+                                              : "runtime/maps/present.yaml");
+    if (map.id != "present" || map.version != version)
+        throw Error("expected present map version {}", version);
+    auto const coast = read_map<CoastFile>(version == 1 ? "runtime/maps/present-v1-land.yaml"
+                                                        : "runtime/maps/present-land.yaml");
     constexpr RegionId plain{1}, sea{5};
-    constexpr unsigned rows = 256, columns = 384;
+    auto const [columns, rows] = coast.size;
     auto xz = [](XZ p) { return glm::vec2{p[0], p[1]}; };
     auto xyz = [](XYZ p) { return glm::vec3{p[0], p[1], p[2]}; };
     ContinentData data{
@@ -146,8 +151,8 @@ Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks)
         data.roads.push_back(std::move(road));
     }
     for (auto const &r : map.ridges)
-        data.hills.push_back(
-            {xz(r.start), r.radius, r.peak, xz(r.end), r.crest, r.ruggedness.value()});
+        data.hills.push_back({xz(r.start), r.radius, r.peak, xz(r.end), r.crest,
+                              r.ruggedness.value(), r.erosion_scale.value()});
     for (auto const &t : map.tunnels)
         data.tunnels.push_back({xyz(t.from), xyz(t.to), t.radius});
     for (auto p : map.pilgrim_path)

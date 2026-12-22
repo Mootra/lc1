@@ -11,7 +11,7 @@
       day: [0.22, 0.34, 0.55]
       twilight: [0.6, 0.3, 0.15]
       night: [0.01, 0.014, 0.03]
-    fog: {enabled: true, start: 300, end: 2000, radiance: [0.24, 0.28, 0.31]}
+    fog: {enabled: true, start: 300, end: 6600, radiance: [0.29, 0.40, 0.55]}
   zones:
     - center: [0, 130]
       inner_radius: 65

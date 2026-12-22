@@ -111,6 +111,12 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     if (mouse_enabled)
         player_view_.update_pointer(delta_seconds, input_state, window_->window_size(),
                                     window_->hovered() && !window_->cursor_captured());
+    auto const &pose = snapshot_.player(connection_.player_id()).pose;
+    // Only first person needs the animated eye mount. Resolve the other
+    // cameras before selecting tree LODs, including zoom and unlocked pan.
+    if (!player_view_.first_person())
+        player_view_.update_camera(delta_seconds, pose, {}, snapshot_.trees, snapshot_.ore_nodes,
+                                   &snapshot_.terrain);
     world_presentation_.update(
         game_delta,
         {
@@ -123,13 +129,13 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
                           static_cast<int>(input_router_.pressed(GameAction::DecreaseExposure))
                     : 0,
             .first_person = player_view_.first_person(),
+            .map_focus = player_view_.map_focus(),
+            .camera_position = player_view_.first_person() ? pose.eye_position()
+                                                           : player_view_.camera().position(),
         });
-    std::optional<glm::mat4> eye_transform;
     if (player_view_.first_person())
-        eye_transform = world_presentation_.observer_eye_transform();
-    player_view_.update_camera(delta_seconds, snapshot_.player(connection_.player_id()).pose,
-                               eye_transform, snapshot_.trees, snapshot_.ore_nodes,
-                               &snapshot_.terrain);
+        player_view_.update_camera(delta_seconds, pose,
+                                   world_presentation_.observer_eye_transform());
     controls.point_direction = player_view_.camera().forward();
     world_presentation_.update_listener(player_view_.camera());
 

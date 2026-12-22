@@ -13,6 +13,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/CompilerOptions.cmake)
 
+
+#################################### Options ##########
+option(BUILD_TESTING "Build tests" OFF)
+#######################################################
+
 add_subdirectory(third-party)
 
 # All dependencies but VMA-Hpp (see third-party/) come from conan, so the build

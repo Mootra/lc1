@@ -17,7 +17,11 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs/map/continent-present.svg"
 OUTPUT = ROOT / "runtime/maps/present-land.yaml"
-COLUMNS, ROWS = 384, 256
+COLUMNS, ROWS = 2250, 1500
+TILE_SIZE = 16
+CELL = 2400 / COLUMNS
+METRES = TILE_SIZE / CELL
+ORIGIN = (-18752, -15744)
 
 
 def read_outline():
@@ -71,9 +75,9 @@ def regions(grid):
         if path.get("stroke") == "#b39c78":
             radius = float(path.get("stroke-width")) / 2
             for x, y in points:
-                for j in range(max(0, int((y-radius)/6.25)), min(ROWS, int((y+radius)/6.25)+1)):
-                    for i in range(max(0, int((x-radius)/6.25)), min(COLUMNS, int((x+radius)/6.25)+1)):
-                        if grid[j][i] and math.hypot((i+.5)*6.25-x, (j+.5)*6.25-y) <= radius:
+                for j in range(max(0, int((y-radius)/CELL)), min(ROWS, int((y+radius)/CELL)+1)):
+                    for i in range(max(0, int((x-radius)/CELL)), min(COLUMNS, int((x+radius)/CELL)+1)):
+                        if grid[j][i] and math.hypot((i+.5)*CELL-x, (j+.5)*CELL-y) <= radius:
                             result[j][i] = 3
             continue
         region = {"#f4f6f1": 6, "#d8ae72": 4, "#8fa566": 2}.get(path.get("fill"))
@@ -85,7 +89,7 @@ def regions(grid):
                     result[j][i] = 7 if region == 2 and result[j][i] in (3, 6) else region
     for j, row in enumerate(result):
         for i, value in enumerate(row):
-            if value and (i + .5) * 6.25 >= 1940:
+            if value and (i + .5) * CELL >= 1940:
                 row[i] = 8
     return result
 
@@ -106,7 +110,8 @@ def land_yaml(runs):
     digest = hashlib.sha256(SOURCE.read_bytes()).hexdigest()
     body = "\n".join(f"  - [{row}, {start}, {end}, {region}]" for row, start, end, region in runs)
     return (f"# Generated from continent-present.svg, SHA256 {digest}\n"
-            f"# Row, first column, exclusive end column, region ID. Unlisted cells are sea.\nruns:\n{body}\n")
+            f"# Row, first column, exclusive end column, region ID. Unlisted cells are sea.\n"
+            f"size: [{COLUMNS}, {ROWS}]\nruns:\n{body}\n")
 
 
 def preview(runs, destination):
@@ -115,24 +120,22 @@ def preview(runs, destination):
     colors = {1: "#bccc80", 2: "#38654a", 3: "#8d8890", 4: "#d89151",
               6: "#e5eced", 7: "#468281", 8: "#eaca87"}
     rects = "".join(
-        f'<rect x="{start * 6.25}" y="{row * 6.25}" '
-        f'width="{(end - start) * 6.25}" height="6.25" fill="{colors[region]}"/>'
+        f'<rect x="{start * CELL}" y="{row * CELL}" '
+        f'width="{(end - start) * CELL}" height="{CELL}" fill="{colors[region]}"/>'
         for row, start, end, region in runs
     )
-    # The world origin is (-3200, -2688); one metre spans 1/2.56 SVG units.
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2400 1600">'
         '<rect width="2400" height="1600" fill="#567e91"/>'
         f'<g shape-rendering="crispEdges">{rects}</g>'
         f'<path d="{shape.attrib["d"]}" fill="none" stroke="#fff" stroke-width="1"/>'
-        '<g transform="translate(1250 1050) scale(0.390625)">'
+        f'<g transform="translate({-ORIGIN[0]/METRES} {-ORIGIN[1]/METRES}) scale({1/METRES})">'
         '<rect x="-160" y="-384" width="320" height="384" fill="#a57760"/>'
         '<rect x="-64" y="80" width="128" height="116" fill="#daba7d"/>'
-        '<path d="M0 0 V240" stroke="#e6c380" stroke-width="8"/>'
-        '<circle cx="0" cy="32" r="12" fill="#ffec59"/></g>'
+        '<circle cx="0" cy="32" r="75" fill="#ffec59" stroke="#493d1d" stroke-width="15"/></g>'
         '<g fill="white" font-size="26" font-family="sans-serif">'
-        '<text x="70" y="70">6144 x 4096 m / 16 m cells</text>'
+        f'<text x="70" y="70">{COLUMNS * TILE_SIZE} x {ROWS * TILE_SIZE} m / {TILE_SIZE} m cells</text>'
         '<text x="70" y="110">White: source coastline / Yellow: spawn</text>'
         '</g></svg>\n', encoding="utf-8")
 

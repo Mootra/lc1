@@ -12,6 +12,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <concepts>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -25,6 +26,28 @@
 
 namespace lc1 {
 namespace {
+
+// reflect-cpp 0.25 uses std::to_string for YAML floats. Six decimal places
+// can move a character below a supporting face. Keep the normal YAML schema
+// and emit the shortest round-trippable representation for each float.
+struct SaveWriter : rfl::yaml::Writer {
+    using Writer::add_value_to_array;
+    using Writer::add_value_to_object;
+    using Writer::Writer;
+
+    template <std::floating_point T>
+    OutputVarType add_value_to_object(std::string_view const &key, T const &value,
+                                      OutputObjectType *) const
+    {
+        return insert_value(key, std::format("{}", value));
+    }
+
+    template <std::floating_point T>
+    OutputVarType add_value_to_array(T const &value, OutputArrayType *) const
+    {
+        return insert_value(std::format("{}", value));
+    }
+};
 
 // A save file is a sequence of records. A missing or malformed file is fatal: a partial
 // world would silently drop entities and leave references dangling.
@@ -326,7 +349,12 @@ void Save::write(std::filesystem::path const &directory, SerializedWorld const &
         auto stream = std::ofstream{path, std::ios::binary | std::ios::trunc};
         if (!stream)
             throw Error("cannot open save staging file {}", path_utf8(path));
-        rfl::yaml::write(records, stream);
+        using Records = std::remove_cvref_t<decltype(records)>;
+        using Parser =
+            rfl::parsing::Parser<rfl::yaml::Reader, SaveWriter, Records, rfl::Processors<>>;
+        auto out = rfl::Ref<YAML::Emitter>::make();
+        Parser::write(SaveWriter{out}, records, rfl::parsing::Parent<SaveWriter>::Root{});
+        stream << out->c_str();
         stream.close();
         if (!stream)
             throw Error("cannot write save staging file {}", path_utf8(path));

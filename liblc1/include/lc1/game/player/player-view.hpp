@@ -47,6 +47,8 @@ class PlayerView {
 
     bool oblique() const;
     bool first_person() const;
+    // Only an unlocked map camera chooses terrain independently of the player.
+    std::optional<glm::vec3> map_focus() const;
 
     scene::FpsCamera const &camera() const;
 

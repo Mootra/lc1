@@ -693,22 +693,22 @@ void clouds(lc1::CloudSettings *settings)
     ImGui::SliderFloat("Brightness", &clouds.radiance_scale, 0.5F, 8.0F, "x%.1f",
                        ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetNextItemWidth(180.0F * ui_scale());
-    ImGui::SliderFloat("Cloud bottom", &clouds.bottom, 200.0F, 7900.0F, "%.0f m",
-                       ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("Cloud bottom", &clouds.bottom, 10.0F, 7900.0F, "%.0f m",
+                       ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetNextItemWidth(180.0F * ui_scale());
-    ImGui::SliderFloat("Cloud top", &clouds.top, 300.0F, 8000.0F, "%.0f m",
-                       ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("Cloud top", &clouds.top, 110.0F, 8000.0F, "%.0f m",
+                       ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     // The renderer requires a layer with thickness; keep the two fields ordered here
     // instead of letting the next registration fail.
     clouds.top = std::max(clouds.top, clouds.bottom + 100.0F);
     ImGui::SetNextItemWidth(180.0F * ui_scale());
-    ImGui::SliderFloat("Shape scale", &clouds.noise_scale, 1000.0F, 120000.0F, "%.0f m",
+    ImGui::SliderFloat("Shape scale", &clouds.noise_scale, 100.0F, 120000.0F, "%.0f m",
                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetNextItemWidth(180.0F * ui_scale());
     ImGui::SliderFloat("Detail", &clouds.detail_strength, 0.0F, 1.0F, "%.2f",
                        ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetNextItemWidth(180.0F * ui_scale());
-    ImGui::SliderFloat("Extinction", &clouds.extinction, 0.002F, 0.08F, "%.3f /m",
+    ImGui::SliderFloat("Extinction", &clouds.extinction, 0.002F, 0.3F, "%.3f /m",
                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetNextItemWidth(180.0F * ui_scale());
     ImGui::SliderFloat("Anisotropy", &clouds.anisotropy, -0.9F, 0.9F, "%.2f",

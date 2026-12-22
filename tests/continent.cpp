@@ -2,6 +2,7 @@
 #include "character-input.hpp"
 #include "lc1/game/camera/oblique-camera-controller.hpp"
 #include "lc1/game/character/character.hpp"
+#include "lc1/game/continent/terrain-lod.hpp"
 #include "lc1/game/debug/world-setup.hpp"
 #include "lc1/game/physics/world-collision.hpp"
 #include "lc1/scene/camera.hpp"
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <random>
 #include <stdexcept>
 #include <string_view>
@@ -188,6 +190,97 @@ void player_and_city()
     }
 }
 
+void terrain_coverage()
+{
+    using namespace lc1;
+    // A partial last row and column, both edges of a 32 km square and a small map.
+    for (glm::ivec2 const metres :
+         {glm::ivec2{36000, 24000}, glm::ivec2{32000, 32000}, glm::ivec2{768, 512}}) {
+        auto const extent = (metres + 255) / 256;
+        for (auto focus : {glm::ivec2{0}, extent / 2, extent - 1, glm::ivec2{extent.x - 1, 0}}) {
+            auto nodes = terrain_lod(extent, focus);
+            std::vector<int> cover(extent.x * extent.y);
+            // Each interior edge segment must have an exact opposite at the neighbouring LOD.
+            using Edge = std::array<int, 4>;
+            std::map<Edge, int> seams;
+            for (auto node : nodes) {
+                auto const side = std::max(1, node.span);
+                auto const start = glm::ivec2(node.x, node.z);
+                auto const stop = glm::min(start + side, extent);
+                for (int z = start.y; z < stop.y; ++z)
+                    for (int x = start.x; x < stop.x; ++x) {
+                        ++cover[z * extent.x + x];
+                        if (glm::ivec2{x, z} == focus)
+                            check(!node.span, "the observation point stays editable");
+                    }
+                glm::ivec2 const low = start * 256, high = glm::min(stop * 256, metres);
+                auto edge = [&](glm::ivec2 a, glm::ivec2 b) {
+                    if ((a.x == b.x && (a.x == 0 || a.x == metres.x)) ||
+                        (a.y == b.y && (a.y == 0 || a.y == metres.y)))
+                        return;
+                    if (a.x > b.x || a.y > b.y)
+                        --seams[{b.x, b.y, a.x, a.y}];
+                    else
+                        ++seams[{a.x, a.y, b.x, b.y}];
+                };
+                if (!node.span) {
+                    // Editable terrain shares one metre samples with distant slopes.
+                    for (int x = low.x; x < high.x; ++x) {
+                        edge({x, high.y}, {x + 1, high.y});
+                        edge({x + 1, low.y}, {x, low.y});
+                    }
+                    for (int z = low.y; z < high.y; ++z) {
+                        edge({low.x, z}, {low.x, z + 1});
+                        edge({high.x, z + 1}, {high.x, z});
+                    }
+                    continue;
+                }
+                auto grid = terrain_grid(node, {low, high}, 256);
+                double area = 0;
+                for (std::size_t i = 0; i < grid.indices.size(); i += 3) {
+                    auto const a = grid.points.at(grid.indices.at(i));
+                    auto const b = grid.points.at(grid.indices.at(i + 1));
+                    auto const c = grid.points.at(grid.indices.at(i + 2));
+                    float const twice = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y);
+                    check(twice > 0, "all transition triangles face upwards");
+                    area += twice / 2;
+                    for (int j = 0; j < 3; ++j) {
+                        auto const p = grid.points[grid.indices[i + j]],
+                                   q = grid.points[grid.indices[i + (j + 1) % 3]];
+                        if ((p.x == q.x && (p.x == low.x || p.x == high.x)) ||
+                            (p.y == q.y && (p.y == low.y || p.y == high.y)))
+                            edge(glm::ivec2(p), glm::ivec2(q));
+                    }
+                }
+                check(area == (high.x - low.x) * (high.y - low.y),
+                      "triangles cover the clipped node");
+            }
+            check(std::ranges::all_of(cover, [](int n) { return n == 1; }),
+                  "cover every map chunk exactly once");
+            check(std::ranges::all_of(seams, [](auto const &p) { return p.second == 0; }),
+                  "no open edges between LODs");
+        }
+    }
+}
+
+void relief_across_chunks()
+{
+    using namespace lc1;
+    auto data = flat_world();
+    data.origin = {-512, -512};
+    data.tiles.assign(64, std::vector<TileData>(64));
+    data.spawn = {-500, 0, -500};
+    data.hills = {{{-200, 0}, 96, 40, glm::vec2{330, 0}, 16}};
+    data.rivers = {{{-100, 0}, {200, 0}, 4, 2, 0, {30, 30}}};
+    Continent world{std::move(data)};
+    for (float x : {-1.F, 0.F, 1.F, 199.F}) {
+        check(world.exterior({x, 0})->height < 29, "a river crosses chunk boundaries on a ridge");
+        check(near(world.exterior({x, -13})->height, 40.F),
+              "both sides preserve the uncut plateau");
+    }
+    check(near(world.exterior({300, 0})->height, 40.F), "long hill reaches its final chunk");
+}
+
 void bell_ascent()
 {
     using namespace lc1;
@@ -246,14 +339,16 @@ void present_relief()
 {
     lc1::Continent const world = lc1::Continent::make_present();
     using enum lc1::RegionType;
-    check(world.region_at({0, 32})->type == Plain && world.region_at({900, -900})->type == Forest &&
-              world.region_at({-1950, -890})->type == Wasteland &&
-              world.region_at({-500, -1900})->type == Highlands &&
-              world.region_at({-880, -2080})->type == Taiga &&
-              world.region_at({0, -2200})->type == Tundra &&
-              world.region_at({2240, -690})->type == Archipelago,
+    check(world.region_at({0, 32})->type == Plain &&
+              world.region_at({5271, -5267})->type == Forest &&
+              world.region_at({-11428, -5209})->type == Wasteland &&
+              world.region_at({-2932, -11127})->type == Highlands &&
+              world.region_at({-5158, -12182})->type == Taiga &&
+              world.region_at({-2, -12885})->type == Tundra &&
+              world.region_at({13123, -4037})->type == Archipelago,
           "present map preserves the terrain washes and islands");
-    check(world.region_at({-500, -1900})->walkable() && world.exterior({-500, -1900})->height > 180,
+    check(world.region_at({-2932, -11127})->walkable() &&
+              world.exterior({-2932, -11127})->height > 180,
           "the northern range has a physical summit rather than a blocked tile");
     auto const plateau = world.exterior({-340, 204});
     auto const valley = world.exterior({-340, 117});

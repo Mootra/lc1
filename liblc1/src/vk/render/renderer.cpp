@@ -72,7 +72,8 @@ Renderer::Renderer(Device const &device, std::vector<vk::Format> const &color_at
       main_state_{.vertex_input = VertexInput::Mesh,
                   .samples = hdr_sample_count(device, depth_format_, samples),
                   .depth_test = true},
-      shaders_{device, "shaders/shader.spv"}, tone_map_shaders_{device, "shaders/tone-map.spv"},
+      shaders_{device, "shaders/shader.spv"}, water_shaders_{device, "shaders/water.spv"},
+      tone_map_shaders_{device, "shaders/tone-map.spv"},
       particle_shaders_{device, "shaders/particles.spv"},
       particle_state_{
           .samples = main_state_.samples, .depth_test = true, .depth_write = false, .blend = true},
@@ -228,9 +229,12 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     auto lights = input.lights();
     for (auto &light : lights)
         light.shadow_sample_count = std::min(light.shadow_sample_count, settings_.shadow_samples);
-    bool const ray_queries =
-        settings_.shadows || (settings_.ddgi && input.diffuse_gi().has_value());
-    auto draws = input.draws(camera.view_projection_matrix(), ray_queries);
+    bool const gi = settings_.ddgi && input.diffuse_gi().has_value();
+    auto const vp = camera.view_projection_matrix();
+    // Off-screen skins can appear in reflections even with shadows and GI disabled.
+    bool const water = input.has_visible_water(vp);
+    bool const ray_queries = settings_.shadows || gi || water;
+    auto draws = input.draws(vp, ray_queries);
     validate_draws(resources, target.extent, draws);
     // Streaming can shift every draw index at once. Keep matches in place and
     // redistribute displaced allocations by bind mesh within this idle frame slot.
@@ -288,6 +292,7 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         .particles =
             std::vector<scene::Particle>{input.particles().begin(), input.particles().end()},
         .graphics = settings_,
+        .water_field = input.water_field(),
     });
     graph.add_pass("Frame uniforms", {"frame.inputs"}, {"frame.uniforms"},
                    [this, &resources, scene](CommandBuffer &) {
@@ -305,8 +310,10 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
                    });
     if (ray_queries)
         graph.add_pass("Ray-query scene", {"frame.inputs", "geometry.ready"}, {"ray.scene"},
-                       [&resources, scene](CommandBuffer &cmd) {
+                       [this, &resources, scene, water](CommandBuffer &cmd) {
                            resources.ray_scene.update(cmd.raii(), scene->draws);
+                           if (water || scene->diffuse_gi)
+                               resources.upload_ray_geometry(*device_, *scene);
                        });
     ray_query_shadows_.add_passes(graph, resources, extent, scene);
     graph.add_pass(
@@ -316,6 +323,8 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     bool const clouds_enabled = cloud_settings_.enabled && settings_.clouds;
     std::vector<std::string> hdr_inputs{"frame.inputs", "frame.uniforms", "geometry.ready",
                                         "material.frame"};
+    if (water)
+        hdr_inputs.emplace_back("ray.scene");
     if (settings_.shadows)
         hdr_inputs.emplace_back(settings_.shadow_filter ? "shadow.filtered_visibility"
                                                         : "shadow.temporal_visibility");
@@ -423,7 +432,8 @@ void Renderer::prepare_materials(FrameResources &resources, std::span<DrawItem c
             .emissive_factor = p.emissive_factor,
             .emissive_texture_index = images[4],
             .emissive_texture_sampler_index = samplers[4],
-            .flags = info.normal.texture ? 1U : 0U,
+            // The fallback white MR texture carries no earth masks.
+            .flags = (info.normal.texture ? 1U : 0U) | (info.metallic_roughness.texture ? 2U : 0U),
             .triplanar_scale = info.triplanar_scale,
         };
         resources.material_buffers[i].upload(std::as_bytes(std::span{&material_bo, 1}));
@@ -530,10 +540,10 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
     // Composite water only after the opaque riverbed and submerged actors.
     for (bool water : {false, true}) {
         if (water) {
-            auto state = main_state_;
-            state.blend = true;
-            state.depth_write = false;
-            set_graphics_state(command_buffer, state);
+            // The optical shader supplies both sides of the interface.
+            // Keep depth writes so the nearest sheet wins across stacked pools.
+            water_shaders_.bind_to_command_buffer(cmd);
+            command_buffer.setCullMode(vk::CullModeFlagBits::eNone);
         }
         for (std::size_t i = 0; i < scene.draws.size(); ++i) {
             auto const &item = scene.draws[i];
@@ -541,6 +551,7 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
                 continue;
             FrameResources::FrameBufferObject const frame_bo{
                 .sky_radiance = {scene.sky_radiance, 0},
+                .sky_color = {scene.sky_color, 0},
                 .camera_index = resources.camera_index,
                 .lights_index = resources.lights_index,
                 .object_data_index = resources.object_indices[i],
@@ -551,6 +562,17 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
                                                         : *resources.resolved_visibility_index)
                         : 0xffffffffU,
                 .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
+                .scene = water ? resources.ray_scene.address() : 0,
+                .geometry = water ? resources.ray_geometry->device_address() : 0,
+                .water_field = scene.water_field ? resources.field_buffer->device_address() : 0,
+                .water_optics = {scene.graphics.water_absorption, scene.graphics.water_scattering,
+                                 scene.graphics.water_waves, scene.graphics.water_foam},
+                .water_detail = {scene.graphics.water_caustics, 0, 0, 0},
+                .water_budget = {scene.graphics.water_bounces, scene.graphics.water_steps,
+                                 scene.water_field
+                                     ? static_cast<unsigned>(scene.water_field->cells.size() - 1)
+                                     : 0U,
+                                 scene.graphics.wet_banks ? 1U : 0U},
             };
             resources.frame_buffers[i].upload(std::as_bytes(std::span{&frame_bo, 1}));
             FrameResources::PushData const push_data{.frame_buffer_index =
@@ -580,7 +602,8 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
         text_pass_.draw_world(cmd, resources, *text.font, text.world,
                               scene.camera.view_projection_matrix());
 
-    record_particles(cmd, resources, scene.camera, scene.particles, scene.fog);
+    record_particles(cmd, resources, scene.camera, scene.particles, scene.fog,
+                     scene.graphics.water_mist);
     command_buffer.endRendering();
 }
 

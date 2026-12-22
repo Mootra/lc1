@@ -21,8 +21,8 @@ struct ObjectData {
     uint padding;
 };
 
-// Return the interpolated column depth for optical attenuation.
-float water_vertex(float4 *samples, uint pitch, uint layer, uint layers, float blend,
+// Return water depth and proximity to a dry bank.
+float2 water_vertex(float4 *samples, uint pitch, uint layer, uint layers, float blend,
                   float2 corner, inout float3 position, inout float3 color, inout float3 normal)
 {
     uint2 cell = uint2(position.xz) + 1;
@@ -61,13 +61,16 @@ float water_vertex(float4 *samples, uint pitch, uint layer, uint layers, float b
             break;
         }
     }
-    float2 xz = (float2(origin) - 0.5 + edge * (count == 3 ? 1 : 0.95 / count)) * spacing;
+    // Round exposed convex corners and fill concave notches. Every cell
+    // sharing the corner sees the same four samples, including page borders.
+    float reach = count == 1 ? 0.42 : (count == 3 ? 1.22 : 0.95 / count);
+    float2 xz = (float2(origin) - 0.5 + edge * reach) * spacing;
     position = float3(xz.x, level / count, xz.y);
     gradient = (gradient + edge * (level / count)) * (4.0 / (count * spacing));
     normal = normalize(float3(-gradient.x, 1, -gradient.y));
     color = lerp(float3(0.055, 0.28, 0.255), float3(0.012, 0.115, 0.16),
                  smoothstep(0.0, 1.0, depth / count));
-    return depth / count;
+    return float2(depth / count, saturate((4.0 - count) * 0.5));
 };
 
 struct LightsData {

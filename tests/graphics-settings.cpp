@@ -47,7 +47,12 @@ void settings_round_trip()
                             .gi_rays = 17,
                             .gi_update_divisor = 4,
                             .clouds = true,
-                            .fps_limit = 300};
+                            .fps_limit = 300,
+                            .water_bounces = 3,
+                            .water_steps = 7,
+                            .water_scattering = .22F,
+                            .water_mist = .6F,
+                            .wet_banks = false};
     check(read_graphics_settings(path, defaults) == defaults,
           "first launch uses supplied defaults");
     check(read_graphics_settings(path, custom) == custom, "missing file keeps custom defaults");
@@ -71,6 +76,9 @@ void invalid_settings()
     };
     validate_graphics_settings({});
     rejects({.render_scale = std::numeric_limits<float>::quiet_NaN()}, "NaN render scale accepted");
+    rejects({.water_bounces = 4}, "unbounded water paths accepted");
+    rejects({.water_steps = 9}, "excessive scattering budget accepted");
+    rejects({.water_foam = -1}, "negative foam accepted");
     rejects({.msaa = 3}, "unsupported MSAA accepted");
     rejects({.gi_rays = 65}, "excessive GI ray count accepted");
     rejects({.gi_update_divisor = 3}, "non-power-of-two GI update divisor accepted");

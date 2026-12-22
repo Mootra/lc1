@@ -3,6 +3,7 @@
 #include "lc1/game/terrain/terrain.hpp"
 
 #include <glm/gtx/hash.hpp>
+#include <limits>
 #include <unordered_map>
 
 namespace lc1 {
@@ -28,6 +29,9 @@ struct WaterSurface {
     std::vector<WaterColumn> columns;
     std::vector<glm::vec3> springs;
     std::vector<glm::vec3> rapids;
+    std::vector<glm::vec2> velocity; // Mean horizontal transport in m/s, aligned with columns.
+    std::vector<glm::vec4> damp;     // Last waterline XYZ and remaining wetness.
+    std::vector<glm::vec3> impacts;
     std::vector<bool> exposed; // Sky-connected columns in the same order as columns.
     float depth_at(glm::vec3 point) const;
 };
@@ -67,11 +71,20 @@ class Hydrology {
     std::vector<Spring> springs_;
     std::vector<glm::vec3> flowing_;
     std::vector<glm::vec3> rapids_;
+    std::unordered_map<glm::ivec3, float> damp_;
+    std::vector<glm::vec3> impacts_;
     void publish();
     void weather();
     void flow(Continent const &land, Terrain const &terrain);
     std::unordered_map<glm::ivec3, Span> spans_;
-    std::unordered_map<glm::ivec3, float> water_;
+
+    struct Column {
+        float depth{};
+        glm::vec2 transport{};
+        int previous_top = std::numeric_limits<int>::max();
+    };
+
+    std::unordered_map<glm::ivec3, Column> water_;
     std::unordered_map<glm::ivec2, int> edited_top_;
     std::vector<Basin> basins_;
     int width_ = 0;

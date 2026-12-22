@@ -1,0 +1,118 @@
+#include "lc1/game/continent/continent.hpp"
+#include "lc1/game/continent/view.hpp"
+#include "lc1/game/world/environment.hpp"
+#include "lc1/game/world/tree-presentation.hpp"
+#include "lc1/game/world/world-snapshot.hpp"
+#include "lc1/scene/lights/directional-light.hpp"
+#include "pbr/capture.hpp"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <format>
+#include <iostream>
+#include <thread>
+
+namespace tests {
+using namespace lc1;
+
+void terrain_benchmark(Device const &device, GpuTexture const &white)
+{
+    using Clock = std::chrono::steady_clock;
+    auto ms = [](Clock::time_point start) {
+        return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    };
+    // Same material, simulation state and camera on both sides. GPU timestamps
+    // cover the renderer only, not upload, readback or saving the screenshots.
+    constexpr auto format = vk::Format::eR8G8B8A8Srgb;
+    Renderer renderer{device, {format}, vk::SampleCountFlagBits::e1};
+    renderer.cloud_settings().enabled = true;
+    ModelResources resources{device, "runtime/assets", {}};
+    auto const forest = TreeModels::load("runtime/presentation/trees.yaml").forest(resources);
+    for (auto version : {1U, present_continent_version}) {
+        auto const start = Clock::now();
+        auto const continent = Continent::load({"present", version});
+        auto const map_ms = ms(start);
+        auto const initial = Clock::now();
+        ContinentView view{
+            device,
+            white,
+            continent,
+            continent.spawn(),
+            forest,
+            BuildingModels::load("runtime/presentation/buildings.yaml", continent, resources)};
+        scene::Scene scene;
+        std::vector<scene::Model *> placements;
+        for (auto const &draw : view.draw_items())
+            placements.push_back(scene.add_model(draw));
+        Terrain terrain;
+        view.stream(scene, terrain, placements, continent.spawn());
+        auto const initial_ms = ms(initial);
+        Hydrology water;
+        water.load(continent, terrain, {});
+        Environment environment{
+            EnvironmentDefinition::load("runtime/presentation/maps.yaml", continent)};
+        auto &sun = *scene.add_light(scene::to_light(scene::DirectionalLight{}));
+        std::cout << std::format("v{} {}x{} m map_ms={:.2f} initial_stream_ms={:.2f}", version,
+                                 continent.columns() * continent.tile_size(),
+                                 continent.rows() * continent.tile_size(), map_ms, initial_ms)
+                  << std::endl;
+        auto visit = [&](std::string_view name, glm::vec3 observer, glm::vec3 eye,
+                         glm::vec3 target) {
+            auto const begin = Clock::now();
+            while (!view.stream(scene, terrain, placements, observer, eye)) {
+                check(ms(begin) < 30000, "terrain did not settle");
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            view.sync_water(scene, water.surface());
+            auto const stream_ms = ms(begin);
+            environment.update(0, observer, sun, scene);
+            view.animate_wildlife(placements, observer, 0, environment.time_of_day());
+            scene::FpsCamera camera;
+            camera.set_position(eye);
+            camera.set_zfar(128000);
+            camera.look_at(target);
+            auto const draws = scene.draws();
+            std::size_t triangles = 0;
+            for (auto const &d : draws)
+                triangles += d.mesh->triangle_count();
+            auto frame =
+                renderer.make_frame_resources(static_cast<std::uint32_t>(scene.draw_count()));
+            std::array<double, 9> samples{};
+            pbr::Capture result;
+            for (int i = -3; i < int(samples.size()); ++i) {
+                double gpu_ms = 0;
+                result = pbr::capture(device, renderer, frame, camera, scene, {1280, 720},
+                                      {.exposure = 1.5F}, format, {}, &gpu_ms);
+                if (i >= 0)
+                    samples[i] = gpu_ms;
+            }
+            std::ranges::sort(samples);
+            pbr::save_capture(result, std::format("artifacts/terrain-v{}-{}.ppm", version, name));
+            std::cout
+                << std::format(
+                       "{} stream_to_idle_ms={:.2f} draws={} triangles={} gpu_median_ms={:.2f}",
+                       name, stream_ms, draws.size(), triangles, samples[samples.size() / 2])
+                << std::endl;
+        };
+        visit("gate", continent.spawn(), {0, 1.65F, 32}, {-140, 53, 76});
+        if (version == 1)
+            continue;
+        visit("valley", {-192, 155, 101}, {-214, 196, 108}, {54, 95, 43});
+        visit("summit", {-1370, 920, 490}, {-1380, 1100, 495}, {-415, 665, 142});
+        visit("divide", {-2932, 1210, -11127}, {-2980, 1400, -11111}, {-5200, 772, -10120});
+        visit("coast", {-16, 0, 1632}, {-48, 46, 1663}, {80, 35, 1454});
+        for (auto const &place : continent.locations()) {
+            if (place.type != LocationType::Port && place.type != LocationType::Fortress)
+                continue;
+            auto const p = glm::vec3{place.entrance.x, 0, place.entrance.y};
+            visit(place.name, p, p + glm::vec3{18, 27, 53}, p + glm::vec3{0, 5, 0});
+        }
+        visit("forest", {6937, 0, -3637}, {6937, 1.65F, -3637}, {6920, 5, -3646});
+        visit("glade", {6955, 0, -3610}, {6955, 2.5F, -3610}, {6930, 6, -3631});
+        visit("canopy", {6937, 0, -3637}, {6969, 30, -3605}, {6937, 2, -3637});
+        visit("bank", {-18, 0, 36}, {-18, 1.65F, 36}, {-42, 7, 37});
+        visit("return", continent.spawn(), {0, 1.65F, 32}, {-140, 53, 76});
+    }
+    device.wait_idle();
+}
+} // namespace tests

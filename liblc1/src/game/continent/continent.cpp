@@ -90,7 +90,8 @@ void Continent::validate_identity(ContinentIdentity const &identity)
 {
     if (identity.id != "present" && identity.id != "prototype")
         throw Error("unknown continent id {}", identity.id);
-    if (identity.version != 1)
+    if (identity.version != 1 &&
+        !(identity.id == "present" && identity.version == present_continent_version))
         throw Error("unsupported continent {} version {}", identity.id, identity.version);
 }
 
@@ -98,7 +99,8 @@ Continent Continent::load(ContinentIdentity const &identity,
                           std::span<ContinentBlock const> spawn_blocks)
 {
     validate_identity(identity);
-    return identity.id == "present" ? make_present(spawn_blocks) : make_prototype(spawn_blocks);
+    return identity.id == "present" ? make_present(spawn_blocks, identity.version)
+                                    : make_prototype(spawn_blocks);
 }
 
 Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_blocks)
@@ -120,12 +122,15 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
         if (area.type < RegionType::Plain || area.type > RegionType::Sea)
             throw Error("unknown continent region type");
     }
+    walkable_tiles_.reserve(rows() * columns());
     for (auto const &row : data_.tiles) {
         if (row.size() != columns())
             throw Error("continent tile rows must have equal widths");
         for (auto const &tile : row) {
-            if (!region(tile.region))
+            auto const *area = region(tile.region);
+            if (!area)
                 throw Error("continent tile references an unknown region");
+            walkable_tiles_.push_back(area->walkable());
         }
     }
     if (!data_.pilgrim_path.empty()) {
@@ -161,29 +166,61 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
         if (!finite(hill.center) || !std::isfinite(hill.radius) || hill.radius <= 0 ||
             !std::isfinite(hill.peak) || hill.peak <= 0 || (hill.end && !finite(*hill.end)) ||
             !(hill.crest >= 0 && hill.crest < hill.radius) ||
-            !(hill.ruggedness >= 0 && hill.ruggedness <= 1))
+            !(hill.ruggedness >= 0 && hill.ruggedness <= 1) ||
+            !(hill.erosion_scale >= 0 && std::isfinite(hill.erosion_scale)))
             throw Error("invalid terrain hill");
     if (!valid(bounds()) || !finite(data_.spawn))
         throw Error("invalid continent bounds or spawn");
+    chunk_count_ = {(columns() + chunk_tiles - 1) / chunk_tiles,
+                    (rows() + chunk_tiles - 1) / chunk_tiles};
+    chunks_.resize(chunk_count_.x * chunk_count_.y);
+    for (std::size_t i = 0; i < data_.foundations.size(); ++i) {
+        auto const &foundation = data_.foundations[i];
+        if (foundation.appearance.model.empty())
+            continue;
+        // One owner even when the walls and eaves cross several chunks.
+        auto const cell = chunk_cell((foundation.bounds.min + foundation.bounds.max) * .5F);
+        chunks_[cell.y * chunk_count_.x + cell.x].buildings.push_back(
+            static_cast<std::uint32_t>(i + 1));
+    }
+    auto insert = [&](auto member, std::size_t index, glm::vec2 low, glm::vec2 high) {
+        auto const a = chunk_cell(low);
+        auto const b = chunk_cell(high);
+        for (int z = a.y; z <= b.y; ++z)
+            for (int x = a.x; x <= b.x; ++x)
+                (chunks_[z * chunk_count_.x + x].*member).push_back(index);
+    };
+    for (std::size_t i = 0; i < data_.hills.size(); ++i) {
+        auto const &h = data_.hills[i];
+        auto const end = h.end.value_or(h.center);
+        insert(&Chunk::hills, i, glm::min(h.center, end) - h.radius,
+               glm::max(h.center, end) + h.radius);
+    }
+    for (std::size_t i = 0; i < data_.rivers.size(); ++i) {
+        auto const &r = data_.rivers[i];
+        auto const radius = std::max(r.radius, r.valley_radius());
+        insert(&Chunk::rivers, i, glm::min(r.from, r.to) - radius, glm::max(r.from, r.to) + radius);
+    }
     auto const spawn_height = ground_height({data_.spawn.x, data_.spawn.z});
     if (!spawn_height || std::abs(*spawn_height - data_.spawn.y) > 0.001F)
         throw Error("spawn is outside walkable terrain or not on the ground surface");
-    walkable_tiles_.reserve(rows() * columns());
-    for (auto const &row : data_.tiles)
-        for (auto const &tile : row)
-            walkable_tiles_.push_back(region(tile.region)->walkable());
-    for (auto const &patch : data_.patches) {
+    for (std::size_t i = 0; i < data_.patches.size(); ++i) {
+        auto const &patch = data_.patches[i];
         if (!valid(patch.bounds))
             throw Error("invalid continent ground patch");
+        insert(&Chunk::patches, i, patch.bounds.min, patch.bounds.max);
     }
     for (std::size_t index = 0; index < data_.blocks.size(); ++index) {
         auto const &block = data_.blocks[index];
         if (block.building > data_.foundations.size() || !finite(block.min) || !finite(block.max) ||
             glm::any(glm::greaterThanEqual(block.min, block.max)))
             throw Error("invalid continent block");
-        if (block.shape < BlockShape::Box || block.shape > BlockShape::CylinderZ ||
+        if (block.shape < BlockShape::Box || block.shape > BlockShape::TreeCrown ||
             (block.shape != BlockShape::Box && block.walkable_top))
             throw Error("invalid continent block shape or walkable shaped block");
+        // A metre of margin also covers the exclusion zone for vegetation.
+        insert(&Chunk::blocks, index, glm::vec2(block.min.x, block.min.z) - 1.F,
+               glm::vec2(block.max.x, block.max.z) + 1.F);
         if (!block.solid && !block.walkable_top)
             continue;
         collision_blocks_.push_back(index);
@@ -349,12 +386,16 @@ glm::vec4 Continent::trail_sample(glm::vec2 point) const
 
 bool Continent::touches_river(GroundBounds area) const
 {
-    return std::ranges::any_of(data_.rivers, [&](auto const &r) {
+    auto intersects = [&](River const &r) {
         return std::max(r.from.x, r.to.x) + r.radius > area.min.x &&
                std::min(r.from.x, r.to.x) - r.radius < area.max.x &&
                std::max(r.from.y, r.to.y) + r.radius > area.min.y &&
                std::min(r.from.y, r.to.y) - r.radius < area.max.y;
-    });
+    };
+    auto const &chunk = chunk_at(area.min);
+    if (&chunk != &chunk_at(area.max))
+        return std::ranges::any_of(data_.rivers, intersects);
+    return std::ranges::any_of(chunk.rivers, [&](auto i) { return intersects(data_.rivers[i]); });
 }
 
 std::optional<GroundSample> Continent::exterior(glm::vec2 position) const
@@ -397,6 +438,19 @@ ContinentIdentity const &Continent::identity() const
 float Continent::tile_size() const
 {
     return data_.tile_size;
+}
+
+glm::ivec2 Continent::chunk_cell(glm::vec2 point) const
+{
+    // Exterior normals also sample just beyond the last row and column.
+    return glm::ivec2(glm::clamp((point - data_.origin) / chunk_size(), glm::vec2(0),
+                                 glm::vec2(chunk_count_ - 1)));
+}
+
+Continent::Chunk const &Continent::chunk_at(glm::vec2 position) const
+{
+    auto const cell = chunk_cell(position);
+    return chunks_[cell.y * chunk_count_.x + cell.x];
 }
 
 std::size_t Continent::columns() const

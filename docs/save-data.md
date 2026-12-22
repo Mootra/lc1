@@ -36,6 +36,7 @@ Save 负责 YAML 与 binary 记录、文件读写及引用校验；GameWorld 负
 初始数据和游戏进度共用这些分文件格式。`Save::write` 从完整运行快照生成所有记录，
 写回对应职责文件。
 每个角色只有一条完整记录，包括位置、观察角、巡逻、队员命令、背包、血量和手电筒状态。
+保存浮点数时保留精确读回所需的有效数字。站在台阶顶面的角色读档后仍须满足相同的碰撞净空，见[外部缺陷记录](external-defects.md#5-reflect-cpp-0250-写入-yaml-时丢失浮点精度)。
 每类记录按编号排序输出。文件损坏或关联不一致时明确报错，不静默重建初始世界。
 
 世界数据文件是 YAML 序列，每条记录一项；`session.yaml` 是单个 YAML 映射。
@@ -349,11 +350,14 @@ Brick 之后依次为 uint64 水文步数、float64 剩余秒数、float64 大�
 
 ```yaml
 id: present
-version: 1
+version: 2
 ```
 
 保存进度时仍写入 `continent.yaml`。`id` 是内容标识，不是显示名称；
-内容版本不依赖存档文件布局。当前支持 `present` 和 `prototype`，均为 version 1。
+内容版本不依赖存档文件布局。`prototype` 保留 version 1。`present` 支持两个版本。
+旧槽位继续使用 `present-v1.yaml` 和 `present-v1-land.yaml`，地图范围与流域网格保持不变。
+version 2 使用 `present.yaml` 和 `present-land.yaml`，配套的初始角色位置在 `runtime/saves/01/`。
+两个版本的角色坐标、地形修改和流域水量对应不同的地理布局，单改版本号不能迁移存档。
 未知标识、不支持的内容版本和缺失字段明确报错，不回退到默认地图。
 
 `GameWorld` 按存档标识构造并拥有大陆，快照从实际大陆读取标识。

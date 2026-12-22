@@ -17,9 +17,10 @@ float const span_per_distance = 2.0F * std::tan(glm::radians(fov_y) * 0.5F);
 
 } // namespace
 
-ObliqueCameraController::ObliqueCameraController(glm::vec3 player_position)
+ObliqueCameraController::ObliqueCameraController(glm::vec3 player_position, float map_span)
     : center_(player_position + aim_height), smoothed_center_(center_)
 {
+    max_view_height_ = std::max(max_view_height_, map_span);
 }
 
 void ObliqueCameraController::apply(scene::FpsCamera &camera) const
@@ -29,6 +30,8 @@ void ObliqueCameraController::apply(scene::FpsCamera &camera) const
     camera.set_position(smoothed_center_ + view_direction_offset * distance);
     camera.look_at(smoothed_center_);
     camera.set_fov_y(fov_y);
+    // Keep enough depth precision for the overview without clipping nearby play.
+    camera.set_znear(std::max(0.1F, distance / 2048.F));
 }
 
 void ObliqueCameraController::set_height_limits(float min_height, float max_height)

@@ -31,7 +31,8 @@ glm::vec2 edge_motion(glm::vec2 cursor, glm::vec2 size)
 } // namespace
 
 PlayerView::PlayerView(Continent const &continent, glm::vec3 player_position)
-    : continent_{&continent}, oblique_camera_{player_position}
+    : continent_{&continent},
+      oblique_camera_{player_position, glm::length(continent.bounds().max - continent.bounds().min)}
 {
     camera_.set_zfar(128000.0F);
     oblique_camera_.apply(camera_);
@@ -41,6 +42,8 @@ void PlayerView::toggle(CharacterPose const &player)
 {
     if (!oblique())
         first_person_camera_.remember_angles(player);
+    else
+        camera_.set_znear(0.1F);
     view_changed_ = true;
     switch (mode_) {
     case ViewMode::Oblique:
@@ -107,9 +110,14 @@ void PlayerView::update_pointer(float delta_seconds, InputState const &devices,
     if (!oblique())
         return;
     oblique_camera_.zoom(devices.scroll().y);
-    if (pointer_active)
+    if (pointer_active) {
+        auto const before = oblique_camera_.center();
         oblique_camera_.pan(delta_seconds, edge_motion(devices.cursor(), viewport_size),
                             continent_->bounds());
+        auto const p = oblique_camera_.center();
+        if (before != p)
+            oblique_camera_.recenter({p.x, continent_->exterior({p.x, p.z})->height, p.z});
+    }
 }
 
 void PlayerView::update_camera(float delta_seconds, CharacterPose const &player,
@@ -146,6 +154,13 @@ bool PlayerView::oblique() const
 bool PlayerView::first_person() const
 {
     return mode_ == ViewMode::FirstPerson;
+}
+
+std::optional<glm::vec3> PlayerView::map_focus() const
+{
+    if (oblique() && !oblique_camera_.locked())
+        return oblique_camera_.center();
+    return {};
 }
 
 scene::FpsCamera const &PlayerView::camera() const

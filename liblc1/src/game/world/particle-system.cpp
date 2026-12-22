@@ -72,6 +72,27 @@ void ParticleSystem::rapids(std::span<glm::vec3 const> points, glm::vec3 observe
     }
 }
 
+void ParticleSystem::mist(std::span<glm::vec3 const> impacts, glm::vec3 observer)
+{
+    for (auto p : impacts) {
+        if (glm::distance(p, observer) > 100.F)
+            continue;
+        for (unsigned i = 0; i < 3; ++i) {
+            auto const seed = samples(static_cast<unsigned>(int(p.x * 8)) + i,
+                                      static_cast<unsigned>(int(p.z * 8)));
+            float const t = glm::fract(flame_time_ * (.37F + .17F * seed.x) + seed.y);
+            float const width = .6F + t * (1.4F + seed.z);
+            auto const wind = glm::vec3{.6F + seed.w, .85F + seed.z, seed.x - .5F};
+            visible_.push_back({.position = p + t * wind,
+                                .size = {width, width * .82F},
+                                .radiance = {.4F, .57F, .61F},
+                                .opacity = .21F * glm::sin(t * glm::pi<float>()),
+                                .rotation = seed.x + t,
+                                .mist = true});
+        }
+    }
+}
+
 void ParticleSystem::spring(glm::vec3 position)
 {
     for (unsigned i = 0; i < 70; ++i) {

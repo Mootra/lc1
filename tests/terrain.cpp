@@ -258,7 +258,8 @@ void terrain_generated()
     WorldCollision collision{world};
     check(terrain.empty(), "authored caves require no edited Bricks");
     auto const floor = collision.support_below({240, 2, 100}, 4);
-    auto const top = collision.support_below({240, 17, 100}, 3);
+    auto const exterior = world.exterior({240, 100}).value();
+    auto const top = collision.support_below({240, exterior.height + 1, 100}, 3);
     auto const ceiling = collision.ceiling_above({240, 2, 100}, 4, 0);
     check(floor && ceiling && top && ceiling.value() - floor->height > 3 && top->height > *ceiling,
           "unmodified world supports a tunnel and a hill at the same XZ");
@@ -455,6 +456,8 @@ void spring_source()
     state.runoff = {0.01};
     h.load(land, t, state);
     h.update(land, t, .25F);
+    check(std::ranges::any_of(h.surface()->velocity, [](auto v) { return glm::length(v) > 0; }),
+          "a discharging source transports water into adjacent cells");
     check(h.surface()->springs.size() == 1, "a charged spring emits during a dry spell");
     for (auto c : h.surface()->columns)
         check(c.z * Terrain::spacing < -5, "channel joints cannot replenish an empty river");
@@ -469,6 +472,7 @@ void spring_source()
     t.edit(land, {{0, -1.25F, -6}, {0, 0, -6}, 1.5F, 10, TerrainMaterial::Rock});
     h.reshape(land, t);
     h.update(land, t, .5F);
+    check(!h.surface()->damp.empty(), "water displaced by fill leaves a damp bank");
     check(h.surface()->springs.empty(),
           "backfill seals the vent instead of lifting it onto the dam");
 }

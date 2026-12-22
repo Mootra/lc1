@@ -164,7 +164,7 @@ void add_starter_buildings(ContinentData &data)
             block({x + dx - 0.32F, 0, 3.9F}, {x + dx + 0.32F, 16, 4.3F}, ContinentSurface::Wood,
                   false);
         block({x - 1, 5, 4.02F}, {x + 1, 9, 4.15F}, ContinentSurface::Roof, false);
-        finish_building(data, first, {{{x - 5, -8}, {x + 5, 4}}, 0});
+        finish_building(data, first, {{{x - 5, -8}, {x + 5, 4}}, 0, {"gatehouse", 16, 6}});
     }
     block({-9, 12, -5}, {9, 15, 1}, ContinentSurface::Roof, true, false, BlockShape::GableX);
     block({-6, 6, -4.25F}, {6, 6.6F, 0.25F}, ContinentSurface::Wood, false);
@@ -236,7 +236,16 @@ void add_starter_buildings(ContinentData &data)
             block({edge - 0.42F, 0, middle + 1}, {edge + 0.42F, 0.94F, middle + 3},
                   ContinentSurface::Wood);
         }
-        finish_building(data, first, {{{x, z}, {x + w, z + d}}, 0});
+        // Face the door towards the lane. The model's long axis follows the
+        // same ridge as the conservative collision roof.
+        auto const key = tower   ? "keep_tower"
+                         : shop  ? (w > d ? "shop_end" : "shop")
+                         : w > d ? (h >= 8 ? "town_end" : "gabled_home")
+                                 : (h >= 8 ? "town" : "merchant");
+        finish_building(data, first,
+                        {{{x, z}, {x + w, z + d}},
+                         0,
+                         {key, h, tower ? 8.F : std::min(w, d) * .39F, x < 0 ? 1 : -1}});
     }
     // Recessed hall and the covered loggia between the two keep towers.
     first = data.blocks.size();
@@ -246,7 +255,7 @@ void add_starter_buildings(ContinentData &data)
     for (float x = -16; x <= 8; x += 4)
         block({x - 0.32F, 0, -151}, {x + 0.32F, 6, -150.36F}, ContinentSurface::Wood);
     block({-18, 6, -154}, {10, 8, -150}, ContinentSurface::Roof, true, false, BlockShape::GableX);
-    finish_building(data, first, {{{-18, -174}, {10, -154}}, 0});
+    finish_building(data, first, {{{-18, -174}, {10, -154}}, 0, {"guildhall", 12, 8}});
     // Two ranks of awnings leave the centre of the exchange open to foot traffic.
     for (auto const stall :
          {glm::vec2{-14, -64}, glm::vec2{-14, -71}, glm::vec2{14, -66}, glm::vec2{14, -73}}) {
@@ -276,7 +285,10 @@ void add_starter_buildings(ContinentData &data)
                                : ContinentSurface::Canvas,
                   false, false, BlockShape::CylinderY);
         }
-        finish_building(data, first, {{{x - 1.5F, z - 2.1F}, {x + 1.5F, z + 2.1F}}, 0});
+        finish_building(data, first,
+                        {{{x - 1.5F, z - 2.1F}, {x + 1.5F, z + 2.1F}},
+                         0,
+                         {"market", 2.8F, .68F, x < 0 ? 1 : -1}});
     }
     // Grain strips and headlands behind the walls.
     for (auto const corner :
@@ -371,7 +383,14 @@ void add_starter_buildings(ContinentData &data)
             {x + width - 2.0F, eaves - 0.5F, z + depth - 2.8F},
             {x + width - 0.8F, eaves + (ridge_x ? depth : width) * 0.65F + 1.2F, z + depth - 1.6F},
             ContinentSurface::Stone);
-        finish_building(data, start, {{{x, z}, {x + width, z + depth}}, 0});
+        auto const key = ridge_x     ? "cottage_end"
+                         : eaves > 6 ? "inn"
+                         : eaves > 5 ? "town"
+                                     : "cottage";
+        finish_building(data, start,
+                        {{{x, z}, {x + width, z + depth}},
+                         0,
+                         {key, eaves, (ridge_x ? depth : width) * .65F, x < 0 ? 1 : -1}});
     };
     house(-17, 82, 10, 13, 5.3F);      // Tall gate-side dwelling.
     house(10, 91, 8, 10, 3.6F, true);  // Lower cottage exposes the forge beyond it.
@@ -411,7 +430,7 @@ void add_starter_buildings(ContinentData &data)
               false);
     }
 
-    finish_building(data, first, {{{-29, 105}, {-16, 114}}, 0});
+    finish_building(data, first, {{{-29, 105}, {-16, 114}}, 0, {"smithy", 3.4F, 4.F, 1}});
     // Household supplies stay against walls, leaving doorways and desire lines free.
     for (auto const base : {glm::vec2{-17, 97}, glm::vec2{19, 94}, glm::vec2{-23, 164}}) {
         for (int layer = 0; layer < 3; ++layer) {
@@ -443,7 +462,8 @@ void add_starter_buildings(ContinentData &data)
         for (float dx : {0.4F, 1.6F, 3.1F})
             block({base.x + dx, 1, base.y + 1.7F}, {base.x + dx + 0.6F, 1.5F, base.y + 2.3F},
                   ContinentSurface::Canvas, false);
-        finish_building(data, first, {{base, base + glm::vec2{4, 2.6F}}, 0});
+        finish_building(data, first,
+                        {{base, base + glm::vec2{4, 2.6F}}, 0, {"market", 2.7F, .7F, 2}});
     }
     // A handcart parked by the inn: bed, two wheels and long handles.
     block({23, 0.55F, 133}, {25, 0.8F, 135.5F}, ContinentSurface::Wood);
@@ -547,7 +567,7 @@ void add_starter_buildings(ContinentData &data)
     block({20.2F, 0, 117.8F}, {20.8F, 0.65F, 118.4F}, ContinentSurface::Wood, true, false,
           BlockShape::CylinderY);
 
-    finish_building(data, first, {{{17, 116}, {19.8F, 118.8F}}, 0});
+    finish_building(data, first, {{{17, 116}, {19.8F, 118.8F}}, 0, {"well", 4.2F}});
     first = data.blocks.size();
     // Tall, narrow bell tower anchors the view beyond the workshop roofline.
     block({-17, 0, 184}, {-11, 15, 190}, ContinentSurface::Stone);
@@ -563,7 +583,7 @@ void add_starter_buildings(ContinentData &data)
                            BlockShape::GableZ});
     block({-14.3F, 16, 186.7F}, {-13.7F, 17.5F, 187.3F}, ContinentSurface::Wood, false);
 
-    finish_building(data, first, {{{-17, 184}, {-11, 190}}, 0});
+    finish_building(data, first, {{{-17, 184}, {-11, 190}}, 0, {"belfry", 19.5F, 5.5F, 1}});
     // These entrances also make local activity areas explicit in the existing road
     // graph; there is no second road-paint or collision representation.
     constexpr auto yard = village::smithy, market = village::market, tower = village::tower;
@@ -658,9 +678,16 @@ void add_regional_settlements(ContinentData &data)
                 block({left + 1, height - 0.3F, z - length + 1},
                       {left + 2, height + width * 0.48F + 1, z - length + 2}, Stone);
             }
-            finish_building(
-                data, first,
-                {{origin + glm::vec2{left, z - length}, origin + glm::vec2{right, z}}, 0});
+            auto const key = camp              ? "tent"
+                             : timber          ? "woodcutter"
+                             : port            ? (width > 10 ? "warehouse" : "harbour")
+                             : height > 5      ? "town_end"
+                             : width >= length ? "homestead"
+                                               : "gabled_home";
+            finish_building(data, first,
+                            {{origin + glm::vec2{left, z - length}, origin + glm::vec2{right, z}},
+                             0,
+                             {key, height, camp ? 0.F : width * (timber ? .64F : .4F)}});
         };
         if (port) {
             dwelling(-10, -11, 13, 8, 5.5F);
@@ -739,7 +766,10 @@ void add_regional_settlements(ContinentData &data)
                           : Canvas,
                   false);
         }
-        finish_building(data, first, {{origin + glm::vec2{10, 7}, origin + glm::vec2{16, 12}}, 0});
+        finish_building(data, first,
+                        {{origin + glm::vec2{10, 7}, origin + glm::vec2{16, 12}},
+                         0,
+                         {camp ? "canopy" : "workshop", 3.4F, 1.8F, 2}});
         if (port) {
             for (int i = 0; i < 23; ++i) {
                 float const z = 25.F + i * 0.84F;
@@ -776,7 +806,9 @@ void add_regional_settlements(ContinentData &data)
             for (float x : {-19.F, -16.F})
                 block({x, 1, 9.8F}, {x + 1.5F, 4, 10}, Window, false);
             finish_building(data, first,
-                            {{origin + glm::vec2{-21, 10}, origin + glm::vec2{-12, 19}}, 0});
+                            {{origin + glm::vec2{-21, 10}, origin + glm::vec2{-12, 19}},
+                             0,
+                             {"watchtower", 10, 5, 2}});
         }
         else {
             block({-15, 0, 10}, {-11, 1, 14}, Stone, true, BlockShape::CylinderY);

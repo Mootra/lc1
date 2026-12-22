@@ -23,6 +23,7 @@ struct Particle {
     float opacity = 1;
     float rotation = 0;
     bool spark = false;
+    bool mist = false;
 };
 
 // Local diffuse irradiance volume. Radiance is linear RGB; zero sky emits no light.
@@ -65,6 +66,13 @@ class Scene {
     void set_diffuse_gi(std::optional<DiffuseGi> settings);
     std::optional<DiffuseGi> const &diffuse_gi() const;
 
+    void set_water_field(std::shared_ptr<WaterField const> field)
+    {
+        water_field_ = std::move(field);
+    }
+
+    auto const &water_field() const { return water_field_; }
+
     void set_sky(std::optional<Sky> sky);
     std::optional<Sky> const &sky() const;
     void set_fog(std::optional<DistanceFog> settings);
@@ -83,6 +91,7 @@ class Scene {
     // Value snapshots, with unspecified collection order.
     // Subsequent scene edits cannot change them.
     std::vector<Light> lights() const;
+    bool has_visible_water(glm::mat4 const &view_projection) const;
     // Ray queries need deformed off-camera casters. Raster-only snapshots can
     // retain their draw indices without materializing invisible skin vertices.
     std::vector<DrawItem> draws(std::optional<glm::mat4> view_projection = {},
@@ -91,6 +100,7 @@ class Scene {
     std::size_t draw_count() const;
 
   private:
+    std::shared_ptr<WaterField const> water_field_;
     std::vector<Particle> particles_;
     std::optional<DiffuseGi> diffuse_gi_;
     std::optional<Sky> sky_;

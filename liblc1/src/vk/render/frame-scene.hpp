@@ -25,6 +25,7 @@ struct FrameScene {
     std::optional<scene::DistanceFog> fog;
     std::vector<scene::Particle> particles;
     GraphicsSettings graphics;
+    std::shared_ptr<WaterField const> water_field;
 };
 
 } // namespace lc1

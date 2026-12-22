@@ -52,12 +52,14 @@ struct FrameResources {
     };
 
     std::vector<WaterBuffer> water_buffers;
+    std::optional<GpuBuffer> field_buffer;
+    std::shared_ptr<WaterField const> uploaded_field;
     RayQueryScene ray_scene;
     ShadowAttachments shadow;
     // Written alongside raw visibility. xyz is world position; w is packed normal or -1 for sky.
     std::optional<GpuImage> scene_surface;
     std::optional<GpuBuffer> ddgi_uniform;
-    std::optional<GpuBuffer> ddgi_geometry;
+    std::optional<GpuBuffer> ray_geometry;
     std::optional<GpuBuffer> ddgi_emitters;
     std::optional<GpuImage> ddgi_rays;
     std::optional<GpuImage> ddgi_emission;
@@ -95,6 +97,7 @@ struct FrameResources {
 
     struct FrameBufferObject {
         glm::vec4 sky_radiance;
+        glm::vec4 sky_color;
 
         HeapIndex camera_index; // view projection
         HeapIndex lights_index;
@@ -102,6 +105,12 @@ struct FrameResources {
         HeapIndex material_index;
         HeapIndex shadow_visibility_index;
         HeapIndex diffuse_gi_index;
+        vk::DeviceAddress scene;
+        vk::DeviceAddress geometry;
+        vk::DeviceAddress water_field;
+        glm::vec4 water_optics;
+        glm::vec4 water_detail;
+        glm::uvec4 water_budget;
     };
 
     using CameraBufferObject = CameraData;
@@ -152,6 +161,7 @@ struct FrameResources {
     std::optional<HeapIndex> resolved_visibility_index;
     std::optional<HeapIndex> hdr_index;
 
+    void upload_ray_geometry(Device const &device, FrameScene const &scene);
     void upload_uniforms(Device const &device, FrameScene const &scene);
 
     HeapIndex image_index(std::optional<HeapIndex> &slot, GpuImage const &image);
@@ -188,7 +198,7 @@ struct FrameResources {
     std::vector<std::array<TextureSlots, 5>> material_textures;
 };
 
-static_assert(sizeof(FrameResources::FrameBufferObject) == 40);
+static_assert(sizeof(FrameResources::FrameBufferObject) == 128);
 static_assert(offsetof(FrameResources::MaterialBufferObject, emissive_factor) == 64);
 static_assert(sizeof(FrameResources::MaterialBufferObject) == 92);
 

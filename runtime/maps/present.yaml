@@ -1,6 +1,6 @@
 id: present
-version: 1
-origin: [-3200, -2688]
+version: 2
+origin: [-18752, -15744]
 tile_size: 16
 seed: 417
 minimum_support: 0.5
@@ -61,115 +61,115 @@ locations:
   - {id: 41, name: Mill Crossing, type: Wilderness, low: [-38, 43], high: [-24, 58], entrance: [-26, 55]}
   - {id: 1, name: Longwind City, type: City, low: [-160, -384], high: [160, 0], entrance: [0, 0]}
   - {id: 2, name: Southfield Village, type: Village, low: [-64, 80], high: [64, 196], entrance: [0, 112]}
-  - {id: 7, name: South Bay Coast, type: Wilderness, low: [-24, 224], high: [24, 256], entrance: [0, 240]}
-  - {id: 20, name: Barley Ford, type: Village, low: [-673, -400], high: [-623, -352], entrance: [-648, -376]}
-  - {id: 21, name: East Granary, type: Village, low: [383, -160], high: [433, -112], entrance: [408, -136]}
-  - {id: 22, name: North Road Fair, type: Village, low: [-33, -1296], high: [17, -1248], entrance: [-8, -1272]}
-  - {id: 23, name: Cedar Hollow, type: Village, low: [1167, -640], high: [1217, -592], entrance: [1192, -616]}
-  - {id: 24, name: Westwood Lodge, type: Camp, low: [-1473, 192], high: [-1423, 240], entrance: [-1448, 216]}
-  - {id: 25, name: Baywood, type: Village, low: [1199, 240], high: [1249, 288], entrance: [1224, 264]}
-  - {id: 26, name: Ochre Wells, type: Camp, low: [-2017, -752], high: [-1967, -704], entrance: [-1992, -728]}
-  - {id: 27, name: Red Mesa, type: Camp, low: [-1745, -1408], high: [-1695, -1360], entrance: [-1720, -1384]}
-  - {id: 28, name: Iron Pass, type: Fortress, low: [1135, -1968], high: [1185, -1920], entrance: [1160, -1944]}
-  - {id: 29, name: Snowfield Camp, type: Camp, low: [-65, -2192], high: [-15, -2144], entrance: [-40, -2168]}
-  - {id: 30, name: Pinewatch, type: Village, low: [-1009, -2144], high: [-959, -2096], entrance: [-984, -2120]}
-  - {id: 31, name: Tidewater, type: Port, low: [2175, -544], high: [2225, -484], entrance: [2200, -520]}
-  - {id: 32, name: East Anchorage, type: Port, low: [2111, 16], high: [2161, 76], entrance: [2136, 40]}
+  - {id: 7, name: South Bay Coast, type: Wilderness, low: [-40, 1616], high: [8, 1648], entrance: [-16, 1632]}
+  - {id: 20, name: Barley Ford, type: Village, low: [-3824, -2221], high: [-3774, -2173], entrance: [-3799, -2197]}
+  - {id: 21, name: East Granary, type: Village, low: [2364, -815], high: [2414, -767], entrance: [2389, -791]}
+  - {id: 22, name: North Road Fair, type: Village, low: [-74, -7471], high: [-24, -7423], entrance: [-49, -7447]}
+  - {id: 23, name: Cedar Hollow, type: Village, low: [6957, -3627], high: [7007, -3579], entrance: [6982, -3603]}
+  - {id: 24, name: Westwood Lodge, type: Camp, low: [-8511, 1248], high: [-8461, 1296], entrance: [-8486, 1272]}
+  - {id: 25, name: Baywood, type: Village, low: [7145, 1529], high: [7195, 1577], entrance: [7170, 1553]}
+  - {id: 26, name: Ochre Wells, type: Camp, low: [-11699, -4284], high: [-11649, -4236], entrance: [-11674, -4260]}
+  - {id: 27, name: Red Mesa, type: Camp, low: [-10105, -8127], high: [-10055, -8079], entrance: [-10080, -8103]}
+  - {id: 28, name: Iron Pass, type: Fortress, low: [6770, -11409], high: [6820, -11361], entrance: [6795, -11385]}
+  - {id: 29, name: Snowfield Camp, type: Camp, low: [-261, -12721], high: [-211, -12673], entrance: [-236, -12697]}
+  - {id: 30, name: Pinewatch, type: Village, low: [-5793, -12440], high: [-5743, -12392], entrance: [-5768, -12416]}
+  - {id: 31, name: Tidewater, type: Port, low: [12807, -2856], high: [12857, -2796], entrance: [12832, -2832]}
+  - {id: 32, name: East Anchorage, type: Port, low: [12519, 424], high: [12569, 484], entrance: [12544, 448]}
 routines:
-  - {name: daily_200, home: [-656, -384], work: [-661, -368], exchange: [-651, -373], rest: [-650, -379], start: 6.0, task: Gather}
-  - {name: daily_201, home: [-640, -384], work: [-635, -371], exchange: [-645, -373], rest: [-646, -379], start: 6.25, task: Trade}
-  - {name: daily_210, home: [400, -144], work: [395, -128], exchange: [405, -133], rest: [406, -139], start: 6.0, task: Gather}
-  - {name: daily_211, home: [416, -144], work: [421, -131], exchange: [411, -133], rest: [410, -139], start: 6.25, task: Trade}
-  - {name: daily_220, home: [-16, -1280], work: [-21, -1264], exchange: [-11, -1269], rest: [-10, -1275], start: 6.0, task: Gather}
-  - {name: daily_221, home: [0, -1280], work: [5, -1267], exchange: [-5, -1269], rest: [-6, -1275], start: 6.25, task: Trade}
-  - {name: daily_230, home: [1184, -624], work: [1179, -608], exchange: [1189, -613], rest: [1190, -619], start: 6.0, task: Gather}
-  - {name: daily_231, home: [1200, -624], work: [1205, -611], exchange: [1195, -613], rest: [1194, -619], start: 6.25, task: Trade}
-  - {name: daily_240, home: [-1456, 208], work: [-1461, 224], exchange: [-1451, 219], rest: [-1450, 213], start: 6.0, task: Gather}
-  - {name: daily_241, home: [-1440, 208], work: [-1435, 221], exchange: [-1445, 219], rest: [-1446, 213], start: 6.25, task: Trade}
-  - {name: daily_250, home: [1216, 256], work: [1211, 272], exchange: [1221, 267], rest: [1222, 261], start: 6.0, task: Gather}
-  - {name: daily_251, home: [1232, 256], work: [1237, 269], exchange: [1227, 267], rest: [1226, 261], start: 6.25, task: Trade}
-  - {name: daily_260, home: [-2000, -736], work: [-2005, -720], exchange: [-1995, -725], rest: [-1994, -731], start: 6.0, task: Gather}
-  - {name: daily_261, home: [-1984, -736], work: [-1979, -723], exchange: [-1989, -725], rest: [-1990, -731], start: 6.25, task: Trade}
-  - {name: daily_270, home: [-1728, -1392], work: [-1733, -1376], exchange: [-1723, -1381], rest: [-1722, -1387], start: 6.0, task: Gather}
-  - {name: daily_271, home: [-1712, -1392], work: [-1707, -1379], exchange: [-1717, -1381], rest: [-1718, -1387], start: 6.25, task: Trade}
-  - {name: daily_280, home: [1152, -1952], work: [1147, -1936], exchange: [1157, -1941], rest: [1158, -1947], start: 6.0, task: Gather}
-  - {name: daily_281, home: [1168, -1952], work: [1173, -1939], exchange: [1163, -1941], rest: [1162, -1947], start: 6.25, task: Trade}
-  - {name: daily_290, home: [-48, -2176], work: [-53, -2160], exchange: [-43, -2165], rest: [-42, -2171], start: 6.0, task: Gather}
-  - {name: daily_291, home: [-32, -2176], work: [-27, -2163], exchange: [-37, -2165], rest: [-38, -2171], start: 6.25, task: Trade}
-  - {name: daily_300, home: [-992, -2128], work: [-997, -2112], exchange: [-987, -2117], rest: [-986, -2123], start: 6.0, task: Gather}
-  - {name: daily_301, home: [-976, -2128], work: [-971, -2115], exchange: [-981, -2117], rest: [-982, -2123], start: 6.25, task: Trade}
-  - {name: daily_310, home: [2192, -528], work: [2200, -491], exchange: [2197, -517], rest: [2198, -523], start: 6.0, task: Gather}
-  - {name: daily_311, home: [2208, -528], work: [2213, -515], exchange: [2203, -517], rest: [2202, -523], start: 6.25, task: Trade}
-  - {name: daily_320, home: [2128, 32], work: [2136, 69], exchange: [2133, 43], rest: [2134, 37], start: 6.0, task: Gather}
-  - {name: daily_321, home: [2144, 32], work: [2149, 45], exchange: [2139, 43], rest: [2138, 37], start: 6.25, task: Trade}
+  - {name: daily_200, home: [-3807, -2205], work: [-3812, -2189], exchange: [-3802, -2194], rest: [-3801, -2200], start: 6.0, task: Gather}
+  - {name: daily_201, home: [-3791, -2205], work: [-3786, -2192], exchange: [-3796, -2194], rest: [-3797, -2200], start: 6.25, task: Trade}
+  - {name: daily_210, home: [2381, -799], work: [2376, -783], exchange: [2386, -788], rest: [2387, -794], start: 6.0, task: Gather}
+  - {name: daily_211, home: [2397, -799], work: [2402, -786], exchange: [2392, -788], rest: [2391, -794], start: 6.25, task: Trade}
+  - {name: daily_220, home: [-57, -7455], work: [-62, -7439], exchange: [-52, -7444], rest: [-51, -7450], start: 6.0, task: Gather}
+  - {name: daily_221, home: [-41, -7455], work: [-36, -7442], exchange: [-46, -7444], rest: [-47, -7450], start: 6.25, task: Trade}
+  - {name: daily_230, home: [6974, -3611], work: [6969, -3595], exchange: [6979, -3600], rest: [6980, -3606], start: 6.0, task: Gather}
+  - {name: daily_231, home: [6990, -3611], work: [6995, -3598], exchange: [6985, -3600], rest: [6984, -3606], start: 6.25, task: Trade}
+  - {name: daily_240, home: [-8494, 1264], work: [-8499, 1280], exchange: [-8489, 1275], rest: [-8488, 1269], start: 6.0, task: Gather}
+  - {name: daily_241, home: [-8478, 1264], work: [-8473, 1277], exchange: [-8483, 1275], rest: [-8484, 1269], start: 6.25, task: Trade}
+  - {name: daily_250, home: [7162, 1545], work: [7157, 1561], exchange: [7167, 1556], rest: [7168, 1550], start: 6.0, task: Gather}
+  - {name: daily_251, home: [7178, 1545], work: [7183, 1558], exchange: [7173, 1556], rest: [7172, 1550], start: 6.25, task: Trade}
+  - {name: daily_260, home: [-11682, -4268], work: [-11687, -4252], exchange: [-11677, -4257], rest: [-11676, -4263], start: 6.0, task: Gather}
+  - {name: daily_261, home: [-11666, -4268], work: [-11661, -4255], exchange: [-11671, -4257], rest: [-11672, -4263], start: 6.25, task: Trade}
+  - {name: daily_270, home: [-10088, -8111], work: [-10093, -8095], exchange: [-10083, -8100], rest: [-10082, -8106], start: 6.0, task: Gather}
+  - {name: daily_271, home: [-10072, -8111], work: [-10067, -8098], exchange: [-10077, -8100], rest: [-10078, -8106], start: 6.25, task: Trade}
+  - {name: daily_280, home: [6787, -11393], work: [6782, -11377], exchange: [6792, -11382], rest: [6793, -11388], start: 6.0, task: Gather}
+  - {name: daily_281, home: [6803, -11393], work: [6808, -11380], exchange: [6798, -11382], rest: [6797, -11388], start: 6.25, task: Trade}
+  - {name: daily_290, home: [-244, -12705], work: [-249, -12689], exchange: [-239, -12694], rest: [-238, -12700], start: 6.0, task: Gather}
+  - {name: daily_291, home: [-228, -12705], work: [-223, -12692], exchange: [-233, -12694], rest: [-234, -12700], start: 6.25, task: Trade}
+  - {name: daily_300, home: [-5776, -12424], work: [-5781, -12408], exchange: [-5771, -12413], rest: [-5770, -12419], start: 6.0, task: Gather}
+  - {name: daily_301, home: [-5760, -12424], work: [-5755, -12411], exchange: [-5765, -12413], rest: [-5766, -12419], start: 6.25, task: Trade}
+  - {name: daily_310, home: [12824, -2840], work: [12832, -2803], exchange: [12829, -2829], rest: [12830, -2835], start: 6.0, task: Gather}
+  - {name: daily_311, home: [12840, -2840], work: [12845, -2827], exchange: [12835, -2829], rest: [12834, -2835], start: 6.25, task: Trade}
+  - {name: daily_320, home: [12536, 440], work: [12544, 477], exchange: [12541, 451], rest: [12542, 445], start: 6.0, task: Gather}
+  - {name: daily_321, home: [12552, 440], work: [12557, 453], exchange: [12547, 451], rest: [12546, 445], start: 6.25, task: Trade}
   - {name: daily_330, home: [-3, -31], work: [-3, -17], exchange: [-2, -54], rest: [-2, -35], start: 6.0, task: Gather}
   - {name: daily_331, home: [5, -39], work: [4, -21], exchange: [2, -51], rest: [2, -35], start: 6.25, task: Trade}
   - {name: daily_340, home: [-11, -60], work: [-9, -83], exchange: [-3, -72], rest: [-6, -63], start: 6.0, task: Gather}
   - {name: daily_341, home: [10, -61], work: [10, -78], exchange: [3, -72], rest: [6, -63], start: 6.25, task: Trade}
-  - {name: daily_350, home: [-9, 208], work: [-8, 257], exchange: [-4, 234], rest: [-5, 215], start: 6.0, task: Gather}
-  - {name: daily_351, home: [9, 208], work: [8, 254], exchange: [4, 234], rest: [5, 215], start: 6.25, task: Trade}
-  - {name: daily_400, home: [-654, -383], work: [-657, -370], exchange: [-652, -372], rest: [-653, -378], start: 6.98, task: Gather}
-  - {name: daily_401, home: [-642, -383], work: [-639, -372], exchange: [-644, -375], rest: [-642, -379], start: 5.54, task: Gather}
-  - {name: daily_402, home: [-651, -384], work: [-654, -369], exchange: [-649, -370], rest: [-651, -380], start: 7.52, task: Patrol}
-  - {name: daily_403, home: [-645, -384], work: [-642, -369], exchange: [-647, -371], rest: [-645, -380], start: 6.08, task: Gather}
-  - {name: daily_404, home: [-638, -382], work: [-636, -374], exchange: [-643, -372], rest: [-640, -378], start: 8.06, task: Patrol}
-  - {name: daily_405, home: [-659, -382], work: [-660, -371], exchange: [-655, -373], rest: [-657, -376], start: 6.62, task: Trade}
-  - {name: daily_406, home: [402, -143], work: [399, -130], exchange: [404, -132], rest: [403, -138], start: 5.18, task: Gather}
-  - {name: daily_407, home: [414, -143], work: [417, -132], exchange: [412, -135], rest: [414, -139], start: 7.16, task: Gather}
-  - {name: daily_408, home: [405, -144], work: [402, -129], exchange: [407, -130], rest: [405, -140], start: 5.72, task: Trade}
-  - {name: daily_409, home: [411, -144], work: [414, -129], exchange: [409, -131], rest: [411, -140], start: 7.7, task: Gather}
-  - {name: daily_410, home: [418, -142], work: [420, -134], exchange: [413, -132], rest: [416, -138], start: 6.26, task: Patrol}
-  - {name: daily_411, home: [-14, -1279], work: [-17, -1266], exchange: [-12, -1268], rest: [-13, -1274], start: 8.24, task: Trade}
-  - {name: daily_412, home: [-2, -1279], work: [1, -1268], exchange: [-4, -1271], rest: [-2, -1275], start: 6.8, task: Gather}
-  - {name: daily_413, home: [-11, -1280], work: [-14, -1265], exchange: [-9, -1266], rest: [-11, -1276], start: 5.36, task: Gather}
-  - {name: daily_414, home: [-5, -1280], work: [-2, -1265], exchange: [-7, -1267], rest: [-5, -1276], start: 7.34, task: Gather}
-  - {name: daily_415, home: [2, -1278], work: [4, -1270], exchange: [-3, -1268], rest: [0, -1274], start: 5.9, task: Patrol}
-  - {name: daily_416, home: [-19, -1278], work: [-20, -1267], exchange: [-15, -1269], rest: [-17, -1272], start: 7.88, task: Patrol}
-  - {name: daily_417, home: [-7, -1281], work: [-6, -1258], exchange: [-9, -1263], rest: [-9, -1277], start: 6.44, task: Trade}
-  - {name: daily_418, home: [1186, -623], work: [1183, -610], exchange: [1188, -612], rest: [1187, -618], start: 5.0, task: Patrol}
-  - {name: daily_419, home: [1198, -623], work: [1201, -612], exchange: [1196, -615], rest: [1198, -619], start: 6.98, task: Gather}
-  - {name: daily_420, home: [1189, -624], work: [1186, -609], exchange: [1191, -610], rest: [1189, -620], start: 5.54, task: Gather}
-  - {name: daily_421, home: [1195, -624], work: [1198, -609], exchange: [1193, -611], rest: [1195, -620], start: 7.52, task: Trade}
-  - {name: daily_422, home: [1202, -622], work: [1204, -614], exchange: [1197, -612], rest: [1200, -618], start: 6.08, task: Gather}
-  - {name: daily_423, home: [-1454, 209], work: [-1457, 222], exchange: [-1452, 220], rest: [-1453, 214], start: 8.06, task: Patrol}
-  - {name: daily_425, home: [-1451, 208], work: [-1454, 223], exchange: [-1449, 222], rest: [-1451, 212], start: 5.18, task: Gather}
-  - {name: daily_426, home: [1218, 257], work: [1215, 270], exchange: [1220, 268], rest: [1219, 262], start: 7.16, task: Gather}
-  - {name: daily_427, home: [1230, 257], work: [1233, 268], exchange: [1228, 265], rest: [1230, 261], start: 5.72, task: Patrol}
-  - {name: daily_428, home: [1221, 256], work: [1218, 271], exchange: [1223, 270], rest: [1221, 260], start: 7.7, task: Patrol}
-  - {name: daily_429, home: [1227, 256], work: [1230, 271], exchange: [1225, 269], rest: [1227, 260], start: 6.26, task: Patrol}
-  - {name: daily_430, home: [1234, 258], work: [1236, 266], exchange: [1229, 268], rest: [1232, 262], start: 8.24, task: Gather}
-  - {name: daily_431, home: [-1998, -735], work: [-2001, -722], exchange: [-1996, -724], rest: [-1997, -730], start: 6.8, task: Trade}
-  - {name: daily_432, home: [-1986, -735], work: [-1983, -724], exchange: [-1988, -727], rest: [-1986, -731], start: 5.36, task: Gather}
-  - {name: daily_433, home: [-1995, -736], work: [-1998, -721], exchange: [-1993, -722], rest: [-1995, -732], start: 7.34, task: Gather}
-  - {name: daily_435, home: [-1726, -1391], work: [-1729, -1378], exchange: [-1724, -1380], rest: [-1725, -1386], start: 7.88, task: Patrol}
-  - {name: daily_436, home: [-1714, -1391], work: [-1711, -1380], exchange: [-1716, -1383], rest: [-1714, -1387], start: 6.44, task: Patrol}
-  - {name: daily_437, home: [-1723, -1392], work: [-1726, -1377], exchange: [-1721, -1378], rest: [-1723, -1388], start: 5.0, task: Trade}
-  - {name: daily_438, home: [1154, -1951], work: [1151, -1938], exchange: [1156, -1940], rest: [1155, -1946], start: 6.98, task: Gather}
-  - {name: daily_439, home: [1166, -1951], work: [1169, -1940], exchange: [1164, -1943], rest: [1166, -1947], start: 5.54, task: Gather}
-  - {name: daily_440, home: [1157, -1952], work: [1154, -1937], exchange: [1159, -1938], rest: [1157, -1948], start: 7.52, task: Patrol}
-  - {name: daily_441, home: [1163, -1952], work: [1166, -1937], exchange: [1161, -1939], rest: [1163, -1948], start: 6.08, task: Gather}
-  - {name: daily_442, home: [1170, -1950], work: [1172, -1942], exchange: [1165, -1940], rest: [1168, -1946], start: 8.06, task: Patrol}
-  - {name: daily_443, home: [1149, -1950], work: [1148, -1939], exchange: [1153, -1941], rest: [1151, -1944], start: 18, task: Patrol}
-  - {name: daily_444, home: [-46, -2175], work: [-49, -2162], exchange: [-44, -2164], rest: [-45, -2170], start: 5.18, task: Patrol}
-  - {name: daily_445, home: [-34, -2175], work: [-31, -2164], exchange: [-36, -2167], rest: [-34, -2171], start: 7.16, task: Trade}
-  - {name: daily_446, home: [-43, -2176], work: [-46, -2161], exchange: [-41, -2162], rest: [-43, -2172], start: 5.72, task: Patrol}
-  - {name: daily_447, home: [-990, -2127], work: [-993, -2114], exchange: [-988, -2116], rest: [-989, -2122], start: 7.7, task: Patrol}
-  - {name: daily_448, home: [-978, -2127], work: [-975, -2116], exchange: [-980, -2119], rest: [-978, -2123], start: 6.26, task: Gather}
-  - {name: daily_449, home: [-987, -2128], work: [-990, -2113], exchange: [-985, -2114], rest: [-987, -2124], start: 8.24, task: Gather}
-  - {name: daily_450, home: [-981, -2128], work: [-978, -2113], exchange: [-983, -2115], rest: [-981, -2124], start: 6.8, task: Gather}
-  - {name: daily_451, home: [-974, -2126], work: [-972, -2118], exchange: [-979, -2116], rest: [-976, -2122], start: 5.36, task: Patrol}
-  - {name: daily_452, home: [2201, -527], work: [2201, -498], exchange: [2201, -510], rest: [2202, -523], start: 7.34, task: Patrol}
-  - {name: daily_453, home: [2206, -527], work: [2209, -516], exchange: [2204, -519], rest: [2206, -523], start: 5.9, task: Trade}
-  - {name: daily_454, home: [2197, -528], work: [2194, -513], exchange: [2199, -514], rest: [2197, -524], start: 7.88, task: Gather}
-  - {name: daily_455, home: [2203, -528], work: [2206, -513], exchange: [2201, -515], rest: [2203, -524], start: 6.44, task: Gather}
-  - {name: daily_456, home: [2205, -527], work: [2205, -498], exchange: [2205, -510], rest: [2206, -523], start: 5.0, task: Patrol}
-  - {name: daily_458, home: [2201, -529], work: [2202, -506], exchange: [2199, -511], rest: [2199, -525], start: 5.54, task: Patrol}
-  - {name: daily_459, home: [2137, 33], work: [2137, 62], exchange: [2137, 50], rest: [2138, 37], start: 7.52, task: Patrol}
-  - {name: daily_460, home: [2142, 33], work: [2145, 44], exchange: [2140, 41], rest: [2142, 37], start: 6.08, task: Trade}
-  - {name: daily_461, home: [2133, 32], work: [2130, 47], exchange: [2135, 46], rest: [2133, 36], start: 8.06, task: Gather}
-  - {name: daily_462, home: [2140, 33], work: [2140, 62], exchange: [2140, 50], rest: [2141, 37], start: 6.62, task: Patrol}
-  - {name: daily_463, home: [2146, 34], work: [2148, 42], exchange: [2141, 44], rest: [2144, 38], start: 5.18, task: Gather}
-  - {name: daily_464, home: [2125, 34], work: [2124, 45], exchange: [2129, 43], rest: [2127, 40], start: 7.16, task: Patrol}
+  - {name: daily_350, home: [-25, 1600], work: [-24, 1649], exchange: [-20, 1626], rest: [-21, 1607], start: 6.0, task: Gather}
+  - {name: daily_351, home: [-7, 1600], work: [-8, 1646], exchange: [-12, 1626], rest: [-11, 1607], start: 6.25, task: Trade}
+  - {name: daily_400, home: [-3805, -2204], work: [-3808, -2191], exchange: [-3803, -2193], rest: [-3804, -2199], start: 6.98, task: Gather}
+  - {name: daily_401, home: [-3793, -2204], work: [-3790, -2193], exchange: [-3795, -2196], rest: [-3793, -2200], start: 5.54, task: Gather}
+  - {name: daily_402, home: [-3802, -2205], work: [-3805, -2190], exchange: [-3800, -2191], rest: [-3802, -2201], start: 7.52, task: Patrol}
+  - {name: daily_403, home: [-3796, -2205], work: [-3793, -2190], exchange: [-3798, -2192], rest: [-3796, -2201], start: 6.08, task: Gather}
+  - {name: daily_404, home: [-3789, -2203], work: [-3787, -2195], exchange: [-3794, -2193], rest: [-3791, -2199], start: 8.06, task: Patrol}
+  - {name: daily_405, home: [-3810, -2203], work: [-3811, -2192], exchange: [-3806, -2194], rest: [-3808, -2197], start: 6.62, task: Trade}
+  - {name: daily_406, home: [2383, -798], work: [2380, -785], exchange: [2385, -787], rest: [2384, -793], start: 5.18, task: Gather}
+  - {name: daily_407, home: [2395, -798], work: [2398, -787], exchange: [2393, -790], rest: [2395, -794], start: 7.16, task: Gather}
+  - {name: daily_408, home: [2386, -799], work: [2383, -784], exchange: [2388, -785], rest: [2386, -795], start: 5.72, task: Trade}
+  - {name: daily_409, home: [2392, -799], work: [2395, -784], exchange: [2390, -786], rest: [2392, -795], start: 7.7, task: Gather}
+  - {name: daily_410, home: [2399, -797], work: [2401, -789], exchange: [2394, -787], rest: [2397, -793], start: 6.26, task: Patrol}
+  - {name: daily_411, home: [-55, -7454], work: [-58, -7441], exchange: [-53, -7443], rest: [-54, -7449], start: 8.24, task: Trade}
+  - {name: daily_412, home: [-43, -7454], work: [-40, -7443], exchange: [-45, -7446], rest: [-43, -7450], start: 6.8, task: Gather}
+  - {name: daily_413, home: [-52, -7455], work: [-55, -7440], exchange: [-50, -7441], rest: [-52, -7451], start: 5.36, task: Gather}
+  - {name: daily_414, home: [-46, -7455], work: [-43, -7440], exchange: [-48, -7442], rest: [-46, -7451], start: 7.34, task: Gather}
+  - {name: daily_415, home: [-39, -7453], work: [-37, -7445], exchange: [-44, -7443], rest: [-41, -7449], start: 5.9, task: Patrol}
+  - {name: daily_416, home: [-60, -7453], work: [-61, -7442], exchange: [-56, -7444], rest: [-58, -7447], start: 7.88, task: Patrol}
+  - {name: daily_417, home: [-48, -7456], work: [-47, -7433], exchange: [-50, -7438], rest: [-50, -7452], start: 6.44, task: Trade}
+  - {name: daily_418, home: [6976, -3610], work: [6973, -3597], exchange: [6978, -3599], rest: [6977, -3605], start: 5.0, task: Patrol}
+  - {name: daily_419, home: [6988, -3610], work: [6991, -3599], exchange: [6986, -3602], rest: [6988, -3606], start: 6.98, task: Gather}
+  - {name: daily_420, home: [6979, -3611], work: [6976, -3596], exchange: [6981, -3597], rest: [6979, -3607], start: 5.54, task: Gather}
+  - {name: daily_421, home: [6985, -3611], work: [6988, -3596], exchange: [6983, -3598], rest: [6985, -3607], start: 7.52, task: Trade}
+  - {name: daily_422, home: [6992, -3609], work: [6994, -3601], exchange: [6987, -3599], rest: [6990, -3605], start: 6.08, task: Gather}
+  - {name: daily_423, home: [-8492, 1265], work: [-8495, 1278], exchange: [-8490, 1276], rest: [-8491, 1270], start: 8.06, task: Patrol}
+  - {name: daily_425, home: [-8489, 1264], work: [-8492, 1279], exchange: [-8487, 1278], rest: [-8489, 1268], start: 5.18, task: Gather}
+  - {name: daily_426, home: [7164, 1546], work: [7161, 1559], exchange: [7166, 1557], rest: [7165, 1551], start: 7.16, task: Gather}
+  - {name: daily_427, home: [7176, 1546], work: [7179, 1557], exchange: [7174, 1554], rest: [7176, 1550], start: 5.72, task: Patrol}
+  - {name: daily_428, home: [7167, 1545], work: [7164, 1560], exchange: [7169, 1559], rest: [7167, 1549], start: 7.7, task: Patrol}
+  - {name: daily_429, home: [7173, 1545], work: [7176, 1560], exchange: [7171, 1558], rest: [7173, 1549], start: 6.26, task: Patrol}
+  - {name: daily_430, home: [7180, 1547], work: [7182, 1555], exchange: [7175, 1557], rest: [7178, 1551], start: 8.24, task: Gather}
+  - {name: daily_431, home: [-11680, -4267], work: [-11683, -4254], exchange: [-11678, -4256], rest: [-11679, -4262], start: 6.8, task: Trade}
+  - {name: daily_432, home: [-11668, -4267], work: [-11665, -4256], exchange: [-11670, -4259], rest: [-11668, -4263], start: 5.36, task: Gather}
+  - {name: daily_433, home: [-11677, -4268], work: [-11680, -4253], exchange: [-11675, -4254], rest: [-11677, -4264], start: 7.34, task: Gather}
+  - {name: daily_435, home: [-10086, -8110], work: [-10089, -8097], exchange: [-10084, -8099], rest: [-10085, -8105], start: 7.88, task: Patrol}
+  - {name: daily_436, home: [-10074, -8110], work: [-10071, -8099], exchange: [-10076, -8102], rest: [-10074, -8106], start: 6.44, task: Patrol}
+  - {name: daily_437, home: [-10083, -8111], work: [-10086, -8096], exchange: [-10081, -8097], rest: [-10083, -8107], start: 5.0, task: Trade}
+  - {name: daily_438, home: [6789, -11392], work: [6786, -11379], exchange: [6791, -11381], rest: [6790, -11387], start: 6.98, task: Gather}
+  - {name: daily_439, home: [6801, -11392], work: [6804, -11381], exchange: [6799, -11384], rest: [6801, -11388], start: 5.54, task: Gather}
+  - {name: daily_440, home: [6792, -11393], work: [6789, -11378], exchange: [6794, -11379], rest: [6792, -11389], start: 7.52, task: Patrol}
+  - {name: daily_441, home: [6798, -11393], work: [6801, -11378], exchange: [6796, -11380], rest: [6798, -11389], start: 6.08, task: Gather}
+  - {name: daily_442, home: [6805, -11391], work: [6807, -11383], exchange: [6800, -11381], rest: [6803, -11387], start: 8.06, task: Patrol}
+  - {name: daily_443, home: [6784, -11391], work: [6783, -11380], exchange: [6788, -11382], rest: [6786, -11385], start: 18, task: Patrol}
+  - {name: daily_444, home: [-242, -12704], work: [-245, -12691], exchange: [-240, -12693], rest: [-241, -12699], start: 5.18, task: Patrol}
+  - {name: daily_445, home: [-230, -12704], work: [-227, -12693], exchange: [-232, -12696], rest: [-230, -12700], start: 7.16, task: Trade}
+  - {name: daily_446, home: [-239, -12705], work: [-242, -12690], exchange: [-237, -12691], rest: [-239, -12701], start: 5.72, task: Patrol}
+  - {name: daily_447, home: [-5774, -12423], work: [-5777, -12410], exchange: [-5772, -12412], rest: [-5773, -12418], start: 7.7, task: Patrol}
+  - {name: daily_448, home: [-5762, -12423], work: [-5759, -12412], exchange: [-5764, -12415], rest: [-5762, -12419], start: 6.26, task: Gather}
+  - {name: daily_449, home: [-5771, -12424], work: [-5774, -12409], exchange: [-5769, -12410], rest: [-5771, -12420], start: 8.24, task: Gather}
+  - {name: daily_450, home: [-5765, -12424], work: [-5762, -12409], exchange: [-5767, -12411], rest: [-5765, -12420], start: 6.8, task: Gather}
+  - {name: daily_451, home: [-5758, -12422], work: [-5756, -12414], exchange: [-5763, -12412], rest: [-5760, -12418], start: 5.36, task: Patrol}
+  - {name: daily_452, home: [12833, -2839], work: [12833, -2810], exchange: [12833, -2822], rest: [12834, -2835], start: 7.34, task: Patrol}
+  - {name: daily_453, home: [12838, -2839], work: [12841, -2828], exchange: [12836, -2831], rest: [12838, -2835], start: 5.9, task: Trade}
+  - {name: daily_454, home: [12829, -2840], work: [12826, -2825], exchange: [12831, -2826], rest: [12829, -2836], start: 7.88, task: Gather}
+  - {name: daily_455, home: [12835, -2840], work: [12838, -2825], exchange: [12833, -2827], rest: [12835, -2836], start: 6.44, task: Gather}
+  - {name: daily_456, home: [12837, -2839], work: [12837, -2810], exchange: [12837, -2822], rest: [12838, -2835], start: 5.0, task: Patrol}
+  - {name: daily_458, home: [12833, -2841], work: [12834, -2818], exchange: [12831, -2823], rest: [12831, -2837], start: 5.54, task: Patrol}
+  - {name: daily_459, home: [12545, 441], work: [12545, 470], exchange: [12545, 458], rest: [12546, 445], start: 7.52, task: Patrol}
+  - {name: daily_460, home: [12550, 441], work: [12553, 452], exchange: [12548, 449], rest: [12550, 445], start: 6.08, task: Trade}
+  - {name: daily_461, home: [12541, 440], work: [12538, 455], exchange: [12543, 454], rest: [12541, 444], start: 8.06, task: Gather}
+  - {name: daily_462, home: [12548, 441], work: [12548, 470], exchange: [12548, 458], rest: [12549, 445], start: 6.62, task: Patrol}
+  - {name: daily_463, home: [12554, 442], work: [12556, 450], exchange: [12549, 452], rest: [12552, 446], start: 5.18, task: Gather}
+  - {name: daily_464, home: [12533, 442], work: [12532, 453], exchange: [12537, 451], rest: [12535, 448], start: 7.16, task: Patrol}
   - {name: daily_465, home: [-3.45, -12], work: [-2.85, -16], exchange: [-1.45, -14], rest: [-2.2, -9], start: 18, task: Patrol}
   - {name: daily_466, home: [-3.45, -17], work: [-2.85, -21], exchange: [-1.45, -19], rest: [-2.2, -14], start: 7.7, task: Gather}
   - {name: daily_467, home: [-3.45, -22], work: [-2.85, -26], exchange: [-1.45, -24], rest: [-2.2, -19], start: 6.26, task: Gather}
@@ -212,12 +212,12 @@ routines:
   - {name: daily_504, home: [-7, -114], work: [-2, -118], exchange: [-2, -114], rest: [-5, -112], start: 7.7, task: Trade}
   - {name: daily_505, home: [-7, -120], work: [-2, -124], exchange: [-2, -120], rest: [-5, -118], start: 18, task: Patrol}
   - {name: daily_506, home: [-7, -126], work: [-2, -130], exchange: [-2, -126], rest: [-5, -124], start: 8.24, task: Trade}
-  - {name: daily_507, home: [-5, 212], work: [-6, 223], exchange: [-4, 219], rest: [-3, 213], start: 6.8, task: Patrol}
-  - {name: daily_508, home: [-5, 225], work: [-6, 236], exchange: [-4, 232], rest: [-3, 226], start: 5.36, task: Gather}
-  - {name: daily_509, home: [-5, 238], work: [-6, 249], exchange: [-4, 245], rest: [-3, 239], start: 7.34, task: Trade}
-  - {name: daily_510, home: [5, 212], work: [6, 223], exchange: [4, 219], rest: [3, 213], start: 5.9, task: Patrol}
-  - {name: daily_511, home: [5, 225], work: [6, 236], exchange: [4, 232], rest: [3, 226], start: 7.88, task: Gather}
-  - {name: daily_512, home: [5, 238], work: [6, 249], exchange: [4, 245], rest: [3, 239], start: 6.44, task: Trade}
+  - {name: daily_507, home: [-21, 1604], work: [-22, 1615], exchange: [-20, 1611], rest: [-19, 1605], start: 6.8, task: Patrol}
+  - {name: daily_508, home: [-21, 1617], work: [-22, 1628], exchange: [-20, 1624], rest: [-19, 1618], start: 5.36, task: Gather}
+  - {name: daily_509, home: [-21, 1630], work: [-22, 1641], exchange: [-20, 1637], rest: [-19, 1631], start: 7.34, task: Trade}
+  - {name: daily_510, home: [-11, 1604], work: [-10, 1615], exchange: [-12, 1611], rest: [-13, 1605], start: 5.9, task: Patrol}
+  - {name: daily_511, home: [-11, 1617], work: [-10, 1628], exchange: [-12, 1624], rest: [-13, 1618], start: 7.88, task: Gather}
+  - {name: daily_512, home: [-11, 1630], work: [-10, 1641], exchange: [-12, 1637], rest: [-13, 1631], start: 6.44, task: Trade}
   - {name: daily_513, home: [-3.8, 87], work: [-4.3, 92], exchange: [-2, 89], rest: [-2.8, 86], start: 5.0, task: Gather}
   - {name: daily_514, home: [3.8, 94], work: [4.3, 99], exchange: [2, 96], rest: [2.8, 93], start: 6.98, task: Gather}
   - {name: daily_515, home: [-3.8, 101], work: [-4.3, 106], exchange: [-2, 103], rest: [-2.8, 100], start: 5.54, task: Gather}
@@ -252,7 +252,7 @@ roads:
     from: 2
     to: 7
     width: 4
-    points: [[0, 112], [3, 144], [-2, 166], [4, 190], [0, 215], [0, 240]]
+    points: [[0, 112], [3, 144], [-2, 166], [4, 190], [0, 215], [-12, 269], [-44, 365], [-32, 404], [22, 484], [45, 590], [106, 738], [108, 810], [65, 928], [8, 992], [-36, 1102], [-64, 1280], [-62, 1396], [-22, 1504], [-16, 1632]]
   # The riverside loop shares the gate and rejoins the main road at the village.
   - id: 40
     name: Falls Walk
@@ -307,49 +307,170 @@ ridges:
   - {start: [-272, -185], end: [-372, 22], radius: 102, peak: 55, crest: 18}
   - {start: [-363, 12], end: [-657, 92], radius: 105, peak: 68, crest: 14}
   - {start: [-632, 95], end: [-863, -138], radius: 166, peak: 92, crest: 29, ruggedness: 0.85}
-  - {start: [-1005, -665], end: [-554, -893], radius: 303, peak: 153, crest: 48, ruggedness: 0.85}
-  - {start: [-567, -874], end: [-60, -686], radius: 254, peak: 119, crest: 28, ruggedness: 0.85}
-  - {start: [-130, -720], end: [145, -964], radius: 173, peak: 82, crest: 15}
-  - {start: [203, -1020], end: [718, -1216], radius: 220, peak: 145, crest: 36, ruggedness: 0.85}
-  - {start: [658, -1188], end: [951, -772], radius: 252, peak: 108, crest: 94, ruggedness: 0.85}
-  - {start: [-1780, -1040], end: [-1344, -381], radius: 312, peak: 126, crest: 86, ruggedness: 0.85}
-  - {start: [-1410, -400], end: [-1224, 188], radius: 187, peak: 78, crest: 18}
-  - {start: [545, 73], end: [787, 374], radius: 165, peak: 56, crest: 61}
-  - {start: [960, 297], end: [1180, -78], radius: 174, peak: 86, crest: 18}
+  # West of the bell cirque, overlapping spurs enclose a saddle above the valley.
+  - {start: [-545, 222], end: [-755, 380], radius: 172, peak: 128, crest: 36, ruggedness: 0.32, erosion_scale: 134}
+  - {start: [-590, 205], end: [-1185, 578], radius: 292, peak: 368, crest: 24, ruggedness: 0.56, erosion_scale: 305}
+  - {start: [-809, 318], end: [-1274, 488], radius: 350, peak: 591, crest: 13, ruggedness: 0.72, erosion_scale: 491}
+  - {start: [-1360, 448], end: [-1680, 122], radius: 502, peak: 854, crest: 26, ruggedness: 0.81, erosion_scale: 709}
+  - {start: [-1710, 102], end: [-1980, -486], radius: 651, peak: 927, crest: 46, ruggedness: 0.76, erosion_scale: 769}
+  - {start: [-1448, -242], end: [-814, -670], radius: 410, peak: 364, crest: 18, ruggedness: 0.72, erosion_scale: 320}
+  - {start: [-1332, -96], end: [-689, -182], radius: 266, peak: 351, crest: 18, ruggedness: 0.65, erosion_scale: 291}
+  - {start: [-1371, 492], end: [-1265, 445], radius: 610, peak: 1087, crest: 15, ruggedness: 0.62, erosion_scale: 902}
+  - {start: [-1616, 97], end: [-1740, 14], radius: 722, peak: 1254, crest: 17, ruggedness: 0.66, erosion_scale: 1041}
+  - {start: [-1700, -402], end: [-1850, -318], radius: 556, peak: 1130, crest: 23, ruggedness: 0.65, erosion_scale: 938}
+  # Sheltered road to South Bay. Stepped sea cliffs give way to a sandy inlet.
+  - {start: [-410, 535], end: [-219, 802], radius: 202, peak: 116, crest: 28, ruggedness: 0.28, erosion_scale: 158}
+  - {start: [328, 238], end: [418, 478], radius: 216, peak: 96, crest: 38, ruggedness: 0.62, erosion_scale: 168}
+  - {start: [380, 488], end: [214, 882], radius: 85, peak: 42, crest: 9}
+  - {start: [-249, 974], end: [-340, 1555], radius: 150, peak: 82, crest: 16, ruggedness: 0.45}
+  - {start: [307, 1074], end: [150, 1438], radius: 134, peak: 48, crest: 22}
+  # East shoulder of the tunnel ridge, and the higher northern divide.
+  - {start: [536, -341], end: [875, -739], radius: 246, peak: 154, crest: 40, ruggedness: 0.4, erosion_scale: 192}
+  - {start: [783, -675], end: [1284, -930], radius: 364, peak: 320, crest: 22, ruggedness: 0.68, erosion_scale: 284}
+  - {start: [984, -770], end: [1178, -851], radius: 254, peak: 524, crest: 23, ruggedness: 0.81, erosion_scale: 435}
+  - {start: [1314, -863], end: [1518, -346], radius: 326, peak: 285, crest: 46, ruggedness: 0.48, erosion_scale: 254}
+  - {start: [1460, -441], end: [984, 56], radius: 262, peak: 205, crest: 36, ruggedness: 0.52, erosion_scale: 204}
+  - {start: [930, -723], end: [221, -1156], radius: 313, peak: 252, crest: 11, ruggedness: 0.7, erosion_scale: 244}
+  - {start: [-140, -1383], end: [-947, -1647], radius: 505, peak: 411, crest: 40, ruggedness: 0.57, erosion_scale: 394}
+  - {start: [-710, -1520], end: [-754, -1390], radius: 352, peak: 679, crest: 8, ruggedness: 0.8, erosion_scale: 564}
+  - {start: [-1354, -1802], end: [-2350, -1172], radius: 494, peak: 336, crest: 37, ruggedness: 0.6, erosion_scale: 385}
+  # Continental ridges beyond the capital.
+  - {start: [-5891, -3890], end: [-3248, -5226], radius: 1775, peak: 896, crest: 281, ruggedness: 0.85, erosion_scale: 1384}
+  - {start: [-3324, -5115], end: [-354, -4014], radius: 1488, peak: 697, crest: 164, ruggedness: 0.85, erosion_scale: 1161}
+  - {start: [-764, -4213], end: [848, -5642], radius: 1014, peak: 480, crest: 88, ruggedness: 0.62, erosion_scale: 791}
+  - {start: [1187, -5971], end: [4205, -7119], radius: 1289, peak: 850, crest: 211, ruggedness: 0.85, erosion_scale: 1005}
+  - {start: [3853, -6955], end: [5570, -4517], radius: 1477, peak: 633, crest: 551, ruggedness: 0.85, erosion_scale: 1152}
+  - {start: [-10432, -6088], end: [-7877, -2226], radius: 1828, peak: 738, crest: 504, ruggedness: 0.85, erosion_scale: 1426}
+  - {start: [-8264, -2338], end: [-7174, 1108], radius: 1096, peak: 457, crest: 105, ruggedness: 0.62, erosion_scale: 855}
+  - {start: [3191, 434], end: [4609, 2197], radius: 967, peak: 328, crest: 357, ruggedness: 0.62, erosion_scale: 754}
+  - {start: [5623, 1746], end: [6912, -451], radius: 1020, peak: 504, crest: 105, ruggedness: 0.62, erosion_scale: 796}
   # Foothills frame the south road and leave the village floor open.
   - {start: [-78, 34], end: [-94, 65], radius: 30, peak: 10, crest: 2}
   - {start: [123, 133], end: [155, 173], radius: 39, peak: 14, crest: 3}
   - {start: [152, 178], end: [173, 226], radius: 51, peak: 23, crest: 5}
   - {start: [-81, 211], end: [-109, 246], radius: 39, peak: 12, crest: 2}
   # Spurs and summits break up the long northern and western ridgelines.
-  - {start: [-783, -782], end: [-685, -819], radius: 185, peak: 205, crest: 5, ruggedness: 0.85}
-  - {start: [-495, -828], end: [-468, -731], radius: 152, peak: 170, crest: 4, ruggedness: 0.85}
-  - {start: [-290, -664], end: [-194, -619], radius: 141, peak: 143, crest: 7, ruggedness: 0.85}
+  - {start: [-4590, -4576], end: [-4016, -4793], radius: 1084, peak: 1201, crest: 29, ruggedness: 0.85, erosion_scale: 997}
+  - {start: [-2902, -4846], end: [-2744, -4277], radius: 891, peak: 996, crest: 23, ruggedness: 0.85, erosion_scale: 827}
+  - {start: [-1701, -3885], end: [-1139, -3621], radius: 826, peak: 838, crest: 41, ruggedness: 0.85, erosion_scale: 696}
   - {start: [-615, 32], end: [-501, 126], radius: 107, peak: 116, crest: 4, ruggedness: 0.85}
   - {start: [492, -391], end: [461, -299], radius: 109, peak: 105, crest: 3, ruggedness: 0.85}
   # Northern watershed follows MAIN_RANGE on the present-day map.
-  - {start: [-1920, -1677], end: [-1408, -1766], radius: 181, peak: 114, crest: 9, ruggedness: 0.85}
-  - {start: [-1408, -1766], end: [-896, -1889], radius: 208, peak: 165, crest: 11, ruggedness: 0.85}
-  - {start: [-896, -1889], end: [-640, -1915], radius: 162, peak: 202, crest: 3, ruggedness: 0.85}
-  - {start: [-640, -1915], end: [-128, -1843], radius: 183, peak: 144, crest: 9, ruggedness: 0.85}
-  - {start: [-128, -1843], end: [384, -1940], radius: 181, peak: 175, crest: 8, ruggedness: 0.85}
-  - {start: [384, -1940], end: [896, -1864], radius: 174, peak: 146, crest: 6, ruggedness: 0.85}
-  - {start: [896, -1864], end: [1267, -1702], radius: 140, peak: 98, crest: 9, ruggedness: 0.85}
-  - {start: [-1190, -1822], end: [-1136, -1750], radius: 117, peak: 218, crest: 2, ruggedness: 0.85}
-  - {start: [-506, -1902], end: [-472, -1924], radius: 134, peak: 275, crest: 3, ruggedness: 0.85}
-  - {start: [185, -1910], end: [241, -1878], radius: 120, peak: 244, crest: 2, ruggedness: 0.85}
-  - {start: [820, -1876], end: [840, -1924], radius: 125, peak: 193, crest: 3, ruggedness: 0.85}
+  - {start: [-11252, -9820], end: [-8252, -10342], radius: 950, peak: 668, crest: 53, ruggedness: 0.85, erosion_scale: 741}
+  - {start: [-8252, -10342], end: [-5252, -11062], radius: 1219, peak: 967, crest: 64, ruggedness: 0.85, erosion_scale: 951}
+  - {start: [-5252, -11062], end: [-3752, -11215], radius: 949, peak: 1184, crest: 18, ruggedness: 0.85, erosion_scale: 983}
+  - {start: [-3752, -11215], end: [-752, -10793], radius: 560, peak: 844, crest: 53, ruggedness: 0.85, erosion_scale: 701}
+  - {start: [-752, -10793], end: [2248, -11361], radius: 790, peak: 1025, crest: 47, ruggedness: 0.85, erosion_scale: 851}
+  - {start: [2248, -11361], end: [5248, -10916], radius: 1020, peak: 855, crest: 35, ruggedness: 0.85, erosion_scale: 796}
+  - {start: [5248, -10916], end: [7422, -9967], radius: 670, peak: 574, crest: 53, ruggedness: 0.85, erosion_scale: 523}
+  - {start: [-6975, -10670], end: [-6658, -10248], radius: 686, peak: 1277, crest: 12, ruggedness: 0.85, erosion_scale: 1060}
+  - {start: [-2967, -11139], end: [-2768, -11267], radius: 785, peak: 1611, crest: 18, ruggedness: 0.85, erosion_scale: 1337}
+  - {start: [1082, -11185], end: [1410, -10998], radius: 703, peak: 1430, crest: 12, ruggedness: 0.85, erosion_scale: 1187}
+  - {start: [4803, -10986], end: [4920, -11267], radius: 732, peak: 1131, crest: 18, ruggedness: 0.85, erosion_scale: 939}
   # Sandstone shelves west of the dry river, rolling woodland to the east.
-  - {start: [-2260, -1260], end: [-2190, -940], radius: 106, peak: 48, crest: 58}
-  - {start: [-2130, -882], end: [-2110, -731], radius: 81, peak: 37, crest: 46}
-  - {start: [-2010, -1180], end: [-1950, -1070], radius: 76, peak: 33, crest: 30}
-  - {start: [-1890, -540], end: [-1690, -645], radius: 139, peak: 62, crest: 85}
-  - {start: [699, -1275], end: [848, -933], radius: 201, peak: 36, crest: 3}
-  - {start: [981, -761], end: [880, -477], radius: 143, peak: 29, crest: 2}
-  - {start: [1384, -1073], end: [1302, -831], radius: 195, peak: 43, crest: 7}
+  - {start: [-13244, -7377], end: [-12834, -5502], radius: 462, peak: 281, crest: 340, ruggedness: 0.62, erosion_scale: 360}
+  - {start: [-12482, -5162], end: [-12365, -4277], radius: 475, peak: 217, crest: 270, ruggedness: 0.62, erosion_scale: 370}
+  - {start: [-11779, -6908], end: [-11428, -6264], radius: 445, peak: 193, crest: 176, ruggedness: 0.62, erosion_scale: 347}
+  - {start: [-11076, -3158], end: [-9904, -3773], radius: 814, peak: 363, crest: 498, ruggedness: 0.62, erosion_scale: 635}
+  - {start: [4094, -7465], end: [4967, -5461], radius: 1178, peak: 211, crest: 18, ruggedness: 0.62, erosion_scale: 919}
+  - {start: [5746, -4453], end: [5154, -2789], radius: 838, peak: 170, crest: 12, ruggedness: 0.62, erosion_scale: 654}
+  - {start: [7080, -6281], end: [7050, -4863], radius: 595, peak: 252, crest: 41, ruggedness: 0.62, erosion_scale: 464}
   # Rocky spines of the large eastern islands.
-  - {start: [2130, -751], end: [2370, -645], radius: 98, peak: 56, crest: 9, ruggedness: 0.85}
-  - {start: [2010, -34], end: [2150, -76], radius: 63, peak: 36, crest: 4, ruggedness: 0.85}
-  - {start: [2456, 190], end: [2586, 217], radius: 72, peak: 46, crest: 4, ruggedness: 0.85}
+  - {start: [12478, -4394], end: [13885, -3773], radius: 520, peak: 328, crest: 53, ruggedness: 0.85, erosion_scale: 406}
+  - {start: [11775, -193], end: [12596, -439], radius: 264, peak: 211, crest: 23, ruggedness: 0.85, erosion_scale: 206}
+  - {start: [14389, 1119], end: [15150, 1277], radius: 375, peak: 270, crest: 23, ruggedness: 0.85, erosion_scale: 292}
+  # Northern Divide. Branches flank the low plain and the approaches to the pass.
+  - {start: [-10440, -10090], end: [-9800, -9120], radius: 605, peak: 356, crest: 25, ruggedness: 0.72, erosion_scale: 436}
+  - {start: [-9540, -10110], end: [-8550, -8310], radius: 720, peak: 510, crest: 36, ruggedness: 0.82, erosion_scale: 518}
+  - {start: [-9020, -9380], end: [-7790, -9130], radius: 570, peak: 282, crest: 20, ruggedness: 0.72, erosion_scale: 410}
+  - {start: [-8460, -8400], end: [-7140, -7690], radius: 435, peak: 211, crest: 15, ruggedness: 0.72, erosion_scale: 313}
+  - {start: [-6970, -10680], end: [-6310, -8980], radius: 1100, peak: 664, crest: 47, ruggedness: 0.82, erosion_scale: 792}
+  - {start: [-6390, -9380], end: [-5120, -8400], radius: 710, peak: 374, crest: 26, ruggedness: 0.82, erosion_scale: 511}
+  - {start: [-5720, -10930], end: [-4950, -9660], radius: 760, peak: 541, crest: 38, ruggedness: 0.82, erosion_scale: 547}
+  - {start: [-4700, -11236], end: [-4510, -12180], radius: 446, peak: 443, crest: 31, ruggedness: 0.82, erosion_scale: 354}
+  - {start: [-3760, -11090], end: [-3350, -9880], radius: 880, peak: 720, crest: 51, ruggedness: 0.82, erosion_scale: 634}
+  - {start: [-3180, -10900], end: [-2550, -9430], radius: 625, peak: 611, crest: 43, ruggedness: 0.82, erosion_scale: 489}
+  - {start: [-2420, -9420], end: [-1500, -8490], radius: 580, peak: 244, crest: 17, ruggedness: 0.72, erosion_scale: 418}
+  - {start: [-2510, -10120], end: [-1745, -9920], radius: 480, peak: 391, crest: 27, ruggedness: 0.82, erosion_scale: 346}
+  - {start: [-610, -10880], end: [324, -9330], radius: 560, peak: 334, crest: 23, ruggedness: 0.72, erosion_scale: 403}
+  - {start: [395, -9364], end: [1260, -9132], radius: 498, peak: 187, crest: 13, ruggedness: 0.72, erosion_scale: 359}
+  - {start: [1667, -11136], end: [1412, -10028], radius: 606, peak: 444, crest: 31, ruggedness: 0.82, erosion_scale: 436}
+  - {start: [2850, -11380], end: [4075, -9590], radius: 940, peak: 790, crest: 56, ruggedness: 0.82, erosion_scale: 677}
+  - {start: [3840, -9970], end: [3450, -8440], radius: 586, peak: 361, crest: 25, ruggedness: 0.82, erosion_scale: 422}
+  - {start: [5070, -10838], end: [6188, -9200], radius: 719, peak: 509, crest: 36, ruggedness: 0.82, erosion_scale: 518}
+  - {start: [6340, -9140], end: [7430, -8554], radius: 450, peak: 292, crest: 20, ruggedness: 0.72, erosion_scale: 324}
+  - {start: [5160, -11201], end: [5680, -11725], radius: 472, peak: 364, crest: 26, ruggedness: 0.82, erosion_scale: 340}
+  - {start: [-5550, -10430], end: [-4770, -10760], radius: 590, peak: 1354, crest: 96, ruggedness: 0.82, erosion_scale: 1083}
+  - {start: [3100, -11062], end: [3480, -10710], radius: 586, peak: 1290, crest: 92, ruggedness: 0.82, erosion_scale: 1032}
+  # Split western escarpment. Leave the well and the mesa camp on open ground.
+  - {start: [-12020, -6410], end: [-11105, -7011], radius: 420, peak: 195, crest: 13, ruggedness: 0.72, erosion_scale: 302}
+  - {start: [-12491, -6540], end: [-12550, -7593], radius: 510, peak: 281, crest: 20, ruggedness: 0.72, erosion_scale: 367}
+  - {start: [-13320, -5960], end: [-14570, -5210], radius: 500, peak: 132, crest: 9, ruggedness: 0.72, erosion_scale: 360}
+  - {start: [-14570, -5210], end: [-14851, -4380], radius: 311, peak: 152, crest: 10, ruggedness: 0.72, erosion_scale: 224}
+  - {start: [-14337, -4905], end: [-13758, -4500], radius: 320, peak: 107, crest: 7, ruggedness: 0.72, erosion_scale: 230}
+  - {start: [-13775, -4360], end: [-13497, -3100], radius: 478, peak: 199, crest: 14, ruggedness: 0.72, erosion_scale: 344}
+  - {start: [-12835, -3504], end: [-11773, -2142], radius: 649, peak: 178, crest: 12, ruggedness: 0.72, erosion_scale: 467}
+  - {start: [-11870, -2670], end: [-10730, -2600], radius: 371, peak: 177, crest: 12, ruggedness: 0.72, erosion_scale: 267}
+  - {start: [-11770, -2220], end: [-11631, -1500], radius: 379, peak: 158, crest: 11, ruggedness: 0.72, erosion_scale: 273}
+  - {start: [-10081, -6103], end: [-8869, -6950], radius: 682, peak: 478, crest: 34, ruggedness: 0.82, erosion_scale: 491}
+  - {start: [-11211, -5135], end: [-10239, -5677], radius: 798, peak: 441, crest: 31, ruggedness: 0.82, erosion_scale: 575}
+  - {start: [-8525, -5103], end: [-7486, -4564], radius: 713, peak: 332, crest: 23, ruggedness: 0.72, erosion_scale: 513}
+  - {start: [-8725, -3660], end: [-7796, -4360], radius: 548, peak: 310, crest: 22, ruggedness: 0.72, erosion_scale: 395}
+  - {start: [-9533, -3275], end: [-9875, -1378], radius: 801, peak: 223, crest: 15, ruggedness: 0.72, erosion_scale: 577}
+  - {start: [-9734, -1484], end: [-8759, -490], radius: 533, peak: 171, crest: 12, ruggedness: 0.72, erosion_scale: 384}
+  - {start: [-8351, -1113], end: [-6683, -1672], radius: 820, peak: 508, crest: 36, ruggedness: 0.82, erosion_scale: 590}
+  - {start: [-7525, -515], end: [-5721, -1069], radius: 622, peak: 361, crest: 25, ruggedness: 0.82, erosion_scale: 448}
+  - {start: [-7274, 811], end: [-6209, 1922], radius: 694, peak: 321, crest: 22, ruggedness: 0.72, erosion_scale: 500}
+  - {start: [-6198, 2091], end: [-5725, 3448], radius: 442, peak: 143, crest: 10, ruggedness: 0.72, erosion_scale: 318}
+  - {start: [-8644, 1875], end: [-7380, 2604], radius: 490, peak: 123, crest: 8, ruggedness: 0.72, erosion_scale: 353}
+  # Inner watershed and rolling wooded approaches to the southern bay.
+  - {start: [-6723, -3996], end: [-6695, -5415], radius: 743, peak: 299, crest: 21, ruggedness: 0.72, erosion_scale: 535}
+  - {start: [-5960, -5402], end: [-5036, -6530], radius: 537, peak: 351, crest: 25, ruggedness: 0.72, erosion_scale: 387}
+  - {start: [-3222, -4906], end: [-1937, -5853], radius: 753, peak: 466, crest: 33, ruggedness: 0.82, erosion_scale: 542}
+  - {start: [-4807, -4356], end: [-4564, -3244], radius: 663, peak: 516, crest: 36, ruggedness: 0.82, erosion_scale: 477}
+  - {start: [-2066, -4710], end: [-1418, -3373], radius: 660, peak: 425, crest: 30, ruggedness: 0.82, erosion_scale: 475}
+  - {start: [-1258, -3330], end: [-408, -2972], radius: 495, peak: 220, crest: 15, ruggedness: 0.72, erosion_scale: 356}
+  - {start: [-324, -3952], end: [1157, -5022], radius: 812, peak: 595, crest: 42, ruggedness: 0.82, erosion_scale: 585}
+  - {start: [405, -4210], end: [860, -2637], radius: 791, peak: 471, crest: 33, ruggedness: 0.82, erosion_scale: 570}
+  - {start: [823, -2699], end: [2251, -2031], radius: 626, peak: 227, crest: 16, ruggedness: 0.72, erosion_scale: 451}
+  - {start: [1803, -5970], end: [2220, -6838], radius: 631, peak: 308, crest: 22, ruggedness: 0.72, erosion_scale: 454}
+  - {start: [3129, -5772], end: [2961, -4331], radius: 955, peak: 364, crest: 26, ruggedness: 0.82, erosion_scale: 688}
+  - {start: [2686, -4637], end: [2280, -3391], radius: 711, peak: 198, crest: 14, ruggedness: 0.72, erosion_scale: 512}
+  - {start: [3528, -4240], end: [4492, -3214], radius: 581, peak: 235, crest: 16, ruggedness: 0.72, erosion_scale: 418}
+  - {start: [5440, -5627], end: [5255, -7279], radius: 811, peak: 369, crest: 26, ruggedness: 0.82, erosion_scale: 584}
+  - {start: [6390, -8119], end: [7875, -7526], radius: 690, peak: 298, crest: 21, ruggedness: 0.72, erosion_scale: 497}
+  - {start: [7339, -7286], end: [7805, -6540], radius: 374, peak: 169, crest: 12, ruggedness: 0.72, erosion_scale: 269}
+  - {start: [5608, -5068], end: [6396, -4074], radius: 478, peak: 260, crest: 18, ruggedness: 0.72, erosion_scale: 344}
+  - {start: [5425, -3773], end: [5252, -1983], radius: 905, peak: 228, crest: 16, ruggedness: 0.72, erosion_scale: 652}
+  - {start: [5317, -2638], end: [4498, -1695], radius: 494, peak: 148, crest: 10, ruggedness: 0.72, erosion_scale: 356}
+  - {start: [5690, -2264], end: [7156, -1162], radius: 538, peak: 203, crest: 14, ruggedness: 0.72, erosion_scale: 387}
+  - {start: [7410, -660], end: [8487, -1831], radius: 402, peak: 195, crest: 13, ruggedness: 0.72, erosion_scale: 289}
+  - {start: [6606, 250], end: [5509, 1138], radius: 702, peak: 276, crest: 19, ruggedness: 0.72, erosion_scale: 505}
+  - {start: [5535, 1084], end: [4447, 1335], radius: 655, peak: 192, crest: 13, ruggedness: 0.72, erosion_scale: 472}
+  - {start: [4631, 1808], end: [3654, 3305], radius: 558, peak: 215, crest: 15, ruggedness: 0.72, erosion_scale: 402}
+  - {start: [3365, 3335], end: [4191, 3896], radius: 395, peak: 137, crest: 9, ruggedness: 0.72, erosion_scale: 284}
+  - {start: [3122, 524], end: [2306, 993], radius: 636, peak: 144, crest: 10, ruggedness: 0.72, erosion_scale: 458}
+  - {start: [2904, 514], end: [3651, -554], radius: 554, peak: 186, crest: 13, ruggedness: 0.72, erosion_scale: 399}
+  - {start: [6140, 1804], end: [5712, 3002], radius: 520, peak: 158, crest: 11, ruggedness: 0.72, erosion_scale: 374}
+  - {start: [7533, 2475], end: [8255, 1680], radius: 491, peak: 122, crest: 8, ruggedness: 0.72, erosion_scale: 354}
+  - {start: [-4823, -1238], end: [-4177, 388], radius: 845, peak: 220, crest: 15, ruggedness: 0.72, erosion_scale: 608}
+  - {start: [-4537, 538], end: [-5504, 1230], radius: 673, peak: 191, crest: 13, ruggedness: 0.72, erosion_scale: 485}
+  - {start: [-4184, -918], end: [-3042, -1142], radius: 652, peak: 252, crest: 18, ruggedness: 0.72, erosion_scale: 469}
+  - {start: [-3102, -886], end: [-2445, -323], radius: 491, peak: 225, crest: 16, ruggedness: 0.72, erosion_scale: 354}
+  - {start: [-3268, 52], end: [-1900, 609], radius: 579, peak: 286, crest: 20, ruggedness: 0.72, erosion_scale: 417}
+  - {start: [-2588, 654], end: [-2790, 2384], radius: 737, peak: 321, crest: 22, ruggedness: 0.72, erosion_scale: 531}
+  - {start: [-2816, 2101], end: [-4493, 3115], radius: 842, peak: 251, crest: 17, ruggedness: 0.72, erosion_scale: 606}
+  - {start: [-3948, 3089], end: [-3210, 4631], radius: 698, peak: 217, crest: 15, ruggedness: 0.72, erosion_scale: 503}
+  - {start: [-2037, 1828], end: [-1518, 1905], radius: 284, peak: 164, crest: 11, ruggedness: 0.72, erosion_scale: 204}
+  - {start: [-6084, -2542], end: [-5484, -1918], radius: 472, peak: 128, crest: 9, ruggedness: 0.72, erosion_scale: 340}
+  # Outer isles. Rocky western shores with lower saddles towards the ports.
+  - {start: [12299, -4196], end: [12600, -4931], radius: 302, peak: 189, crest: 13, ruggedness: 0.72, erosion_scale: 217}
+  - {start: [12861, -4101], end: [13618, -3500], radius: 284, peak: 247, crest: 17, ruggedness: 0.72, erosion_scale: 204}
+  - {start: [12313, -142], end: [12131, 124], radius: 182, peak: 161, crest: 11, ruggedness: 0.72, erosion_scale: 131}
+  - {start: [14743, 1214], end: [14570, 1657], radius: 280, peak: 145, crest: 10, ruggedness: 0.72, erosion_scale: 202}
+  - {start: [11147, -8544], end: [11938, -8925], radius: 217, peak: 197, crest: 14, ruggedness: 0.72, erosion_scale: 158}
+  - {start: [15444, -6800], end: [14735, -7570], radius: 246, peak: 238, crest: 17, ruggedness: 0.72, erosion_scale: 190}
+  - {start: [11647, 4130], end: [12445, 4268], radius: 182, peak: 163, crest: 11, ruggedness: 0.72, erosion_scale: 131}
+  - {start: [15127, 3965], end: [15966, 3778], radius: 186, peak: 206, crest: 14, ruggedness: 0.72, erosion_scale: 165}
 tunnels:
   - {from: [184, 2, 100], to: [296, 2, 100], radius: 2.25}

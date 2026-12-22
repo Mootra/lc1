@@ -17,6 +17,39 @@ FrameResources::FrameResources(RayQueryScene ray_scene, std::unique_ptr<Descript
 {
 }
 
+void FrameResources::upload_ray_geometry(Device const &device, FrameScene const &scene)
+{
+    struct RayGeometry {
+        vk::DeviceAddress vertices;
+        vk::DeviceAddress indices;
+        HeapIndex object;
+        HeapIndex material;
+        std::uint32_t index_stride;
+        std::uint32_t padding = 0;
+    };
+
+    static_assert(sizeof(RayGeometry) == 32);
+    // Ray hits read the packed vertex stream through scalar device pointers.
+    static_assert(sizeof(Vertex) == 60 && offsetof(Vertex, normal) == 12 &&
+                  offsetof(Vertex, color) == 24 && offsetof(Vertex, uv) == 36);
+
+    if (!ray_geometry)
+        ray_geometry.emplace(device,
+                             std::max(std::size_t{1}, object_buffers.size()) * sizeof(RayGeometry),
+                             vk::BufferUsageFlagBits2::eStorageBuffer |
+                                 vk::BufferUsageFlagBits2::eShaderDeviceAddress,
+                             vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
+    // TLAS custom indices refer to the original draw list, including gaps.
+    std::vector<RayGeometry> geometry(scene.draws.size());
+    for (auto i : ray_scene.draw_indices()) {
+        auto const &mesh = *scene.draws[i].mesh;
+        geometry[i] = {mesh.vertex_address(), mesh.index_address(), object_indices[i],
+                       material_indices[i], mesh.index_stride()};
+    }
+    if (!geometry.empty())
+        ray_geometry->upload(std::as_bytes(std::span{geometry}));
+}
+
 void FrameResources::upload_uniforms(Device const &device, FrameScene const &scene)
 {
     CameraData const camera{
@@ -33,6 +66,17 @@ void FrameResources::upload_uniforms(Device const &device, FrameScene const &sce
     std::ranges::copy(scene.lights, lights.lights.begin());
     lights_buffer.upload(std::as_bytes(std::span{&lights, 1}));
 
+    if (scene.water_field && uploaded_field != scene.water_field) {
+        auto bytes = std::as_bytes(std::span(scene.water_field->cells));
+        if (!field_buffer || field_buffer->size() < bytes.size())
+            field_buffer.emplace(device, bytes.size(),
+                                 vk::BufferUsageFlagBits2::eShaderDeviceAddress |
+                                     vk::BufferUsageFlagBits2::eStorageBuffer,
+                                 vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
+                                     vma::AllocationCreateFlagBits::eMapped);
+        field_buffer->upload(bytes);
+        uploaded_field = scene.water_field;
+    }
     std::size_t water_index = 0;
     for (std::size_t i = 0; i < scene.draws.size(); ++i) {
         auto const &model = scene.draws[i].model_matrix;

@@ -130,7 +130,7 @@ struct SerializedCharacter {
 
 // Complete in-memory world data, validated before writing its separate record files.
 struct SerializedWorld {
-    ContinentIdentity continent{"present", 1};
+    ContinentIdentity continent{"present", present_continent_version};
     SerializedSession session;
     std::vector<SerializedFaction> factions;
     std::vector<SerializedEquipment> equipments;
@@ -210,7 +210,7 @@ class Save {
     std::filesystem::path directory_;
     SerializedSession session_;
     Terrain terrain_;
-    ContinentIdentity continent_{"present", 1};
+    ContinentIdentity continent_{};
     std::unordered_map<std::uint32_t, SerializedFaction> factions_;
     std::unordered_map<std::uint32_t, SerializedEquipment> equipments_;
     std::unordered_map<std::uint32_t, SerializedWeapon> weapons_;

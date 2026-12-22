@@ -9,7 +9,7 @@ namespace lc1 {
 void Renderer::record_particles(CommandBuffer &commands, FrameResources &resources,
                                 scene::FpsCamera const &camera,
                                 std::span<scene::Particle const> particles,
-                                std::optional<scene::DistanceFog> const &fog)
+                                std::optional<scene::DistanceFog> const &fog, float mist)
 {
     if (particles.empty())
         return;
@@ -40,7 +40,8 @@ void Renderer::record_particles(CommandBuffer &commands, FrameResources &resourc
         }
         instances.push_back(
             {{particle->position, particle->size.x},
-             {radiance, particle->opacity},
+             {radiance,
+              particle->mist ? std::min(1.F, mist * particle->opacity) : particle->opacity},
              {particle->spark ? -particle->size.y : particle->size.y, particle->rotation, 0, 0}});
     }
     auto const bytes = std::as_bytes(std::span{instances});

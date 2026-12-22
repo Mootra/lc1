@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -55,7 +56,17 @@ struct GroundPatch {
     ContinentSurface surface = ContinentSurface::Grass;
 };
 
-enum class BlockShape : std::uint8_t { Box, GableX, GableZ, CylinderX, CylinderY, CylinderZ };
+enum class BlockShape : std::uint8_t {
+    Box,
+    GableX,
+    GableZ,
+    CylinderX,
+    CylinderY,
+    CylinderZ,
+    // A single model at the trunk replaces the two collision boxes of a standing tree.
+    TreeTrunk,
+    TreeCrown
+};
 
 struct ContinentBlock {
     glm::vec3 min;
@@ -119,12 +130,22 @@ struct River {
     float spring_flow = 0;   // m³/s at the upstream endpoint. Zero for ordinary reaches.
     glm::vec2 elevations{0}; // Bank elevations along the centreline, upstream to downstream.
 
+    float valley_radius() const { return radius + std::min(elevations.x * .28F, 26.F); }
+
     float elevation(float t) const { return glm::mix(elevations.x, elevations.y, t); }
+};
+
+struct BuildingAppearance {
+    std::string model;
+    float eaves = 0;       // Absolute wall top in metres.
+    float rise = 0;        // Ridge above the eaves.
+    int quarter_turns = 0; // Front faces +Z before rotation about Y.
 };
 
 struct Foundation {
     GroundBounds bounds;
     float bottom;
+    BuildingAppearance appearance{};
 };
 
 struct TerrainTunnel {
@@ -139,6 +160,7 @@ struct TerrainHill {
     std::optional<glm::vec2> end{};
     float crest = 0; // Flat half-width along a ridge, in metres.
     float ruggedness = 0;
+    float erosion_scale = 0;
 };
 
 enum class DailyTask { Gather, Trade, Patrol };
@@ -179,7 +201,8 @@ class Continent {
     explicit Continent(ContinentData data, std::span<ContinentBlock const> spawn_blocks = {});
     static Continent make_prototype(std::span<ContinentBlock const> spawn_blocks = {});
     // The playable continent follows continent-present.svg, the source of the PNG.
-    static Continent make_present(std::span<ContinentBlock const> spawn_blocks = {});
+    static Continent make_present(std::span<ContinentBlock const> spawn_blocks = {},
+                                  std::uint32_t version = present_continent_version);
 
     static void validate_identity(ContinentIdentity const &identity);
     static Continent load(ContinentIdentity const &identity,
@@ -190,6 +213,21 @@ class Continent {
     GroundBounds bounds() const;
 
     float tile_size() const;
+
+    // Indices preserve author order and survive moves/copies of the continent.
+    // Include all blocks, including decorations that have no collision.
+    struct Chunk {
+        std::vector<std::size_t> blocks, hills, rivers, patches;
+        std::vector<std::uint32_t> buildings;
+    };
+
+    static constexpr int chunk_tiles = 16;
+
+    float chunk_size() const { return tile_size() * chunk_tiles; }
+
+    glm::ivec2 chunk_count() const { return chunk_count_; }
+
+    Chunk const &chunk_at(glm::vec2 position) const;
 
     std::size_t columns() const;
 
@@ -257,6 +295,9 @@ class Continent {
 
   private:
     ContinentData data_;
+    glm::ivec2 chunk_cell(glm::vec2 point) const;
+    glm::ivec2 chunk_count_{};
+    std::vector<Chunk> chunks_;
     GroundBounds trail_bounds_{};
     // Geographic walkability in row-major order, independent of query algorithms.
     std::vector<std::uint8_t> walkable_tiles_;

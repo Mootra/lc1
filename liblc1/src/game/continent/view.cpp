@@ -1,6 +1,9 @@
 #include "lc1/game/continent/view.hpp"
 
 #include "lc1/game/continent/continent.hpp"
+#include "lc1/game/continent/terrain-lod.hpp"
+#include "lc1/game/terrain/ground-noise.hpp"
+#include "lc1/game/world/tree-presentation.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/hash.hpp>
@@ -8,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -21,24 +25,6 @@
 
 namespace lc1 {
 namespace {
-
-// Smooth value noise; wrapping the lattice also makes the generated maps seamless.
-float ground_noise(glm::vec2 point, int period)
-{
-    auto const cell = glm::ivec2{glm::floor(point)};
-    auto const f = glm::fract(point);
-    auto const t = f * f * (3.0F - 2.0F * f);
-    auto hash = [period](int x, int y) {
-        x = (x % period + period) % period;
-        y = (y % period + period) % period;
-        auto value =
-            static_cast<std::uint32_t>(x) * 374761393U + static_cast<std::uint32_t>(y) * 668265263U;
-        value = (value ^ (value >> 13)) * 1274126177U;
-        return static_cast<float>((value ^ (value >> 16)) & 0xffffU) / 65535.0F;
-    };
-    return glm::mix(glm::mix(hash(cell.x, cell.y), hash(cell.x + 1, cell.y), t.x),
-                    glm::mix(hash(cell.x, cell.y + 1), hash(cell.x + 1, cell.y + 1), t.x), t.y);
-}
 
 constexpr float ground_texture_metres = 4.0F;
 
@@ -194,7 +180,7 @@ float patch_distance(GroundPatch const &patch, glm::vec2 point)
 }
 
 constexpr float terrain_side = Terrain::spacing * Terrain::brick_cells;
-constexpr float slope_spacing = 1.F;
+constexpr float slope_spacing = TerrainNode::border_spacing;
 using Columns = std::map<std::pair<int, int>, std::set<int>>;
 
 struct GroundPaint {
@@ -328,7 +314,9 @@ void ground(Geometry &geometry, Continent const &continent, GroundBounds chunk,
             if (value > chunk.min[axis] && value < chunk.max[axis])
                 values.push_back(value);
         };
-        for (float value = continent.bounds().min[axis]; value < chunk.max[axis];
+        auto const start = continent.bounds().min[axis];
+        auto const first = std::floor((chunk.min[axis] - start) / continent.tile_size()) + 1;
+        for (float value = start + first * continent.tile_size(); value < chunk.max[axis];
              value += continent.tile_size())
             add(value);
         for (auto const &[column, levels] : columns) {
@@ -443,14 +431,17 @@ std::optional<GroundSample> decoration_ground(Continent const &continent, glm::v
     if (!region || (region->type != RegionType::Plain && region->type != RegionType::Forest) ||
         !sample || sample->normal.y < 0.85F || (place && place->type != LocationType::Village))
         return std::nullopt;
-    bool const occupied = std::ranges::any_of(continent.blocks(),
-                                              [&](auto const &block) {
+    auto const &chunk = continent.chunk_at(point);
+    bool const occupied = std::ranges::any_of(chunk.blocks,
+                                              [&](auto index) {
+                                                  auto const &block = continent.blocks()[index];
                                                   return point.x >= block.min.x - building_margin &&
                                                          point.x <= block.max.x + building_margin &&
                                                          point.y >= block.min.z - building_margin &&
                                                          point.y <= block.max.z + building_margin;
                                               }) ||
-                          std::ranges::any_of(continent.patches(), [&](auto const &patch) {
+                          std::ranges::any_of(chunk.patches, [&](auto index) {
+                              auto const &patch = continent.patches()[index];
                               return patch.surface != ContinentSurface::Grass &&
                                      glm::all(glm::greaterThanEqual(point, patch.bounds.min)) &&
                                      glm::all(glm::lessThanEqual(point, patch.bounds.max));
@@ -500,10 +491,25 @@ void mill_fields(Geometry &geometry, Continent const &continent, GroundBounds ch
     }
 }
 
-// Silhouettes are batched with the landscape. Harvestable trees belong to the save.
-void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds chunk)
+// Generated on the worker. Only the render thread attaches a borrowed Scene placement.
+struct ForestTree {
+    glm::vec3 root;
+    float yaw, scale;
+    scene::Model *placement = nullptr;
+
+    scene::Model instantiate(scene::Model model) const
+    {
+        auto transform = glm::translate(glm::mat4{1}, root);
+        transform = glm::rotate(transform, yaw, glm::vec3{0, 1, 0});
+        model.state.world_transform = glm::scale(transform, glm::vec3{scale});
+        return model;
+    }
+};
+
+void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds chunk,
+                    bool distant, std::vector<ForestTree> &trees)
 {
-    // Densely spaced, shorter pines on the sheltered sides of alpine streams.
+    // Denser, younger stands grow on the sheltered sides of alpine streams.
     bool const watershed = continent.touches_river({chunk.min - 18.F, chunk.max + 18.F});
     float const spacing = watershed ? 3.2F : 8.F;
     for (float z = chunk.min.y; z < chunk.max.y; z += spacing)
@@ -513,7 +519,7 @@ void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds
             float const b = ground_noise(cell + glm::vec2{17, 113}, 4096);
             glm::vec2 const p = glm::vec2{x, z} + (0.08F + glm::vec2{a, b} * 0.84F) * spacing;
             auto const *region = continent.region_at(p);
-            if (!region)
+            if (!region || glm::any(glm::greaterThanEqual(p, chunk.max)))
                 continue;
             auto const type = region->type;
             bool alpine = false;
@@ -528,10 +534,10 @@ void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds
                     bank_distance = std::min(bank_distance, distance - r.radius);
                 }
             }
-            bool const pine = type == RegionType::Taiga || alpine;
+            bool const wooded = type == RegionType::Taiga || type == RegionType::Forest || alpine;
             bool const dry = type == RegionType::Wasteland;
             bool const island = type == RegionType::Archipelago;
-            if (!pine && !dry && !island && type != RegionType::Forest)
+            if (!wooded && !dry && !island)
                 continue;
             float const seed = ground_noise(cell + glm::vec2{251, 41}, 4096);
             float const cover = ground_noise(p / (alpine ? 9.F : 57.F), 4096);
@@ -545,119 +551,75 @@ void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds
                 continue;
             glm::vec3 const base{p.x, sample->height, p.y};
             glm::vec3 const up{0, 1, 0};
-            if (alpine) {
-                // Broken, partly embedded slabs on the banks and steeper faces.
-                if (bank_distance < 0.95F || sample->normal.y < 0.68F || seed > density * cover) {
-                    if (bank_distance < -0.75F || (seed < 0.35F && bank_distance > 1))
-                        continue;
-                    auto const n = sample->normal;
-                    auto const along = glm::normalize(glm::cross(n, glm::vec3{a, 0, 1}));
-                    auto const across = glm::cross(along, n);
-                    auto const tint = glm::mix(glm::vec3{0.065F, 0.083F, 0.095F},
-                                               glm::vec3{0.21F, 0.19F, 0.15F}, b);
-                    for (int piece = 0; piece < 3; ++piece) {
-                        float const size = (.24F + .65F * seed) / (1 + piece);
-                        auto const origin = base + along * (piece == 0   ? 0.F
-                                                            : piece == 1 ? size * 2.F
-                                                                         : -size * 3.3F);
-                        auto rim = [&](int j, float ring) {
-                            float const theta =
-                                (j % 7) * 2.F * std::numbers::pi_v<float> / 7.F + 6.F * a;
-                            float const r = size * (1.25F - 0.65F * ring +
-                                                    0.24F * std::sin(theta * 3.F + piece));
-                            return origin + along * (r * std::cos(theta)) +
-                                   across * (r * .72F * std::sin(theta)) +
-                                   n * size *
-                                       (-.48F + ring * (.74F + .17F * std::cos(theta + piece)));
-                        };
-                        for (int j = 0; j < 7; ++j) {
-                            auto const left = rim(j, 1), right = rim(j + 1, 1);
-                            geometry.triangle(origin + n * (0.42F * size), right, left,
-                                              tint * 1.15F);
-                            geometry.triangle(left, right, rim(j, 0), tint);
-                            geometry.triangle(rim(j, 0), right, rim(j + 1, 0), tint * .82F);
-                        }
-                    }
+            // Broken, partly embedded slabs on the banks and steeper faces.
+            if (alpine &&
+                (bank_distance < 0.95F || sample->normal.y < 0.68F || seed > density * cover)) {
+                if (bank_distance < -0.75F || (seed < 0.35F && bank_distance > 1))
                     continue;
-                }
-                // Whorls taper upward. Stagger and droop individual boughs so
-                // the treeline stays open between groups of needles.
-                float const height = 1.7F + b * 4.5F;
-                float const width = height * 0.018F;
-                geometry.box(base - glm::vec3{width, 0.65F, width},
-                             base + glm::vec3{width, height * .86F, width},
-                             glm::vec3{0.14F, 0.085F, 0.045F});
-                auto const needles = glm::mix(glm::vec3{0.018F, 0.076F, 0.05F},
-                                              glm::vec3{0.11F, 0.19F, 0.052F}, a * a);
-                for (int tier = 0; tier < 8; ++tier) {
-                    auto const center = base + up * height * (0.2F + tier * 0.092F);
-                    float const reach = height * (0.21F - tier * 0.022F);
-                    for (int j = 0; j < 9; ++j) {
+                auto const n = sample->normal;
+                auto const along = glm::normalize(glm::cross(n, glm::vec3{a, 0, 1}));
+                auto const across = glm::cross(along, n);
+                auto const tint =
+                    glm::mix(glm::vec3{0.065F, 0.083F, 0.095F}, glm::vec3{0.21F, 0.19F, 0.15F}, b);
+                for (int piece = 0; piece < 3; ++piece) {
+                    float const size = (.24F + .65F * seed) / (1 + piece);
+                    auto const origin = base + along * (piece == 0   ? 0.F
+                                                        : piece == 1 ? size * 2.F
+                                                                     : -size * 3.3F);
+                    auto rim = [&](int j, float ring) {
                         float const theta =
-                            6.F * a + 2.4F * tier + 2.F * std::numbers::pi_v<float> * j / 9.F;
-                        auto const out = glm::vec3{std::cos(theta), 0, std::sin(theta)};
-                        auto const side = glm::cross(up, out);
-                        float const leaf = 0.85F + 0.2F * std::sin(theta * 4.F + seed * 27.F);
-                        auto const tip =
-                            center + reach * (out * leaf - up * (0.15F + 0.15F * leaf));
-                        auto const neck = center + out * (reach * 0.55F);
-                        auto const top = center + up * (height * 0.17F);
-                        auto const color = needles * (0.6F + tier * 0.075F) * leaf;
-                        for (float sign : {-1.F, 1.F}) {
-                            auto const wing = neck + sign * side * (reach * 0.37F);
-                            geometry.triangle(top, sign > 0 ? tip : wing, sign > 0 ? wing : tip,
-                                              color, true);
-                        }
+                            (j % 7) * 2.F * std::numbers::pi_v<float> / 7.F + 6.F * a;
+                        float const r =
+                            size * (1.25F - 0.65F * ring + 0.24F * std::sin(theta * 3.F + piece));
+                        return origin + along * (r * std::cos(theta)) +
+                               across * (r * .72F * std::sin(theta)) +
+                               n * size * (-.48F + ring * (.74F + .17F * std::cos(theta + piece)));
+                    };
+                    for (int j = 0; j < 7; ++j) {
+                        auto const left = rim(j, 1), right = rim(j + 1, 1);
+                        geometry.triangle(origin + n * (0.42F * size), right, left, tint * 1.15F);
+                        geometry.triangle(left, right, rim(j, 0), tint);
+                        geometry.triangle(rim(j, 0), right, rim(j + 1, 0), tint * .82F);
                     }
                 }
                 continue;
             }
             if (sample->normal.y < 0.8F)
                 continue;
-            float const height = dry ? 0.6F + b * 2.8F
-                                     : (pine     ? 9.F
-                                        : island ? 4.F
-                                                 : 6.F) +
-                                           b * 6.F;
-            if (!dry)
-                geometry.box(base - glm::vec3{.21F, .45F, .21F},
-                             base + glm::vec3{.21F, height * .62F, .21F},
-                             color_of(ContinentSurface::Wood));
-            auto const shade = dry    ? glm::vec3{0.42F, 0.18F, 0.08F}
-                               : pine ? glm::vec3{0.035F, 0.13F, 0.105F}
-                                      : glm::mix(glm::vec3{0.045F, 0.17F, 0.065F},
-                                                 glm::vec3{0.34F, 0.46F, 0.075F}, a * a);
-            for (int layer = 0; layer < (dry ? 1 : 2); ++layer) {
-                float const radius = height * (dry    ? 0.84F
-                                               : pine ? 0.23F - layer * 0.055F
-                                                      : 0.37F - layer * 0.07F);
-                auto const branch = pine || dry ? glm::vec3{0}
-                                                : glm::vec3{a - 0.5F, 0.21F, b - 0.5F} * height *
-                                                      0.53F * float(layer);
-                auto const center = base + branch +
-                                    up * height *
-                                        (dry    ? 0.28F
-                                         : pine ? 0.25F + layer * 0.27F
-                                                : 0.58F);
-                auto const top = base + branch +
-                                 up * height *
-                                     (pine && !layer ? 0.78F
-                                      : dry          ? 0.58F
-                                                     : 1.F);
-                auto const bottom =
-                    dry ? base - up * height : center - up * height * (pine ? 0.06F : 0.27F);
-                auto rim = [&](int i) {
-                    float const angle = a * 6.F + (i % 6) * std::numbers::pi_v<float> / 3.F;
-                    return center + glm::vec3{std::cos(angle), 0.16F * std::sin(3 * angle),
-                                              std::sin(angle)} *
-                                        radius;
-                };
-                for (int i = 0; i < 6; ++i) {
-                    auto const left = rim(i), right = rim(i + 1);
-                    geometry.triangle(top, right, left,
-                                      shade * (0.85F + 0.35F * cover + layer * 0.25F));
-                    geometry.triangle(bottom, left, right, shade * 0.58F);
-                }
+            if (!dry) {
+                float const scale = alpine ? .48F + .32F * b : (island ? .69F : .85F) + .37F * b;
+                trees.push_back(
+                    {base - up * (.1F * scale), a * 2.F * std::numbers::pi_v<float>, scale});
+                continue;
+            }
+            // Sandstone outcrops in the wastes.
+            float const height = .6F + b * 2.8F;
+            glm::vec3 const shade{.42F, .18F, .08F};
+            if (distant) {
+                float const r = height * .76F;
+                auto const top = base + up * height;
+                auto const foot = base - up * .6F;
+                auto const x_axis = glm::vec3{r, 0, 0}, z_axis = glm::vec3{0, 0, r};
+                geometry.triangle(top, foot + x_axis, foot - z_axis, shade);
+                geometry.triangle(top, foot - z_axis, foot - x_axis, shade * .86F);
+                geometry.triangle(top, foot - x_axis, foot + z_axis, shade);
+                geometry.triangle(top, foot + z_axis, foot + x_axis, shade * .86F);
+                continue;
+            }
+            float const radius = height * .84F;
+            auto const center = base + up * height * .28F;
+            auto const top = base + up * height * .58F;
+            auto const bottom = base - up * height;
+            auto rim = [&](int i) {
+                float const angle = a * 6.F + (i % 6) * std::numbers::pi_v<float> / 3.F;
+                return center +
+                       glm::vec3{std::cos(angle), 0.16F * std::sin(3 * angle), std::sin(angle)} *
+                           radius;
+            };
+            for (int i = 0; i < 6; ++i) {
+                auto const left = rim(i), right = rim(i + 1);
+                geometry.triangle(top, right, left, shade * (0.85F + 0.35F * cover));
+                geometry.triangle(bottom, left, right, shade * 0.58F);
             }
         }
 }
@@ -867,19 +829,192 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
     }
 }
 
+std::map<std::uint32_t, Geometry> scenery(Continent const &continent, GroundBounds chunk,
+                                          bool distant, std::vector<ForestTree> &trees,
+                                          bool use_models)
+{
+    auto const x = chunk.min.x, z = chunk.min.y;
+    std::map<std::uint32_t, Geometry> groups;
+    groups[0].origin = {x, 0, z};
+    for (auto index : continent.chunk_at(chunk.min).blocks) {
+        auto const &block = continent.blocks()[index];
+        if (use_models && block.building &&
+            !continent.foundations()[block.building - 1].appearance.model.empty())
+            continue;
+        glm::vec3 const min{std::max(block.min.x, chunk.min.x), block.min.y,
+                            std::max(block.min.z, chunk.min.y)};
+        glm::vec3 const max{std::min(block.max.x, chunk.max.x), block.max.y,
+                            std::min(block.max.z, chunk.max.y)};
+        if (min.x >= max.x || min.z >= max.z)
+            continue;
+        auto &buildings = groups[block.building];
+        buildings.origin = {x, 0, z};
+        if (block.shape != BlockShape::Box) {
+            // Emit each shaped object once from its owning chunk, preserving the
+            // complete outline across chunk boundaries.
+            if (block.min.x < chunk.min.x || block.min.x >= chunk.max.x ||
+                block.min.z < chunk.min.y || block.min.z >= chunk.max.y)
+                continue;
+            if (block.shape == BlockShape::TreeCrown)
+                continue;
+            if (block.shape == BlockShape::TreeTrunk) {
+                auto const center = (block.min + block.max) * .5F;
+                auto const angle =
+                    ground_noise({center.x, center.z}, 4096) * 2.F * std::numbers::pi_v<float>;
+                trees.push_back({{center.x, block.min.y, center.z}, angle, 1.F});
+                continue;
+            }
+            if (block.shape >= BlockShape::CylinderX) {
+                int const axis = block.shape == BlockShape::CylinderX   ? 0
+                                 : block.shape == BlockShape::CylinderY ? 1
+                                                                        : 2;
+                int const u_axis = (axis + 1) % 3;
+                int const v_axis = (axis + 2) % 3;
+                auto const center = (block.min + block.max) * 0.5F;
+                auto const radius = (block.max - block.min) * 0.5F;
+                auto const color = color_of(block.surface);
+                constexpr int sides = 12;
+                auto point = [&](int side, float height, float breadth) {
+                    float const angle =
+                        static_cast<float>(side) * 2 * std::numbers::pi_v<float> / sides;
+                    auto position = center;
+                    position[axis] += height * radius[axis];
+                    position[u_axis] += std::cos(angle) * radius[u_axis] * breadth;
+                    position[v_axis] += std::sin(angle) * radius[v_axis] * breadth;
+                    return position;
+                };
+                for (int side = 0; side < sides; ++side) {
+                    // Four rings give barrels a bowed stave profile; thin axial
+                    // bounds produce wheels, and long bounds produce stacked logs.
+                    constexpr std::array heights{-1.0F, -0.7F, 0.7F, 1.0F};
+                    constexpr std::array breadths{0.87F, 1.0F, 1.0F, 0.87F};
+                    for (std::size_t ring = 1; ring < heights.size(); ++ring) {
+                        auto const a = point(side, heights[ring - 1], breadths[ring - 1]);
+                        auto const b = point(side + 1, heights[ring - 1], breadths[ring - 1]);
+                        auto const c = point(side + 1, heights[ring], breadths[ring]);
+                        auto const d = point(side, heights[ring], breadths[ring]);
+                        auto const shade = color * (side % 2 == 0 ? 1.0F : 0.78F);
+                        buildings.triangle(a, b, c, shade);
+                        buildings.triangle(a, c, d, shade);
+                    }
+                    auto bottom = center;
+                    bottom[axis] = block.min[axis];
+                    auto top = center;
+                    top[axis] = block.max[axis];
+                    buildings.triangle(bottom, point(side + 1, -1, 0.87F), point(side, -1, 0.87F),
+                                       color);
+                    buildings.triangle(top, point(side, 1, 0.87F), point(side + 1, 1, 0.87F),
+                                       color);
+                }
+                continue;
+            }
+            auto const size = block.max - block.min;
+            bool const ridge_x = block.shape == BlockShape::GableX;
+            auto const base =
+                ridge_x ? block.min : glm::vec3{block.min.x, block.min.y, block.max.z};
+            auto const across = ridge_x ? glm::vec3{0, 0, size.z} : glm::vec3{size.x, 0, 0};
+            auto const along = ridge_x ? glm::vec3{size.x, 0, 0} : glm::vec3{0, 0, -size.z};
+            auto const peak = across * 0.5F + glm::vec3{0, size.y, 0};
+            auto color = color_of(block.surface);
+            if (block.surface == ContinentSurface::Roof) {
+                float const tint = ground_noise(glm::vec2{block.min.x, block.min.z} / 13.F, 4096);
+                color = tint < 0.38F ? glm::vec3{0.085F, 0.135F, 0.16F}
+                                     : color * (0.58F + 0.65F * tint);
+                auto const trim = color_of(ContinentSurface::Wood);
+                // The exposed truss follows the pitch on both ends of the roof.
+                if (size.y > 2.F) {
+                    auto const depth = glm::normalize(along) * 0.06F;
+                    for (auto const end : {base - depth, base + along + depth}) {
+                        for (float fraction : {0.25F, 0.5F, 0.75F}) {
+                            auto const foot = end + across * fraction;
+                            float const h = size.y * (1.F - std::abs(2.F * fraction - 1.F));
+                            buildings.box(foot - glm::vec3{0.11F, 0, 0.11F},
+                                          foot + glm::vec3{0.11F, h, 0.11F}, trim);
+                        }
+                    }
+                }
+                auto const ridge = base + peak;
+                buildings.box(glm::min(ridge, ridge + along) - glm::vec3{0.14F, 0.1F, 0.14F},
+                              glm::max(ridge, ridge + along) + glm::vec3{0.14F, 0.13F, 0.14F},
+                              trim);
+                for (auto const edge : {base, base + across})
+                    buildings.box(glm::min(edge, edge + along) - glm::vec3{0.08F, 0.16F, 0.08F},
+                                  glm::max(edge, edge + along) + glm::vec3{0.08F, 0.04F, 0.08F},
+                                  trim);
+            }
+            buildings.quad(base, peak, along, color);
+            buildings.quad(base + peak, across - peak, along, color);
+            auto const gable = block.surface == ContinentSurface::Roof
+                                   ? color_of(ContinentSurface::Plaster)
+                                   : color;
+            buildings.triangle(base + along, base + along + peak, base + along + across, gable);
+            buildings.triangle(base + across, base + peak, base, gable);
+            buildings.quad(base + along, across, -along, color);
+        }
+        else if (min.x < max.x && min.z < max.z)
+            buildings.box(min, max, color_of(block.surface));
+    }
+
+    wild_landscape(groups[0], continent, chunk, distant, trees);
+    if (!distant) {
+        mill_fields(groups[0], continent, chunk);
+        roadside_details(groups[0], continent, chunk);
+    }
+    return groups;
+}
+
+std::vector<GroundBounds> ground_pages(Continent const &continent, GroundBounds chunk)
+{
+    std::vector<GroundBounds> pages;
+    bool const paved = std::ranges::any_of(continent.patches(), [&](auto const &patch) {
+        return glm::all(glm::greaterThan(patch.bounds.max, chunk.min)) &&
+               glm::all(glm::lessThan(patch.bounds.min, chunk.max));
+    });
+    bool const relief = touches_relief(continent, chunk);
+    float const page = paved ? 32.F : relief ? 64.F : continent.chunk_size();
+    // A river uses the full volumetric mesh. Isolate its banks so
+    // editing a nearby road does not also remesh the whole channel.
+    auto add_page = [&](this auto const &self, glm::vec2 origin, float side) -> void {
+        GroundBounds const bounds{origin, glm::min(origin + side, chunk.max)};
+        if (side > 8 && continent.touches_river(bounds)) {
+            for (int i = 0; i < 4; ++i) {
+                auto const child = origin + glm::vec2(i & 1, i >> 1) * (side * 0.5F);
+                if (glm::all(glm::lessThan(child, bounds.max)))
+                    self(child, side * 0.5F);
+            }
+            return;
+        }
+        pages.push_back(bounds);
+    };
+    for (float gz = chunk.min.y; gz < chunk.max.y; gz += page)
+        for (float gx = chunk.min.x; gx < chunk.max.x; gx += page)
+            add_page({gx, gz}, page);
+    return pages;
+}
+
 struct SurfaceArea {
     std::vector<glm::ivec3> active;
     std::set<std::pair<int, int>> detailed;
 
-    explicit SurfaceArea(Continent const &continent)
+    // The extra column on each side determines whether a page boundary needs
+    // stitching. Only the requested pages sample river elevations and tunnel spans.
+    SurfaceArea(Continent const &continent, GroundBounds bounds, std::span<glm::ivec3 const> edits)
     {
+        auto const first = glm::ivec2(glm::floor(bounds.min / terrain_side)) - 1;
+        auto const last = glm::ivec2(glm::ceil(bounds.max / terrain_side));
+        for (auto c : edits) {
+            auto const cell = glm::ivec2(c.x, c.z) / Terrain::brick_cells;
+            if (glm::all(glm::greaterThanEqual(cell, first)) &&
+                glm::all(glm::lessThanEqual(cell, last)))
+                active.push_back(c);
+        }
         for (auto const &r : continent.rivers()) {
             auto const lo =
                 glm::ivec2(glm::floor((glm::min(r.from, r.to) - r.radius) / terrain_side));
             auto const hi =
                 glm::ivec2(glm::floor((glm::max(r.from, r.to) + r.radius) / terrain_side));
-            for (int x = lo.x; x <= hi.x; ++x)
-                for (int z = lo.y; z <= hi.y; ++z) {
+            for (int x = std::max(lo.x, first.x); x <= std::min(hi.x, last.x); ++x)
+                for (int z = std::max(lo.y, first.y); z <= std::min(hi.y, last.y); ++z) {
                     // A narrow gully can cross a brick without touching its
                     // corners. Cover every exterior level it crosses, not just y=0.
                     glm::ivec2 const base = glm::ivec2{x, z} * Terrain::brick_cells;
@@ -902,8 +1037,8 @@ struct SurfaceArea {
                 glm::ivec3(glm::floor((glm::min(t.from, t.to) - margin) / terrain_side));
             auto const hi =
                 glm::ivec3(glm::floor((glm::max(t.from, t.to) + margin) / terrain_side));
-            for (int x = lo.x; x <= hi.x; ++x)
-                for (int z = lo.z; z <= hi.z; ++z)
+            for (int x = std::max(lo.x, first.x); x <= std::min(hi.x, last.x); ++x)
+                for (int z = std::max(lo.z, first.y); z <= std::min(hi.z, last.y); ++z)
                     for (int y = lo.y; y <= hi.y; ++y) {
                         active.push_back(glm::ivec3(x, y, z) * Terrain::brick_cells);
                     }
@@ -922,8 +1057,9 @@ bool contains_brick(GroundBounds batch, glm::ivec3 c)
 }
 
 Geometry detailed_ground(Continent const &continent, Terrain const &terrain, GroundBounds batch,
-                         SurfaceArea const &area)
+                         std::span<glm::ivec3 const> edits)
 {
+    SurfaceArea const area{continent, batch, edits};
     Columns columns;
     for (auto c : area.active)
         if (contains_brick(batch, c)) {
@@ -995,12 +1131,28 @@ Geometry detailed_ground(Continent const &continent, Terrain const &terrain, Gro
     return geometry;
 }
 
+struct StreamMesh {
+    std::unique_ptr<scene::GpuModel> asset;
+    scene::Model *placement = nullptr;
+};
+
 struct StreamPage {
-    std::size_t index;
+    GroundBounds bounds;
     bool detail;
-    glm::vec3 origin;
-    std::unique_ptr<scene::GpuModel> ground;
-    std::array<std::unique_ptr<scene::GpuModel>, 8> grass{};
+    StreamMesh ground;
+    std::array<StreamMesh, 8> grass{};
+};
+
+struct StreamChunk {
+    std::vector<ForestTree> trees;
+    std::vector<StreamPage> pages;
+    std::map<std::uint32_t, StreamMesh> scenery;
+};
+
+struct PageChange {
+    TerrainNode node;
+    std::size_t index;
+    StreamPage page;
 };
 
 // The worker owns the recording pool. Only the render thread submits to the queue.
@@ -1010,7 +1162,10 @@ struct PageUpload {
     vk::raii::CommandBuffers commands;
     vk::raii::Fence fence;
     std::vector<GpuBuffer> staging;
-    std::vector<StreamPage> pages;
+    std::optional<glm::ivec2> focus;
+    std::map<TerrainNode, StreamChunk> chunks;
+    std::vector<TerrainNode> remove;
+    std::vector<PageChange> changes;
 
     explicit PageUpload(Device const &device)
         : pool(device.raii(), {.flags = vk::CommandPoolCreateFlagBits::eTransient,
@@ -1026,13 +1181,44 @@ struct PageUpload {
 } // namespace
 
 struct ContinentView::Stream {
-    struct Grass {
-        std::unique_ptr<scene::GpuModel> asset;
-        scene::Model *placement;
-        int level;
-    };
+    std::map<std::uint32_t, scene::Model> buildings;
+    std::vector<ForestLod> forest;
+    std::optional<glm::vec3> forest_eye;
+    glm::vec3 forest_center{};
 
-    std::map<std::size_t, std::vector<Grass>> resident;
+    void update_forest(scene::Scene &scene, glm::vec3 observer, glm::vec3 eye)
+    {
+        if (forest.empty() || (forest_eye && glm::distance(eye, *forest_eye) < 1.F &&
+                               glm::distance(observer, forest_center) < 1.F))
+            return;
+        forest_eye = eye;
+        forest_center = observer;
+        // Streaming follows the point of interest. Zoom only changes mesh detail,
+        // so a high oblique camera still sees the forest around its target.
+        for (auto &[node, chunk] : resident)
+            for (auto &tree : chunk.trees) {
+                float const range = forest.back().distance * tree.scale;
+                if (glm::distance(observer, tree.root) > range) {
+                    if (tree.placement) {
+                        scene.remove_model(tree.placement);
+                        tree.placement = nullptr;
+                    }
+                    continue;
+                }
+                float const distance = glm::distance(eye, tree.root) / tree.scale;
+                auto const lod = std::ranges::lower_bound(
+                    forest, std::min(distance, forest.back().distance), {}, &ForestLod::distance);
+                if (tree.placement && tree.placement->asset == lod->model.asset)
+                    continue;
+                if (tree.placement)
+                    scene.remove_model(tree.placement);
+                tree.placement = scene.add_model(tree.instantiate(lod->model));
+            }
+    }
+
+    std::optional<glm::ivec2> focus;
+    std::optional<glm::ivec2> water_focus;
+    std::map<TerrainNode, StreamChunk> resident;
     int density = 4;
     static constexpr int flock_count = 4;
     static constexpr int birds_per_flock = 5;
@@ -1048,12 +1234,7 @@ struct ContinentView::Stream {
     float flight_time = 0;
     std::optional<glm::vec2> settled;
 
-    // River and tunnel bounds only depend on the immutable map. A shovel
-    // stroke must not resample the entire watershed.
-    explicit Stream(Continent const &land) : natural(land) {}
-
-    SurfaceArea const natural;
-    std::shared_ptr<SurfaceArea const> area;
+    std::shared_ptr<std::vector<glm::ivec3> const> edits;
     Terrain source;
     std::future<std::unique_ptr<PageUpload>> job;
     std::unique_ptr<PageUpload> submitted;
@@ -1067,13 +1248,17 @@ ContinentView::~ContinentView()
 }
 
 ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
-                             Continent const &continent, std::optional<glm::vec3> observer)
+                             Continent const &continent, std::optional<glm::vec3> observer,
+                             std::span<ForestLod const> forest, BuildingModels models)
     : device_(&device), continent_(&continent),
       material_(MaterialInfo{.parameters = {.metallic_factor = 0.0F, .roughness_factor = 0.8F},
                              .base_color = {.texture = &texture}})
 {
-    if (observer)
-        stream_ = std::make_unique<Stream>(continent);
+    if (observer) {
+        stream_ = std::make_unique<Stream>();
+        stream_->forest.assign(forest.begin(), forest.end());
+        stream_->buildings = std::move(models.buildings);
+    }
     // Store two independent erosion masks in unused MR channels. The shader
     // samples them at larger world scales than the gravel and soil relief.
     constexpr int size = 512;
@@ -1167,7 +1352,7 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
 
     // 16 x 16 tiles per chunk avoids thousands of tiny draws. Ground and
     // buildings use separate meshes so surface detail stays off the buildings.
-    float const chunk_size = continent.tile_size() * 16.0F;
+    float const chunk_size = continent.chunk_size();
     auto const bounds = continent.bounds();
 
     struct PendingDraw {
@@ -1200,168 +1385,38 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
                            .material = &material,
                            .bounds = {lower, upper}});
     };
-    // Offline captures group grass across the whole map. Streaming groups it per page.
-    std::array<Geometry, 8> grass;
-    for (auto &batch : grass)
-        batch.origin = glm::vec3{0};
-    for (float z = bounds.min.y; z < bounds.max.y; z += chunk_size) {
-        for (float x = bounds.min.x; x < bounds.max.x; x += chunk_size) {
-            GroundBounds const chunk{{x, z}, glm::min(glm::vec2{x, z} + chunk_size, bounds.max)};
-            std::map<std::uint32_t, Geometry> groups;
-            groups[0].origin = {x, 0, z};
-            for (auto const &block : continent.blocks()) {
-                glm::vec3 const min{std::max(block.min.x, chunk.min.x), block.min.y,
-                                    std::max(block.min.z, chunk.min.y)};
-                glm::vec3 const max{std::min(block.max.x, chunk.max.x), block.max.y,
-                                    std::min(block.max.z, chunk.max.y)};
-                if (min.x >= max.x || min.z >= max.z)
-                    continue;
-                auto &buildings = groups[block.building];
-                buildings.origin = {x, 0, z};
-                if (block.shape != BlockShape::Box) {
-                    // Emit each shaped object once from its owning chunk, preserving the
-                    // complete outline across chunk boundaries.
-                    if (block.min.x < chunk.min.x || block.min.x >= chunk.max.x ||
-                        block.min.z < chunk.min.y || block.min.z >= chunk.max.y)
-                        continue;
-                    if (block.shape >= BlockShape::CylinderX) {
-                        int const axis = block.shape == BlockShape::CylinderX   ? 0
-                                         : block.shape == BlockShape::CylinderY ? 1
-                                                                                : 2;
-                        int const u_axis = (axis + 1) % 3;
-                        int const v_axis = (axis + 2) % 3;
-                        auto const center = (block.min + block.max) * 0.5F;
-                        auto const radius = (block.max - block.min) * 0.5F;
-                        auto const color = color_of(block.surface);
-                        constexpr int sides = 12;
-                        auto point = [&](int side, float height, float breadth) {
-                            float const angle =
-                                static_cast<float>(side) * 2 * std::numbers::pi_v<float> / sides;
-                            auto position = center;
-                            position[axis] += height * radius[axis];
-                            position[u_axis] += std::cos(angle) * radius[u_axis] * breadth;
-                            position[v_axis] += std::sin(angle) * radius[v_axis] * breadth;
-                            return position;
-                        };
-                        for (int side = 0; side < sides; ++side) {
-                            // Four rings give barrels a bowed stave profile; thin axial
-                            // bounds produce wheels, and long bounds produce stacked logs.
-                            constexpr std::array heights{-1.0F, -0.7F, 0.7F, 1.0F};
-                            constexpr std::array breadths{0.87F, 1.0F, 1.0F, 0.87F};
-                            for (std::size_t ring = 1; ring < heights.size(); ++ring) {
-                                auto const a = point(side, heights[ring - 1], breadths[ring - 1]);
-                                auto const b =
-                                    point(side + 1, heights[ring - 1], breadths[ring - 1]);
-                                auto const c = point(side + 1, heights[ring], breadths[ring]);
-                                auto const d = point(side, heights[ring], breadths[ring]);
-                                auto const shade = color * (side % 2 == 0 ? 1.0F : 0.78F);
-                                buildings.triangle(a, b, c, shade);
-                                buildings.triangle(a, c, d, shade);
-                            }
-                            auto bottom = center;
-                            bottom[axis] = block.min[axis];
-                            auto top = center;
-                            top[axis] = block.max[axis];
-                            buildings.triangle(bottom, point(side + 1, -1, 0.87F),
-                                               point(side, -1, 0.87F), color);
-                            buildings.triangle(top, point(side, 1, 0.87F),
-                                               point(side + 1, 1, 0.87F), color);
-                        }
-                        continue;
-                    }
-                    auto const size = block.max - block.min;
-                    bool const ridge_x = block.shape == BlockShape::GableX;
-                    auto const base =
-                        ridge_x ? block.min : glm::vec3{block.min.x, block.min.y, block.max.z};
-                    auto const across = ridge_x ? glm::vec3{0, 0, size.z} : glm::vec3{size.x, 0, 0};
-                    auto const along = ridge_x ? glm::vec3{size.x, 0, 0} : glm::vec3{0, 0, -size.z};
-                    auto const peak = across * 0.5F + glm::vec3{0, size.y, 0};
-                    auto color = color_of(block.surface);
-                    if (block.surface == ContinentSurface::Roof) {
-                        float const tint =
-                            ground_noise(glm::vec2{block.min.x, block.min.z} / 13.F, 4096);
-                        color = tint < 0.38F ? glm::vec3{0.085F, 0.135F, 0.16F}
-                                             : color * (0.58F + 0.65F * tint);
-                        auto const trim = color_of(ContinentSurface::Wood);
-                        // The exposed truss follows the pitch on both ends of the roof.
-                        if (size.y > 2.F) {
-                            auto const depth = glm::normalize(along) * 0.06F;
-                            for (auto const end : {base - depth, base + along + depth}) {
-                                for (float fraction : {0.25F, 0.5F, 0.75F}) {
-                                    auto const foot = end + across * fraction;
-                                    float const h = size.y * (1.F - std::abs(2.F * fraction - 1.F));
-                                    buildings.box(foot - glm::vec3{0.11F, 0, 0.11F},
-                                                  foot + glm::vec3{0.11F, h, 0.11F}, trim);
-                                }
-                            }
-                        }
-                        auto const ridge = base + peak;
-                        buildings.box(
-                            glm::min(ridge, ridge + along) - glm::vec3{0.14F, 0.1F, 0.14F},
-                            glm::max(ridge, ridge + along) + glm::vec3{0.14F, 0.13F, 0.14F}, trim);
-                        for (auto const edge : {base, base + across})
-                            buildings.box(
-                                glm::min(edge, edge + along) - glm::vec3{0.08F, 0.16F, 0.08F},
-                                glm::max(edge, edge + along) + glm::vec3{0.08F, 0.04F, 0.08F},
-                                trim);
-                    }
-                    buildings.quad(base, peak, along, color);
-                    buildings.quad(base + peak, across - peak, along, color);
-                    auto const gable = block.surface == ContinentSurface::Roof
-                                           ? color_of(ContinentSurface::Plaster)
-                                           : color;
-                    buildings.triangle(base + along, base + along + peak, base + along + across,
-                                       gable);
-                    buildings.triangle(base + across, base + peak, base, gable);
-                    buildings.quad(base + along, across, -along, color);
-                }
-                else if (min.x < max.x && min.z < max.z)
-                    buildings.box(min, max, color_of(block.surface));
-            }
-            wild_landscape(groups[0], continent, chunk);
-            mill_fields(groups[0], continent, chunk);
-            roadside_details(groups[0], continent, chunk);
-            if (!stream_)
+    // Small offline captures explicitly request every page at full resolution.
+    // In game the first stream() call attaches the initial terrain to the scene.
+    std::vector<ForestTree> offline_trees;
+    if (!stream_) {
+        std::array<Geometry, 8> grass{};
+        for (float z = bounds.min.y; z < bounds.max.y; z += chunk_size) {
+            for (float x = bounds.min.x; x < bounds.max.x; x += chunk_size) {
+                GroundBounds const chunk{{x, z},
+                                         glm::min(glm::vec2{x, z} + chunk_size, bounds.max)};
                 ground_grass(grass, continent, chunk, false);
-            // Keep sparse plains coarse; isolate expensive paved and mountainous areas.
-            bool const paved = std::ranges::any_of(continent.patches(), [&](auto const &patch) {
-                return glm::all(glm::greaterThan(patch.bounds.max, chunk.min)) &&
-                       glm::all(glm::lessThan(patch.bounds.min, chunk.max));
-            });
-            bool const relief = touches_relief(continent, chunk);
-            float const page = paved ? 32.F : relief ? 64.F : chunk_size;
-            // A river uses the full volumetric mesh. Isolate its banks so
-            // editing a nearby road does not also remesh the whole channel.
-            auto add_page = [&](this auto const &self, glm::vec2 origin, float side) -> void {
-                GroundBounds const bounds{origin, glm::min(origin + side, chunk.max)};
-                if (side > 8 && continent.touches_river(bounds)) {
-                    for (int i = 0; i < 4; ++i) {
-                        auto const child = origin + glm::vec2(i & 1, i >> 1) * (side * 0.5F);
-                        if (glm::all(glm::lessThan(child, bounds.max)))
-                            self(child, side * 0.5F);
-                    }
-                    return;
+                for (auto page : ground_pages(continent, chunk)) {
+                    Geometry terrain{
+                        .origin = {page.min.x, 0, page.min.y}, .vertices = {}, .indices = {}};
+                    ground(terrain, continent, page, GroundPaint{continent, page});
+                    ground_batches_.push_back({page.min, page.max, pending.size()});
+                    append_geometry(terrain, ground_material_);
                 }
-                Geometry terrain{.origin = {origin.x, 0, origin.y}, .vertices = {}, .indices = {}};
-                ground(terrain, continent, bounds, GroundPaint{continent, bounds}, {},
-                       stream_ != nullptr);
-                ground_batches_.push_back({bounds.min, bounds.max, pending.size()});
-                append_geometry(terrain, ground_material_);
-            };
-            for (float gz = z; gz < chunk.max.y; gz += page)
-                for (float gx = x; gx < chunk.max.x; gx += page)
-                    add_page({gx, gz}, page);
-            for (auto &[id, geometry] : groups) {
-                if (id && !geometry.vertices.empty())
-                    buildings_.emplace_back(pending.size(), id);
-                append_geometry(geometry, material_);
+                for (auto &[id, geometry] :
+                     scenery(continent, chunk, false, offline_trees, !models.buildings.empty())) {
+                    if (geometry.vertices.empty())
+                        continue;
+                    if (id)
+                        buildings_.emplace_back(pending.size(), id);
+                    append_geometry(geometry, material_);
+                }
             }
         }
+        for (int group = 0; group < 8; ++group)
+            append_geometry(grass[group], material_, group + 1);
     }
-    for (int group = 0; group < 8; ++group)
-        append_geometry(grass[group], material_, group + 1);
     if (auto const mill = continent.anchors().find("MillWheel");
-        mill != continent.anchors().end()) {
+        mill != continent.anchors().end() && !models.wheel) {
         auto const hub = mill->second;
         Geometry wheel{.origin = hub, .vertices = {}, .indices = {}};
         // A timber beam in the rotating YZ plane, extruded across the wheel.
@@ -1494,6 +1549,13 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
         state.visible = entry.grass_level <= 4;
         state.local_bounds = entry.bounds;
     }
+    for (auto &[id, model] : models.buildings) {
+        buildings_.emplace_back(draws_.size(), id);
+        draws_.push_back(std::move(model));
+    }
+    if (!forest.empty())
+        for (auto const &tree : offline_trees)
+            draws_.push_back(tree.instantiate(forest.front().model));
     if (stream_) {
         auto const first = stream_->first_wing;
         for (auto &part : std::span{draws_}.subspan(first))
@@ -1511,6 +1573,18 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
                 draws_.insert(draws_.end(), 4, parts[species * 3 + 2]);
             }
         }
+    }
+    if (models.wheel) {
+        if (stream_)
+            stream_->wheel = draws_.size();
+        auto const hub = glm::vec3(models.wheel->state.world_transform[3]);
+        for (auto const &part : continent.blocks())
+            if (part.building && glm::all(glm::lessThanEqual(part.min, hub)) &&
+                glm::all(glm::greaterThanEqual(part.max, hub))) {
+                buildings_.emplace_back(draws_.size(), part.building);
+                break;
+            }
+        draws_.push_back(std::move(*models.wheel));
     }
 }
 
@@ -1647,25 +1721,30 @@ void ContinentView::animate_wildlife(std::span<scene::Model *> placements, glm::
 
 void ContinentView::set_grass_density(int density)
 {
-    auto &state = *stream_;
-    state.density = density;
-    for (auto &[_, groups] : state.resident)
-        for (auto &group : groups)
-            group.placement->state.visible = group.level <= density;
+    stream_->density = density;
+    for (auto &[node, chunk] : stream_->resident)
+        for (auto &page : chunk.pages)
+            for (int i = 0; i < int(page.grass.size()); ++i)
+                if (auto *placement = page.grass[i].placement)
+                    placement->state.visible = i < density;
 }
 
 std::size_t ContinentView::grass_capacity_slack() const
 {
     // Reserve room for nearby grass so streaming does not resize the frame slots on every page.
     std::size_t used = 0;
-    for (auto const &[_, groups] : stream_->resident)
-        used += groups.size();
+    for (auto const &[node, chunk] : stream_->resident)
+        for (auto const &page : chunk.pages)
+            if (page.detail)
+                used += std::ranges::count_if(page.grass,
+                                              [](auto const &g) { return g.placement != nullptr; });
     constexpr std::size_t budget = 8 * 100;
     return used < budget ? budget - used : 0;
 }
 
-void ContinentView::stream(scene::Scene &scene, Terrain const &terrain,
-                           std::span<scene::Model *> placements, glm::vec3 observer)
+bool ContinentView::stream(scene::Scene &scene, Terrain const &terrain,
+                           std::span<scene::Model *> placements, glm::vec3 observer,
+                           std::optional<glm::vec3> camera)
 {
     auto &state = *stream_;
     glm::vec2 const eye{observer.x, observer.z};
@@ -1674,49 +1753,77 @@ void ContinentView::stream(scene::Scene &scene, Terrain const &terrain,
         sync_terrain(scene, terrain, placements);
     if (state.submitted) {
         if (state.submitted->fence.getStatus() == vk::Result::eNotReady)
-            return;
+            return false;
         state.submitted.reset();
     }
+    state.update_forest(scene, observer, camera.value_or(observer));
     if (state.settled && glm::distance(*state.settled, eye) < 8.F)
-        return;
+        return true;
+    state.settled.reset();
     constexpr float load_radius = 112, release_radius = 160;
-    auto distance = [&](GroundBatch const &batch) {
-        return glm::distance(eye, glm::clamp(eye, batch.min, batch.max));
+    auto distance = [&](GroundBounds bounds) {
+        return glm::distance(eye, glm::clamp(eye, bounds.min, bounds.max));
     };
+    auto const size = continent_->chunk_size();
+    auto const extent = continent_->chunk_count();
+    auto const relative = (eye - continent_->bounds().min) / size;
+    auto focus = glm::ivec2(glm::clamp(relative, glm::vec2{0}, glm::vec2(extent - 1)));
+    // Don't rebuild the rings while pacing back and forth on a chunk boundary.
+    if (state.focus && glm::all(glm::lessThan(glm::abs(relative - (glm::vec2(*state.focus) + .5F)),
+                                              glm::vec2{.625F})))
+        focus = *state.focus;
+
     std::unique_ptr<PageUpload> ready;
     if (state.job.valid()) {
         if (state.job.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
-            return;
+            return false;
         ready = state.job.get();
-        if (state.source != terrain)
+        if (state.source != terrain || (ready->focus && *ready->focus != focus))
             ready.reset();
     }
     if (!ready) {
         struct Request {
             float distance;
+            TerrainNode node;
             std::size_t index;
-            bool detail;
             GroundBounds bounds;
+            bool detail;
         };
 
         std::vector<Request> requests;
-        for (std::size_t i = 0; i < ground_batches_.size(); ++i) {
-            auto const &batch = ground_batches_[i];
-            bool const loaded = state.resident.contains(batch.draw);
-            auto const d = distance(batch);
-            if (loaded ? d > release_radius : d <= (first ? 32.F : load_radius))
-                requests.push_back({d, i, !loaded, {batch.min, batch.max}});
+        std::vector<TerrainNode> add, remove;
+        if (state.focus != focus) {
+            auto nodes = terrain_lod(extent, focus);
+            std::ranges::sort(nodes);
+            for (auto node : nodes)
+                if (!state.resident.contains(node))
+                    add.push_back(node);
+            for (auto const &[node, chunk] : state.resident)
+                if (!std::ranges::binary_search(nodes, node))
+                    remove.push_back(node);
         }
-        if (requests.empty()) {
-            if (!first)
+        else {
+            for (auto const &[node, chunk] : state.resident) {
+                if (node.span)
+                    continue;
+                for (std::size_t i = 0; i < chunk.pages.size(); ++i) {
+                    auto const &page = chunk.pages[i];
+                    auto const d = distance(page.bounds);
+                    if (page.detail ? d > release_radius : d <= load_radius)
+                        requests.push_back({d, node, i, page.bounds, !page.detail});
+                }
+            }
+            if (requests.empty()) {
                 state.settled = eye;
-            return;
+                return true;
+            }
+            std::ranges::sort(requests, {}, &Request::distance);
+            if (requests.size() > 4)
+                requests.resize(4);
         }
-        std::ranges::sort(requests, {}, &Request::distance);
-        if (!first && requests.size() > 4)
-            requests.resize(4);
-        auto prepare = [device = device_, continent = continent_, terrain, area = state.area,
-                        requests = std::move(requests)] {
+        auto prepare = [device = device_, continent = continent_, terrain, edits = state.edits, eye,
+                        use_models = !state.buildings.empty(), focus, size, add = std::move(add),
+                        remove = std::move(remove), requests = std::move(requests)]() mutable {
             auto upload = std::make_unique<PageUpload>(*device);
             auto const &commands = upload->commands.front();
             commands.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
@@ -1725,78 +1832,146 @@ void ContinentView::stream(scene::Scene &scene, Terrain const &terrain,
                 return std::make_unique<scene::GpuModel>(GpuMesh{
                     *device, g.vertices, std::span<std::uint32_t const>{g.indices}, &batch});
             };
-            for (auto const &r : requests) {
+            auto make_page = [&](GroundBounds bounds, bool detail) {
                 Geometry surface{
-                    .origin = {r.bounds.min.x, 0, r.bounds.min.y}, .vertices = {}, .indices = {}};
-                if (r.detail)
-                    surface = detailed_ground(*continent, terrain, r.bounds, *area);
+                    .origin = {bounds.min.x, 0, bounds.min.y}, .vertices = {}, .indices = {}};
+                if (detail)
+                    surface = detailed_ground(*continent, terrain, bounds, *edits);
                 else
-                    ground(surface, *continent, r.bounds, GroundPaint{*continent, r.bounds}, {},
-                           true);
-                auto &page = upload->pages.emplace_back(
-                    StreamPage{r.index, r.detail, surface.origin, mesh(surface)});
-                if (r.detail) {
+                    ground(surface, *continent, bounds, GroundPaint{*continent, bounds}, {}, true);
+                StreamPage page{bounds, detail, {mesh(surface)}};
+                if (detail) {
                     std::array<Geometry, 8> grass{};
                     for (auto &group : grass)
-                        group.origin = glm::vec3{0};
-                    ground_grass(grass, *continent, r.bounds, true);
+                        group.origin = surface.origin;
+                    ground_grass(grass, *continent, bounds, true);
                     for (std::size_t i = 0; i < grass.size(); ++i)
                         if (!grass[i].vertices.empty())
-                            page.grass[i] = mesh(grass[i]);
+                            page.grass[i].asset = mesh(grass[i]);
                 }
+                return page;
+            };
+            if (requests.empty()) {
+                upload->focus = focus;
+                upload->remove = std::move(remove);
             }
+            auto const map = continent->bounds();
+            for (auto node : add) {
+                auto &chunk = upload->chunks[node];
+                auto const lo = map.min + glm::vec2{node.x, node.z} * size;
+                GroundBounds const bounds{lo,
+                                          glm::min(lo + size * std::max(1, node.span), map.max)};
+                if (!node.span) {
+                    for (auto page : ground_pages(*continent, bounds)) {
+                        auto const d = glm::distance(eye, glm::clamp(eye, page.min, page.max));
+                        chunk.pages.push_back(make_page(page, d <= 32.F));
+                    }
+                }
+                else {
+                    auto grid = terrain_grid(node, bounds, size);
+                    Geometry surface{.origin = {lo.x, 0, lo.y},
+                                     .vertices = {},
+                                     .indices = std::move(grid.indices)};
+                    surface.vertices.reserve(grid.points.size());
+                    GroundPaint const paint{*continent, bounds};
+                    for (auto point : grid.points) {
+                        auto const sample = continent->exterior(point).value();
+                        auto const region =
+                            continent->region_at(glm::min(point, map.max - .01F))->type;
+                        surface.terrain_vertex(
+                            {point.x, sample.height, point.y}, sample.normal,
+                            paint(point, sample.height, sample.normal.y, region));
+                    }
+                    chunk.pages.push_back({bounds, false, {mesh(surface)}});
+                }
+                if (node.span <= 1)
+                    for (auto &[id, g] :
+                         scenery(*continent, bounds, node.span != 0, chunk.trees, use_models))
+                        if (!g.vertices.empty())
+                            chunk.scenery[id].asset = mesh(g);
+            }
+            for (auto const &r : requests)
+                upload->changes.push_back({r.node, r.index, make_page(r.bounds, r.detail)});
             commands.end();
             return upload;
         };
         if (!first) {
             state.source = terrain;
             state.job = std::async(std::launch::async, std::move(prepare));
-            return;
+            return false;
         }
         ready = prepare();
     }
 
-    // Existing copy barriers cover subsequent draws on this same graphics queue.
-    // The fence also covers every earlier frame that borrowed the old meshes.
+    // Submit the complete cover change at once. Keep the old models with the upload
+    // until its fence covers all earlier frames on the same graphics queue.
     vk::CommandBufferSubmitInfo command{.commandBuffer = *ready->commands.front()};
     device_->raii_queue().submit2(vk::SubmitInfo2{}.setCommandBufferInfos(command), *ready->fence);
     state.submitted = std::move(ready);
-    for (auto &page : state.submitted->pages) {
-        auto const &batch = ground_batches_[page.index];
-        auto const d = distance(batch);
+    auto &upload = *state.submitted;
+    auto attach = [&](StreamMesh &mesh, glm::vec2 origin, MaterialInfo const &material,
+                      bool visible) {
+        scene::Model draw{.asset = mesh.asset.get(), .material = &material};
+        draw.state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{origin.x, 0, origin.y});
+        draw.state.local_bounds = mesh.asset->meshes().front().bounds();
+        draw.state.visible = visible;
+        mesh.placement = scene.add_model(std::move(draw));
+    };
+    auto attach_page = [&](StreamPage &page) {
+        attach(page.ground, page.bounds.min, ground_material_, true);
+        for (int i = 0; i < int(page.grass.size()); ++i)
+            if (page.grass[i].asset)
+                attach(page.grass[i], page.bounds.min, material_, i < state.density);
+    };
+    auto detach_page = [&](StreamPage const &page) {
+        scene.remove_model(page.ground.placement);
+        for (auto const &g : page.grass)
+            if (g.placement)
+                scene.remove_model(g.placement);
+    };
+    if (upload.focus) {
+        for (auto &[node, chunk] : upload.chunks) {
+            for (auto &page : chunk.pages)
+                attach_page(page);
+            for (auto &[id, mesh] : chunk.scenery)
+                attach(mesh, chunk.pages.front().bounds.min, material_,
+                       !id || !terrain.collapsed(id));
+            if (node.span <= 1 && !state.buildings.empty()) {
+                for (auto id : continent_->chunk_at(chunk.pages.front().bounds.min).buildings) {
+                    auto model = state.buildings.at(id);
+                    model.state.visible = !terrain.collapsed(id);
+                    chunk.scenery[id].placement = scene.add_model(std::move(model));
+                }
+            }
+        }
+        state.resident.merge(upload.chunks);
+        for (auto node : upload.remove) {
+            auto old = state.resident.extract(node);
+            for (auto const &tree : old.mapped().trees)
+                if (tree.placement)
+                    scene.remove_model(tree.placement);
+            for (auto const &page : old.mapped().pages)
+                detach_page(page);
+            for (auto const &[id, mesh] : old.mapped().scenery)
+                scene.remove_model(mesh.placement);
+            upload.chunks.insert(std::move(old));
+        }
+        state.focus = upload.focus;
+        state.forest_eye.reset();
+        state.update_forest(scene, observer, camera.value_or(observer));
+    }
+    for (auto &[node, index, page] : upload.changes) {
+        auto const d = distance(page.bounds);
         if (page.detail ? d > release_radius : d < load_radius)
             continue;
-        auto const index = batch.draw;
-        auto &gpu = page.ground;
-        scene::Model draw{.asset = gpu.get(), .material = &ground_material_};
-        draw.state.world_transform = glm::translate(glm::mat4{1}, page.origin);
-        draw.state.local_bounds = gpu->meshes().front().bounds();
-        auto *placement = scene.add_model(draw);
-        scene.remove_model(placements[index]);
-        placements[index] = placement;
-        draws_[index] = std::move(draw);
-        models_[index].swap(gpu);
-        if (!page.detail) {
-            for (auto &group : state.resident.at(index)) {
-                scene.remove_model(group.placement);
-                page.grass[group.level - 1] = std::move(group.asset);
-            }
-            state.resident.erase(index);
-            continue;
-        }
-        auto &groups = state.resident[index];
-        for (int i = 0; i < 8; ++i) {
-            auto &asset = page.grass[i];
-            if (!asset)
-                continue;
-            scene::Model grass{.asset = asset.get(), .material = &material_};
-            grass.state.local_bounds = asset->meshes().front().bounds();
-            grass.state.visible = i < state.density;
-            groups.push_back({std::move(asset), scene.add_model(std::move(grass)), i + 1});
-        }
+        auto &previous = state.resident.at(node).pages[index];
+        attach_page(page);
+        detach_page(previous);
+        std::swap(page, previous);
     }
-    spdlog::debug("[terrain] streamed pages={} resident={} initial={}",
-                  state.submitted->pages.size(), state.resident.size(), first);
+    spdlog::debug("[terrain] streamed pages={} resident nodes={} initial={}", upload.changes.size(),
+                  state.resident.size(), first);
+    return false;
 }
 
 void ContinentView::sync_buildings(scene::Scene &scene, Terrain const &terrain,
@@ -1804,6 +1979,11 @@ void ContinentView::sync_buildings(scene::Scene &scene, Terrain const &terrain,
 {
     for (auto [index, id] : buildings_)
         placements[index]->state.visible = draws_[index].state.visible = !terrain.collapsed(id);
+    if (stream_)
+        for (auto &[node, chunk] : stream_->resident)
+            for (auto &[id, mesh] : chunk.scenery)
+                if (id)
+                    mesh.placement->state.visible = !terrain.collapsed(id);
     Geometry debris{.origin = {}, .vertices = {}, .indices = {}};
     for (auto id : terrain.ruins()) {
         auto const &f = continent_->foundations()[id - 1];
@@ -1840,7 +2020,7 @@ void ContinentView::sync_water(scene::Scene &scene,
 {
     water_time_ += delta_seconds;
     water_blend_ = std::min(1.F, water_blend_ + delta_seconds / float(WaterSurface::step_seconds));
-    if (water != water_) {
+    if (water != water_ || (stream_ && stream_->water_focus != stream_->focus)) {
         constexpr int side = WaterGrid::side;
         constexpr int pitch = WaterGrid::pitch;
         constexpr int stride = WaterGrid::stride;
@@ -1853,11 +2033,54 @@ void ContinentView::sync_water(scene::Scene &scene,
             float high = std::numeric_limits<float>::lowest();
         };
 
+        // Keep the simulation snapshot intact. Only upload columns in the nearby
+        // landscape, even when the observer moved between two water updates.
+        auto area = continent_->bounds();
+        if (stream_ && stream_->focus) {
+            stream_->water_focus = stream_->focus;
+            auto const size = continent_->chunk_size();
+            auto const center = area.min + (glm::vec2(*stream_->focus) + .5F) * size;
+            area = {center - 3.5F * size, center + 3.5F * size};
+        }
+        std::vector<std::size_t> visible;
+        std::vector<glm::vec4> damp;
+        if (water) {
+            auto const &columns = water->columns;
+            auto it = std::ranges::lower_bound(columns, area.min.x / g, {}, &WaterColumn::x);
+            for (; it != columns.end() && it->x * g < area.max.x; ++it)
+                if (it->z * g >= area.min.y && it->z * g < area.max.y)
+                    visible.push_back(static_cast<std::size_t>(it - columns.begin()));
+            for (auto const &w : water->damp)
+                if (w.x >= area.min.x && w.x < area.max.x && w.z >= area.min.y && w.z < area.max.y)
+                    damp.push_back(w);
+        }
+        // The field crosses page boundaries and includes recently dry columns.
+        // Linear probing retains distinct cave layers at the same XZ.
+        std::shared_ptr<WaterField> field;
+        if (!visible.empty() || !damp.empty()) {
+            field = std::make_shared<WaterField>();
+            field->cells.resize(std::bit_ceil(2 * (visible.size() + damp.size())));
+            auto put = [&](int x, int z, float top, float wet, glm::vec4 motion) {
+                auto const mask = field->cells.size() - 1;
+                auto slot = ((unsigned(x) * 73856093U) ^ (unsigned(z) * 19349663U)) & mask;
+                while (field->cells[slot].position.w > 0)
+                    slot = (slot + 1) & mask;
+                field->cells[slot] = {{float(x), float(z), top, wet}, motion};
+            };
+            for (auto i : visible) {
+                auto const &c = water->columns[i];
+                auto v = water->velocity.empty() ? glm::vec2{} : water->velocity[i];
+                put(c.x, c.z, c.y * g + c.depth, 1, {v, c.depth, c.y * g});
+            }
+            for (auto const &w : damp)
+                put(int(w.x / g), int(w.z / g), w.y, w.w, {});
+        }
+        scene.set_water_field(std::move(field));
         std::map<std::pair<int, int>, Page> pages;
         if (water) {
             // Scatter the one-cell halo too, including diagonals. A neighbour may
             // have more flooded caves than this page, so levels are matched by height.
-            for (std::size_t i = 0; i < water->columns.size(); ++i) {
+            for (auto i : visible) {
                 auto const &c = water->columns[i];
                 if (c.depth < 0.005F)
                     continue;
@@ -1953,32 +2176,33 @@ void ContinentView::sync_terrain(scene::Scene &scene, Terrain const &terrain,
         return;
     sync_buildings(scene, terrain, placements);
     auto changed = terrain.changed_bricks(displayed_.value_or(Terrain{}));
-    auto area = stream_ ? std::make_shared<SurfaceArea>(stream_->natural)
-                        : std::make_shared<SurfaceArea>(*continent_);
-    for (auto const p : terrain.changed_bricks({})) {
-        area->active.push_back(p);
-        area->detailed.emplace(p.x / Terrain::brick_cells, p.z / Terrain::brick_cells);
-    }
+    auto edits = std::make_shared<std::vector<glm::ivec3> const>(terrain.changed_bricks({}));
     if (stream_)
-        stream_->area = area;
-    if (!displayed_)
-        changed = area->active;
+        stream_->edits = edits;
+    else if (!displayed_)
+        changed = SurfaceArea{*continent_, continent_->bounds(), *edits}.active;
 
     struct Replacement {
         std::size_t draw;
+        StreamMesh *mesh;
         Geometry geometry;
     };
 
     std::vector<Replacement> replacements;
-    for (auto const &batch : ground_batches_) {
-        GroundBounds const bounds{batch.min, batch.max};
-        if (stream_ && !stream_->resident.contains(batch.draw))
-            continue;
-        if (!std::ranges::any_of(changed, [&](auto c) { return contains_brick(bounds, c); }))
-            continue;
-        auto geometry = detailed_ground(*continent_, terrain, bounds, *area);
-        replacements.push_back({batch.draw, std::move(geometry)});
+    auto refresh = [&](GroundBounds bounds, std::size_t draw, StreamMesh *mesh) {
+        if (std::ranges::any_of(changed, [&](auto c) { return contains_brick(bounds, c); }))
+            replacements.push_back(
+                {draw, mesh, detailed_ground(*continent_, terrain, bounds, *edits)});
+    };
+    if (stream_) {
+        for (auto &[node, chunk] : stream_->resident)
+            for (auto &page : chunk.pages)
+                if (page.detail)
+                    refresh(page.bounds, 0, &page.ground);
     }
+    else
+        for (auto const &batch : ground_batches_)
+            refresh({batch.min, batch.max}, batch.draw, nullptr);
     if (!replacements.empty()) {
         std::vector<std::unique_ptr<scene::GpuModel>> uploads;
         std::vector<GpuBuffer> staging;
@@ -1986,7 +2210,7 @@ void ContinentView::sync_terrain(scene::Scene &scene, Terrain const &terrain,
         // upload fence on the graphics queue has covered the preceding draws.
         one_time_submit(*device_, [&](vk::raii::CommandBuffer const &commands) {
             MeshUploadBatch upload{commands, staging};
-            for (auto const &[index, g] : replacements)
+            for (auto const &[index, mesh, g] : replacements)
                 uploads.push_back(std::make_unique<scene::GpuModel>(GpuMesh{
                     *device_, g.vertices, std::span<std::uint32_t const>{g.indices}, &upload}));
         });
@@ -1998,6 +2222,11 @@ void ContinentView::sync_terrain(scene::Scene &scene, Terrain const &terrain,
                 glm::translate(glm::mat4(1), replacements[i].geometry.origin);
             draw.state.local_bounds = gpu->meshes().front().bounds();
             auto *placement = scene.add_model(draw);
+            if (auto *mesh = replacements[i].mesh) {
+                scene.remove_model(mesh->placement);
+                *mesh = {std::move(gpu), placement};
+                continue;
+            }
             scene.remove_model(placements[index]);
             placements[index] = placement;
             draws_[index] = std::move(draw);

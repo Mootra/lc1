@@ -116,7 +116,7 @@ class Renderer {
     void record_particles(CommandBuffer &commands, FrameResources &resources,
                           scene::FpsCamera const &camera,
                           std::span<scene::Particle const> particles,
-                          std::optional<scene::DistanceFog> const &fog);
+                          std::optional<scene::DistanceFog> const &fog, float mist);
     void record_bloom(CommandBuffer &commands, FrameResources &resources, vk::Extent2D extent,
                       HeapIndex hdr_index);
     void record_screen_text(CommandBuffer &commands, FrameResources &resources,
@@ -129,6 +129,7 @@ class Renderer {
     vk::Format depth_format_;
     GraphicsState main_state_;
     GraphicsShaders shaders_;
+    GraphicsShaders water_shaders_;
     GraphicsState tone_map_state_{};
     GraphicsShaders tone_map_shaders_;
     GraphicsShaders particle_shaders_;

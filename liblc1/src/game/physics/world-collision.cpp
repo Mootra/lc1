@@ -84,7 +84,15 @@ std::optional<TerrainHit> terrain_sweep(TerrainSurface const &surface, glm::vec3
                                                      glm::vec2(high.x, high.z) + Terrain::spacing});
     if (!has_detail) {
         float max_grade = 0;
-        for (auto const &hill : continent.hills()) {
+        // The sampled cells reach one lattice interval past the swept body.
+        // Short sweeps normally stay within one indexed chunk.
+        auto const &chunk = continent.chunk_at(glm::vec2(low.x, low.z) - Terrain::spacing);
+        bool const local =
+            &chunk == &continent.chunk_at(glm::vec2(high.x, high.z) + Terrain::spacing);
+        auto const hills = continent.hills();
+        auto const count = local ? chunk.hills.size() : hills.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            auto const &hill = hills[local ? chunk.hills[i] : i];
             if (hill.end) {
                 auto const margin = hill.radius + Terrain::spacing;
                 if (low.x > std::max(hill.center.x, hill.end->x) + margin ||

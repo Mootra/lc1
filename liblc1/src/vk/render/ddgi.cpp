@@ -21,19 +21,6 @@ constexpr std::uint32_t probe_count = 2048;
 constexpr std::array spacings{4.0F, 16.0F, 64.0F, 256.0F};
 constexpr std::array batches{64U, 32U, 16U, 16U};
 
-struct DdgiGeometry {
-    vk::DeviceAddress vertices;
-    vk::DeviceAddress indices;
-    HeapIndex object;
-    HeapIndex material;
-    std::uint32_t index_stride;
-    std::uint32_t padding = 0;
-};
-
-static_assert(sizeof(DdgiGeometry) == 32);
-// GI reads the packed vertex stream through scalar device pointers.
-static_assert(sizeof(Vertex) == 60 && offsetof(Vertex, normal) == 12 &&
-              offsetof(Vertex, color) == 24 && offsetof(Vertex, uv) == 36);
 } // namespace
 
 Ddgi::Ddgi(Device const &device)
@@ -120,25 +107,15 @@ void Ddgi::record(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D ex
                                            vk::BufferUsageFlagBits2::eShaderDeviceAddress,
                                        vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
         resources.ddgi_index = resources.descriptor_cache->buffer(*resources.ddgi_uniform);
-        resources.ddgi_geometry.emplace(*device_,
-                                        std::max(std::size_t{1}, resources.object_buffers.size()) *
-                                            sizeof(DdgiGeometry),
-                                        vk::BufferUsageFlagBits2::eStorageBuffer |
-                                            vk::BufferUsageFlagBits2::eShaderDeviceAddress,
-                                        vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
     }
     vk::Extent2D const half_extent{(extent.width + 1) / 2, (extent.height + 1) / 2};
     if (!resources.ddgi_resolved || resources.ddgi_resolved->extent() != half_extent)
         resources.ddgi_resolved.emplace(make_image(half_extent));
-    // TLAS custom indices refer to the original draw list, even when non-casters leave gaps.
-    std::vector<DdgiGeometry> geometry(scene.draws.size());
     std::vector<glm::uvec2> emitters;
     std::vector<std::pair<GpuMesh const *, glm::mat4>> emitter_states;
     for (auto i : resources.ray_scene.draw_indices()) {
         auto const &draw = scene.draws[i];
         auto const &mesh = *draw.mesh;
-        geometry[i] = {mesh.vertex_address(), mesh.index_address(), resources.object_indices[i],
-                       resources.material_indices[i], mesh.index_stride()};
         if (scene.diffuse_gi->emissive_lighting &&
             glm::any(glm::greaterThan(draw.material->parameters.emissive_factor, glm::vec3{0}))) {
             emitter_states.emplace_back(&mesh, draw.model_matrix);
@@ -171,8 +148,6 @@ void Ddgi::record(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D ex
                                         vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
     if (!emitters.empty())
         resources.ddgi_emitters->upload(std::as_bytes(std::span{emitters}));
-    if (!geometry.empty())
-        resources.ddgi_geometry->upload(std::as_bytes(std::span{geometry}));
 
     auto &heap = *resources.descriptor_heap;
     auto &current = *history_[write_index_];
@@ -208,7 +183,7 @@ void Ddgi::record(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D ex
         .update = {},
         .inputs = {indices[0], indices[1], indices[2], sampler_index},
         .outputs = {indices[3], indices[4], resources.lights_index, indices[5]},
-        .geometry = resources.ddgi_geometry->device_address(),
+        .geometry = resources.ray_geometry->device_address(),
         .scene = resources.ray_scene.address(),
         .resolve = {*resources.surface_index, extent.width, extent.height, ray_count},
         .directions = {},

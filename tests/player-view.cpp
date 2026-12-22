@@ -75,6 +75,7 @@ void shared_position_and_remembered_look()
     lc1::Character player{world, {.position = world.spawn()}, {}};
     lc1::PlayerView view{world, player.position()};
     check(view.oblique(), "a session starts in the oblique view");
+    check(!view.map_focus(), "a locked camera streams around the controlled character");
     check(view.camera().position().y > player.eye_position().y,
           "oblique camera is above the player");
 
@@ -239,6 +240,9 @@ void pointer_pan_and_recenter_priority()
     view.update_pointer(0.1F, devices, {1000, 700}, true);
     view.update_camera(0.1F, player);
     auto const panned = view.camera().position();
+    auto const focus = view.map_focus();
+    check(focus && near(focus->x, (panned - initial).x) && near(focus->z, (panned - initial).z),
+          "unlocked terrain streaming follows the panned map, not the player");
     check(glm::dot(panned - initial, view.camera().right()) < -1,
           "logical left edge pans left in the view basis");
     for (auto cursor : {glm::vec2{-1, 350}, glm::vec2{1000, 350}, glm::vec2{500, 350}}) {
@@ -258,6 +262,10 @@ void pointer_pan_and_recenter_priority()
     view.update_pointer(0.1F, devices, {1000, 700}, true);
     view.update_camera(0.1F, player);
     check(near(view.camera().position(), recentered), "held recenter takes priority over edge pan");
+    auto const centered = view.map_focus();
+    check(centered && near(centered->x, player.position().x) &&
+              near(centered->z, player.position().z),
+          "recentering returns the terrain focus to the player");
     update_view(0.1F, view, world, player, {});
     view.update_pointer(0.1F, devices, {1000, 700}, true);
     view.update_camera(0.1F, player);

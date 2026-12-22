@@ -135,8 +135,10 @@ void Hydrology::load(Continent const &land, Terrain const &terrain, WaterState c
                                                               ? r.depth - 0.34F
                                                               : (0.18F + 0.12F * t) * r.depth);
                     float const depth = level - y * grid;
-                    if (depth > 0)
-                        water_[{x, y, z}] = std::max(water_[{x, y, z}], depth);
+                    if (depth > 0) {
+                        auto &column = water_[{x, y, z}];
+                        column.depth = std::max(column.depth, depth);
+                    }
                 }
         }
     }
@@ -148,7 +150,7 @@ void Hydrology::load(Continent const &land, Terrain const &terrain, WaterState c
                 c.y == std::numeric_limits<int>::min() || c.y == sky ||
                 terrain.sample(land, {c.x, c.y, c.z}).density < 0 ||
                 terrain.sample(land, {c.x, c.y - 1, c.z}).density >= 0 ||
-                !water_.emplace(glm::ivec3(c.x, c.y, c.z), c.depth).second)
+                !water_.emplace(glm::ivec3(c.x, c.y, c.z), Column{c.depth}).second)
                 throw Error("invalid water column");
         }
     }
@@ -169,13 +171,18 @@ void Hydrology::reshape(Continent const &land, Terrain const &terrain, Terrain c
             }
     auto affected = [&](glm::ivec3 p) { return changed.contains({p.x, p.z}); };
     std::erase_if(spans_, [&](auto const &entry) { return affected(entry.first); });
-    for (auto &basin : basins_)
-        std::erase_if(basin.rain_cells, affected);
+    // Editing a single bank must not scan the catchments of the whole continent.
+    std::unordered_set<int> cleared;
     auto collect_rain = [&](glm::ivec2 p) {
         glm::vec2 const pos = glm::vec2(p) * grid;
         auto const b = land.bounds();
         if (glm::any(glm::lessThan(pos, b.min)) || glm::any(glm::greaterThanEqual(pos, b.max)))
             return;
+        auto const index = glm::ivec2((pos - b.min) / basin_side);
+        int const basin = index.y * width_ + index.x;
+        auto &cells = basins_[basin].rain_cells;
+        if (cleared.insert(basin).second)
+            std::erase_if(cells, affected);
         int const base = int(std::ceil(Terrain::relief(land, pos) / grid));
         int const start = std::max(base, edited_top_.contains(p) ? edited_top_.at(p) : base);
         int y = start;
@@ -183,8 +190,7 @@ void Hydrology::reshape(Continent const &land, Terrain const &terrain, Terrain c
             --y;
         if (y >= base)
             return;
-        auto const index = glm::ivec2((pos - b.min) / basin_side);
-        basins_[index.y * width_ + index.x].rain_cells.push_back({p.x, y, p.y});
+        cells.push_back({p.x, y, p.y});
     };
     for (auto p : changed)
         collect_rain(p);
@@ -195,25 +201,32 @@ void Hydrology::reshape(Continent const &land, Terrain const &terrain, Terrain c
         return changed.contains(glm::ivec2(glm::round(glm::vec2(p.x, p.z) / grid)));
     });
 
-    std::vector<std::pair<glm::ivec3, float>> displaced;
+    std::vector<std::pair<glm::ivec3, Column>> displaced;
     for (auto it = water_.begin(); it != water_.end();) {
         if (surface_ && !affected(it->first)) {
             ++it;
             continue;
         }
+        auto const &p = it->first;
+        if (it->second.depth >= .005F)
+            damp_[{p.x, p.y + int(std::round(it->second.depth / grid)), p.z}] = 1;
         displaced.push_back(*it);
         it = water_.erase(it);
     }
     if (surface_ && displaced.empty())
         return;
-    for (auto [p, amount] : displaced) {
+    for (auto [p, column] : displaced) {
+        int const bottom = p.y;
         // Backfill displaces water upwards. An opened floor drains into the
         // newly connected lower space. Closed cavities retain their own head.
         while (terrain.sample(land, p).density < 0)
             ++p.y;
         auto const span = interval(land, terrain, p);
         p.y = span.bottom;
-        water_[p] += amount;
+        auto &target = water_[p];
+        target.depth += column.depth;
+        if (p.y == bottom)
+            target.transport = column.transport;
     }
     publish();
 }
@@ -233,7 +246,7 @@ void Hydrology::weather()
         double const direct = rain * area / tile_area;
         if (direct > 0)
             for (auto p : b.rain_cells)
-                water_[p] += float(direct / area);
+                water_[p].depth += float(direct / area);
         volume += rain - direct * b.rain_cells.size();
         if (b.outlet == -2) {
             // The ocean exchanges water with the same atmospheric reservoir.
@@ -261,19 +274,31 @@ void Hydrology::flow(Continent const &land, Terrain const &terrain)
 {
     flowing_.clear();
     rapids_.clear();
+    impacts_.clear();
+    // A vacated waterline dries over 24 seconds of simulation time.
+    std::erase_if(damp_, [](auto const &entry) { return entry.second <= step_seconds / 24; });
+    for (auto &[key, wet] : damp_)
+        wet -= float(step_seconds / 24);
+    // Only a changing waterline leaves a new mark. Remember the height before
+    // springs and transfers without inserting every wet column into damp_.
+    for (auto &[p, column] : water_) {
+        column.transport = {};
+        column.previous_top =
+            column.depth >= .005F ? p.y + int(std::round(column.depth / grid)) : sky;
+    }
     for (auto const &[vent, basin, rate, source_head] : springs_) {
         auto const span = interval(land, terrain, vent);
         if (span.ceiling != sky)
             continue; // A buried vent cannot migrate onto the dam.
         auto const key = glm::ivec3(vent.x, span.bottom, vent.z);
         auto const found = water_.find(key);
-        float const head = span.bottom * grid + (found == water_.end() ? 0.F : found->second);
+        float const head = span.bottom * grid + (found == water_.end() ? 0.F : found->second.depth);
         double const volume = std::min({runoff_[basin], rate * step_seconds,
                                         double(std::max(0.F, source_head - head) * area)});
         if (volume <= 0)
             continue;
         runoff_[basin] -= volume;
-        water_[key] += float(volume / area);
+        water_[key].depth += float(volume / area);
         flowing_.push_back({vent.x * grid, head, vent.z * grid});
     }
 
@@ -282,7 +307,7 @@ void Hydrology::flow(Continent const &land, Terrain const &terrain)
     struct Cell {
         glm::ivec3 p;
         int ceiling;
-        float *depth; // Borrows the water_ entry through the end of the sweep.
+        Column *column; // Borrows the water_ entry through the end of the sweep.
         std::array<Cell const *, 4> adjacent{}; // Linked after cells stops growing.
     };
 
@@ -300,9 +325,9 @@ void Hydrology::flow(Continent const &land, Terrain const &terrain)
     }
     if (cells.size() != water_.size()) {
         cells.clear();
-        for (auto &[p, h] : water_)
-            if (h > 0)
-                cells.push_back({p, interval(land, terrain, p).ceiling, &h});
+        for (auto &[p, column] : water_)
+            if (column.depth > 0)
+                cells.push_back({p, interval(land, terrain, p).ceiling, &column});
         std::ranges::sort(cells, {}, [](Cell const &c) { return std::tuple{c.p.x, c.p.z, c.p.y}; });
     }
     // Merge the sorted sweep with its two positive offsets. Open columns
@@ -329,7 +354,7 @@ void Hydrology::flow(Continent const &land, Terrain const &terrain)
     for (std::size_t i = 0; i < cells.size(); ++i) {
         auto const &here = cells[step_ % 2 ? cells.size() - 1 - i : i];
         auto const p = here.p;
-        float &h = *here.depth;
+        float &h = here.column->depth;
         if (!raining_ && here.ceiling == sky) {
             float const evap = std::min(h, 0.000045F);
             h -= evap;
@@ -348,13 +373,13 @@ void Hydrology::flow(Continent const &land, Terrain const &terrain)
                 }
                 float const available = h - (q.y - p.y) * grid;
                 auto const target = glm::ivec3(q.x, other.bottom, q.z);
-                float *destination = adjacent ? adjacent->depth : nullptr;
+                Column *destination = adjacent ? adjacent->column : nullptr;
                 if (!destination) {
                     auto const it = water_.find(target);
                     if (it != water_.end())
                         destination = &it->second;
                 }
-                float const level = destination ? *destination : 0;
+                float const level = destination ? destination->depth : 0;
                 float const difference = (p.y - target.y) * grid + h - level;
                 if (difference > 0.0001F) {
                     float const amount = std::min(available * 0.45F, difference * 0.2F);
@@ -363,14 +388,32 @@ void Hydrology::flow(Continent const &land, Terrain const &terrain)
                     if (difference > 0.12F && amount > 0.012F && (p.x + 3 * p.z) % 5 == 0)
                         rapids_.push_back(
                             {(p.x + 0.5F * d.x) * grid, p.y * grid + h, (p.z + 0.5F * d.z) * grid});
-                    (destination ? *destination : water_[target]) += amount;
+                    // Each face transports amount * grid² m³. Average the two
+                    // face velocities on each axis at the column centre.
+                    auto const flux =
+                        glm::vec2(d.x, d.z) * (amount * grid / float(2 * step_seconds));
+                    if (!destination)
+                        destination = &water_[target];
+                    here.column->transport += flux;
+                    destination->transport += flux;
+                    if (difference > .35F && amount > .015F && (p.x + 3 * p.z) % 5 == 0)
+                        impacts_.push_back(
+                            {target.x * grid, target.y * grid + level + amount, target.z * grid});
+                    destination->depth += amount;
                     h -= amount;
                 }
                 q.y = other.ceiling;
             }
         }
     }
-    std::erase_if(water_, [](auto const &entry) { return entry.second <= 0; });
+    std::erase_if(water_, [&](auto const &entry) {
+        auto const &[p, column] = entry;
+        auto const old = column.previous_top;
+        if (old != sky &&
+            (column.depth < .005F || p.y + int(std::round(column.depth / grid)) != old))
+            damp_[{p.x, old, p.z}] = 1;
+        return column.depth <= 0;
+    });
 }
 
 void Hydrology::publish()
@@ -379,24 +422,39 @@ void Hydrology::publish()
     result->raining = raining_;
     result->springs = flowing_;
     result->rapids = rapids_;
-    result->columns.reserve(water_.size());
-    for (auto const &[p, h] : water_)
-        if (h > 0) {
-            // A flooded interval can carry pressure above its roof. Only expose
-            // the submerged part to the renderer; keep the full volume in the solver.
-            auto const ceiling = spans_.at(p).ceiling;
-            float const depth = ceiling == sky ? h : std::min(h, float(ceiling - p.y) * grid);
-            result->columns.push_back({p.x, p.y, p.z, depth});
-        }
-    std::ranges::sort(result->columns, [](auto a, auto b) {
-        return std::tie(a.x, a.z, a.y) < std::tie(b.x, b.z, b.y);
+    result->impacts = impacts_;
+    // Sort a single set of keys and borrows, then publish all parallel arrays
+    // in that order. No lookups by position are needed to recover velocities.
+    std::vector<std::pair<glm::ivec3, Column const *>> ordered;
+    ordered.reserve(water_.size());
+    for (auto const &[p, column] : water_)
+        if (column.depth > 0)
+            ordered.emplace_back(p, &column);
+    std::ranges::sort(ordered, {}, [](auto const &entry) {
+        auto const &p = entry.first;
+        return std::tie(p.x, p.z, p.y);
     });
-    result->exposed.reserve(result->columns.size());
-    for (auto const &c : result->columns)
-        result->exposed.push_back(spans_.at({c.x, c.y, c.z}).ceiling == sky);
-    if (!surface_ || surface_->exposed != result->exposed || surface_->rapids != result->rapids ||
-        surface_->raining != result->raining || surface_->springs != result->springs ||
-        surface_->columns != result->columns)
+    result->columns.reserve(ordered.size());
+    result->exposed.reserve(ordered.size());
+    result->velocity.reserve(ordered.size());
+    for (auto const &[p, column] : ordered) {
+        // A flooded interval can carry pressure above its roof. Only expose
+        // the submerged part to the renderer; keep the full volume in the solver.
+        int const ceiling = spans_.at(p).ceiling;
+        float const depth =
+            ceiling == sky ? column->depth : std::min(column->depth, float(ceiling - p.y) * grid);
+        result->columns.push_back({p.x, p.y, p.z, depth});
+        result->exposed.push_back(ceiling == sky);
+        auto const v = column->transport / std::max(.01F, depth);
+        result->velocity.push_back(v / std::max(1.F, glm::length(v) / 4.F));
+        damp_.erase({p.x, p.y + int(std::round(depth / grid)), p.z});
+    }
+    for (auto const &[key, wet] : damp_)
+        result->damp.emplace_back(glm::vec3(key) * grid, wet);
+    if (!surface_ || surface_->velocity != result->velocity || surface_->damp != result->damp ||
+        surface_->impacts != result->impacts || surface_->exposed != result->exposed ||
+        surface_->rapids != result->rapids || surface_->raining != result->raining ||
+        surface_->springs != result->springs || surface_->columns != result->columns)
         surface_ = std::move(result);
 }
 
@@ -419,7 +477,7 @@ WaterState Hydrology::save() const
 {
     WaterState state{step_, remainder_, vapor_, runoff_, surface_->columns};
     for (auto &column : state.columns)
-        column.depth = water_.at({column.x, column.y, column.z});
+        column.depth = water_.at({column.x, column.y, column.z}).depth;
     return state;
 }
 } // namespace lc1

@@ -113,6 +113,7 @@ lc1_add_suite(continent lc1_continent_tests lc1_game
     SOURCES continent.cpp
     UNIT
         grid_and_terrain collision_and_sliding terrain_collision_candidates
+        terrain_coverage relief_across_chunks
         camera_projection perspective_camera_zoom camera_lock_and_edge_pan
     INTEGRATION
         player_and_city present_relief bell_ascent mill_walk scenario_blocks showcase_platform_jump
@@ -375,7 +376,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_dependencies(lc1_temporal_shadow_tests shaders)
 
     lc1_add_test_executable(lc1_terrain_gpu_tests lc1_game EXCLUDE_FROM_ALL
-        terrain-gpu.cpp pbr/capture.cpp
+        terrain-gpu.cpp terrain-benchmark.cpp pbr/capture.cpp
     )
     target_include_directories(lc1_terrain_gpu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     add_dependencies(lc1_terrain_gpu_tests shaders)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lc1/game/terrain/hydrology.hpp"
+#include "lc1/game/world/building-models.hpp"
 #include "lc1/scene/scene.hpp"
 
 #include "lc1/vk/render/material.hpp"
@@ -20,18 +21,22 @@ namespace lc1 {
 class Continent;
 class Device;
 class GpuTexture;
+struct ForestLod;
 
 // GPU snapshot, divided into 16 x 16 tile chunks (256 m at the current scale).
 // Ground follows tile/patch edges and refines locally for blended road borders.
 // An observer enables distance-based streaming. Offline captures can request full detail.
-// Device and GpuTexture must outlive it.
+// Device, GpuTexture and the forest and building assets must outlive it.
 class ContinentView {
   public:
     ContinentView(Device const &device, GpuTexture const &texture, Continent const &continent,
-                  std::optional<glm::vec3> observer = {});
+                  std::optional<glm::vec3> observer = {}, std::span<ForestLod const> forest = {},
+                  BuildingModels models = {});
     ~ContinentView();
-    void stream(scene::Scene &scene, Terrain const &terrain, std::span<scene::Model *> placements,
-                glm::vec3 observer);
+    // The view owns dynamic placements in this Scene. Returns true once this focus
+    // has no pending LOD changes or GPU uploads.
+    bool stream(scene::Scene &scene, Terrain const &terrain, std::span<scene::Model *> placements,
+                glm::vec3 observer, std::optional<glm::vec3> camera = {});
     void animate_wildlife(std::span<scene::Model *> placements, glm::vec3 observer,
                           float delta_seconds, double hour);
     void sync_water(scene::Scene &scene, std::shared_ptr<WaterSurface const> const &water,
@@ -48,6 +53,7 @@ class ContinentView {
         int level; // 1..8; each group contributes roughly 25% of the default density.
     };
 
+    // Fixed placements (including animated wildlife) or all draws for offline captures.
     std::span<scene::Model const> draw_items() const;
     void sync_terrain(scene::Scene &scene, Terrain const &terrain,
                       std::span<scene::Model *> placements);

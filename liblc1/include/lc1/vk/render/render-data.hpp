@@ -52,6 +52,16 @@ struct WaterGrid {
     std::vector<glm::vec4> samples;
 };
 
+// Open-addressed table keyed by quarter-metre XZ. One pair of vectors per layer.
+struct WaterField {
+    struct Sample {
+        glm::vec4 position{}; // grid x,z, surface elevation, wetness (zero means unused)
+        glm::vec4 motion{};   // velocity x,z, depth (zero for drying banks), floor elevation
+    };
+
+    std::vector<Sample> cells;
+};
+
 struct WaterPlacement {
     std::shared_ptr<WaterGrid const> grid{};
     std::uint32_t layer{};

@@ -79,6 +79,7 @@ class ParticleSystem {
     explicit ParticleSystem(ParticleEffects effects) : effects_(effects) {}
 
     void begin_frame(float delta_seconds);
+    void mist(std::span<glm::vec3 const> impacts, glm::vec3 observer);
     void spring(glm::vec3 position);
     void rapids(std::span<glm::vec3 const> points, glm::vec3 observer);
     void rain(glm::vec3 position, Continent const &continent);

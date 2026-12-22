@@ -18,6 +18,8 @@ struct WorldPresentationInput {
     bool toggle_showcase_motion = false;
     int exposure_steps = 0;
     bool first_person = false;
+    std::optional<glm::vec3> map_focus{};
+    std::optional<glm::vec3> camera_position{};
 };
 
 struct GameLocation {
@@ -80,7 +82,7 @@ class WorldPresentation {
     std::uint32_t object_capacity() const;
 
   private:
-    void update_scene(float delta_seconds, bool first_person);
+    void update_scene(float delta_seconds, WorldPresentationInput const &input);
     // Main-thread snapshot and immutable continent borrows; both outlive this presentation.
     WorldSnapshot const *world_;
     Continent const *continent_;
@@ -89,6 +91,7 @@ class WorldPresentation {
     GpuFont const font_;
     GpuTexture const white_;
     ModelResources resources_;
+    TreeModels const tree_models_;
     ContinentView continent_view_;
     std::optional<demo::ShowcasePresentation> showcase_;
 

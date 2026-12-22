@@ -27,7 +27,7 @@
 | Spatial shadow filter | `shadow.temporal_visibility`、`scene.surface`、`frame.uniforms` | `shadow.filtered_visibility` 覆盖 `shadow.raw_visibility` |
 | Material preparation | `frame.inputs` | `material.frame` |
 | DDGI probes（启用 DDGI 时） | `frame.inputs`、`ray.scene`、`frame.uniforms`、`scene.surface`、`material.frame` | `ddgi.irradiance` |
-| HDR lighting（含世界文字与粒子） | `frame.inputs`、`frame.uniforms`、`shadow.filtered_visibility`、`material.frame`，启用 DDGI 时另读 `scene.surface` 和 `ddgi.irradiance` | `hdr.color`、`scene.depth` |
+| HDR lighting（含世界文字与粒子） | `frame.inputs`、`frame.uniforms`、`shadow.filtered_visibility`、`material.frame`，水面可见时另读 `ray.scene`，启用 DDGI 时另读 `scene.surface` 和 `ddgi.irradiance` | `hdr.color`、`scene.depth` |
 | Cloud ray marching（可选） | `frame.inputs`、`scene.depth` | `cloud.result` |
 | Cloud composite（可选） | `hdr.color`、`scene.depth`、`cloud.result` | `hdr.cloud` |
 | Bloom（可选） | `hdr.color` 或 `hdr.cloud` | `bloom.color` |
@@ -43,7 +43,7 @@ Cloud composite 也读取它来识别天空像素。Renderer 在注册 Bloom 和
 关闭 Cloud 时，这张图就是 `hdr.color`。其他 pass 仍可声明读取 `scene.depth`。
 体积纹理与合成算法见[体积云](volumetric-clouds.md)。
 `frame.uniforms` 表示已经上传到当前 frame slot 的 camera（含 fog）、lights 和 object transforms。
-Ray-query scene 在 skinned BLAS 更新后准备当前 frame slot 的 TLAS（`ray.scene`）。Shadow visibility 和 DDGI 都声明读取它。
+Ray-query scene 在 skinned BLAS 更新后准备当前 frame slot 的 TLAS（`ray.scene`）。Shadow visibility、DDGI 和带可见水面的 HDR lighting 分别声明读取它。
 Shadow frame preparation 准备 shadow attachments、history image 和本帧的 temporal UBO（`shadow.frame`）。
 Shadow visibility 在同一次 rasterization 中写出 raw visibility 和 `scene.surface`。
 `scene.surface.xyz` 保存像素中心的 world position，`.w` 保存 24-bit packed normal，背景的 clear value 为 −1。
@@ -51,7 +51,7 @@ Shadow visibility 在同一次 rasterization 中写出 raw visibility 和 `scene
 HDR 对半分辨率 irradiance 做 upsampling 时也读取 `scene.surface`。关闭 DDGI 的帧在执行时使 probe history 失效。该帧没有 `ddgi.irradiance` producer，即使 frame slot 保留着早先分配的 image。
 
 光照 pass 保留线性 RGBA16F HDR、最多 4× MSAA 和 pass 内 resolve，之后才执行色调映射。
-透明水面、世界文字和透明粒子在光照 pass 的同一个渲染实例末尾依次混合绘制：瞬态 MSAA 附件不保证跨实例内容，
+水面、世界文字和透明粒子在光照 pass 的同一个渲染实例末尾依次绘制：瞬态 MSAA 附件不保证跨实例内容，
 留在同一实例里既能复用场景深度做遮挡，也不需要第二次 resolve。详见[文字渲染](text-rendering.md)。
 粒子启用深度测试但不写深度，按相机深度从后向前排序；不进入 TLAS 和 DDGI。
 Bloom 在 resolve 后执行半分辨率高亮提取和两次分离模糊；帧槽图片在各阶段显式同步，色调映射读取最终结果。
@@ -177,7 +177,7 @@ Applying settings invalidates temporal histories; resizing a shared history reta
 all-submissions wait requirement. VSync changes recreate the swapchain on the next loop iteration.
 VSync off uses the existing Mailbox/FIFO fallback policy; FPS limit zero disables the CPU limiter.
 
-The render graph registers `Ray-query scene` only when shadows or scene DDGI need it. Dynamic
+The render graph registers `Ray-query scene` when shadows, scene DDGI or visible water need it. Water reflection and refraction use the TLAS even with shadows and DDGI disabled. Dynamic
 vertex uploads still run for rasterization, but their BLAS builds/updates are skipped without ray
 consumers. Static BLASes are built lazily when a ray scene first references them. Existing BLAS/TLAS
 allocations may remain cached when disabled. A later enable uses the current deformation and updates

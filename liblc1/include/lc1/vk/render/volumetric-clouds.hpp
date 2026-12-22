@@ -31,28 +31,28 @@ struct CloudSettings {
     // generated and the HDR chain keeps its single image.
     bool enabled = false;
 
-    float bottom = 1500.0F;
-    float top = 3500.0F;
+    float bottom = 105.0F;
+    float top = 245.0F;
     // Fraction of the sky covered by cloud; the density threshold moves with it.
     float coverage = 0.45F;
     float density = 1.0F;
     // World-space extent of one shape-noise tile, i.e. the size of the large cloud
     // masses. Smaller values make more, smaller clouds out of the same field.
-    float noise_scale = 14000.0F;
+    float noise_scale = 980.0F;
     // Independent Worley field: medium-scale billows and finer edge erosion.
     float detail_scale = 6.0F;
     // Strength of subtractive edge erosion, 0 to 1.
     float detail_strength = 0.35F;
     glm::vec3 wind_velocity{5.0F, 0.0F, 2.0F};
     // Extinction at unit density, per metre.
-    float extinction = 0.02F;
+    float extinction = 0.08F;
     float scattering_albedo = 0.9F;
     // Henyey-Greenstein anisotropy: positive is forward scattering, towards the sun.
     float anisotropy = 0.55F;
     std::uint32_t view_steps = 48;
     std::uint32_t light_steps = 6;
-    float light_march_distance = 6000.0F;
-    float max_trace_distance = 40000.0F;
+    float light_march_distance = 420.0F;
+    float max_trace_distance = 2800.0F;
     // Fraction of the scene's sky colour used as ambient cloud lighting. The sky and
     // the layer therefore brighten and darken together instead of disagreeing.
     float ambient_scale = 0.45F;
