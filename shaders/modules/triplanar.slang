@@ -56,11 +56,11 @@ void ground_finish(float2 masks, float3 tint, float3 n, inout float4 albedo, ino
     float turf = smoothstep(0.015, 0.105, tint.g - tint.r) * smoothstep(0.55, 0.92, n.y);
     float dry = smoothstep(0.32, 0.68, masks.x + 0.38*(masks.y-0.5));
     float mottling = smoothstep(0.29, 0.71, masks.y + 0.4*(mr.r-0.5));
-    float3 earth = lerp(float3(0.45,0.39,0.31), float3(1.16,1.08,0.93), dry);
+    float3 earth = lerp(float3(0.64,0.57,0.46), float3(1.16,1.08,0.93), dry);
     float3 meadow = lerp(float3(0.48,0.62,0.48), float3(1.65,1.13,0.66), dry);
     float3 weathering = lerp(earth, meadow, turf);
     float stone = 1.0 - smoothstep(0.48, 0.88, abs(n.y));
-    weathering = lerp(weathering, lerp(float3(0.53,0.58,0.63), float3(1.18,1.11,1.0), dry), stone);
-    albedo.rgb *= weathering * lerp(0.72,1.17,mottling);
+    weathering = lerp(weathering, lerp(float3(0.73,0.76,0.79), float3(1.18,1.11,1.0), dry), stone);
+    albedo.rgb *= weathering * lerp(0.86,1.10,mottling);
     mr.g = clamp(mr.g - (1.0-dry)*(1.0-turf)*0.18 + turf*0.1, 0.55, 1.0);
 }

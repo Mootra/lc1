@@ -472,6 +472,16 @@ void add_starter_buildings(ContinentData &data)
               BlockShape::CylinderX);
         block({x, 0.7F, 131}, {x + 0.15F, 0.85F, 133.8F}, ContinentSurface::Wood, false);
     }
+    // Slatted sides and two canvas bundles sit inside the cart footprint.
+    for (float x : {23.F, 24.9F}) {
+        for (float z : {133.F, 135.4F})
+            block({x, .8F, z}, {x + .1F, 1.4F, z + .1F}, ContinentSurface::Wood, false);
+        for (float y : {.87F, 1.15F})
+            block({x, y, 133.1F}, {x + .1F, y + .16F, 135.4F}, ContinentSurface::Wood, false);
+    }
+    for (float z : {133.3F, 134.3F})
+        block({23.2F, .8F, z}, {24.8F, 1.58F, z + .78F}, ContinentSurface::Canvas, false, false,
+              BlockShape::CylinderX);
     // Kitchen gardens: individual low beds and stick fencing, never Road patches.
     for (int row = 0; row < 4; ++row) {
         float const z = 170 + static_cast<float>(row) * 2.6F;

@@ -705,7 +705,8 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
         float const patch = ground_noise(point / 2.6F + glm::vec2{91, 27}, 4096);
         float const detail = ground_noise(point * 1.7F, 4096);
         float const growth = glm::smoothstep(0.23F, 0.76F, 0.68F * patch + 0.32F * detail);
-        if (ground_noise(cell + glm::vec2{133, 311}, 4096) > 0.23F + 0.77F * growth)
+        if (ground_noise(cell + glm::vec2{133, 311}, 4096) >
+            glm::mix(0.09F, 0.42F, 1.F - meadow) + 0.72F * growth)
             return;
         auto const sample = decoration_ground(continent, point, 0.4F);
         if (!sample)
