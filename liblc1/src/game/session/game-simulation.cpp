@@ -21,6 +21,7 @@ GameSimulation::GameSimulation(Save const &save, std::filesystem::path const &di
         inputs_.emplace(id, PlayerInput{});
     next_tick_ = std::chrono::steady_clock::now() +
                  std::chrono::duration<double>{1.0 / (clock_.tick_rate * time_rate_)};
+    presentation_end_ = next_tick_;
     thread_ = std::jthread([this](std::stop_token stop) { run(stop); });
     spdlog::info("[simulation] started tick_rate={} players={}", clock_.tick_rate,
                  world_.players().size());
@@ -33,8 +34,11 @@ void GameSimulation::set_time_rate(float rate)
         // Keep a partially elapsed step. An overloaded fast-forward must not keep
         // running at full speed after the user returns to normal speed.
         Deadline const now = std::chrono::steady_clock::now();
-        next_tick_ =
-            now + (std::max(next_tick_, now) - now) * (static_cast<double>(time_rate_) / rate);
+        auto const rescale = [&](Deadline end) {
+            return now + (std::max(end, now) - now) * (static_cast<double>(time_rate_) / rate);
+        };
+        next_tick_ = rescale(next_tick_);
+        presentation_end_ = rescale(presentation_end_);
         time_rate_ = rate;
     }
     wake_.notify_one();
@@ -161,7 +165,7 @@ WorldSnapshot GameSimulation::presentation_snapshot() const
         rate = time_rate_;
         current = snapshot_;
         std::chrono::duration<double> const remaining =
-            next_tick_ - std::chrono::steady_clock::now();
+            presentation_end_ - std::chrono::steady_clock::now();
         alpha = static_cast<float>(
             std::clamp(1.0 - remaining.count() * clock_.tick_rate * time_rate_, 0.0, 1.0));
     }
@@ -259,6 +263,8 @@ void GameSimulation::run(std::stop_token stop)
                 // Advance from the planned deadline, never from completion time.
                 interval = std::chrono::duration<double>{1.0 / (clock_.tick_rate * time_rate_)};
                 next_tick_ += interval;
+                // The renderer cannot start blending until both snapshots are available.
+                presentation_end_ = std::chrono::steady_clock::now() + interval;
                 deadline = next_tick_;
             }
             Deadline const now = std::chrono::steady_clock::now();

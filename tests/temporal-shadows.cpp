@@ -122,7 +122,7 @@ glm::uvec4 run_case(lc1::Device const &device, lc1::GraphicsShaders const &shade
                            vma::AllocationCreateFlagBits::eHostAccessSequentialWrite};
     uniform.upload(std::as_bytes(std::span{&temporal, 1}));
     lc1::LightsData lights{};
-    lights.count = 1;
+    lights.count = lights.shadow_count = 1;
     lights.lights[0].type = test.hard_light ? 0 : 3;
     lights.lights[0].radius = 1.0F;
     lc1::GpuBuffer light_uniform{device, sizeof(lights),

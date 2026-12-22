@@ -30,9 +30,15 @@ void Environment::update(double hour, double simulation_seconds, glm::vec3 posit
         light.intensity = glm::mix(light.intensity, zone.daylight.intensity, weight);
         light.sky_radiance = glm::mix(light.sky_radiance, zone.daylight.sky_radiance, weight);
     }
+    torch_strength_ = 1.F - glm::smoothstep(-0.05F, 0.15F, altitude);
+    if (altitude < 0) {
+        light = definition_.moonlight;
+        sun.parameters.direction = -sun.parameters.direction;
+    }
+    bool const directional = sun.enabled;
     sun.parameters.color = light.color;
-    sun.parameters.intensity = light.intensity * std::max(altitude, 0.F);
-    sun.enabled = sun.enabled && altitude > 0;
+    sun.parameters.intensity = light.intensity * std::abs(altitude);
+    sun.enabled = sun.enabled && sun.parameters.intensity > 0;
     // The visible sky follows the same sun the cloud layer is lit by: daylight blue
     // towards noon, a warm band while the sun crosses the horizon, and near-black at
     // night. A flat painted colour is what made the layer look pasted on.
@@ -50,6 +56,9 @@ void Environment::update(double hour, double simulation_seconds, glm::vec3 posit
                                : std::nullopt);
     scene.set_diffuse_gi(scene::DiffuseGi{
         .center = position + glm::vec3{0, 6, 0},
-        .sky_radiance = sun.enabled ? light.sky_radiance * altitude : glm::vec3{0}});
+        .sky_radiance = directional
+                            ? definition_.moonlight.sky_radiance * (1.F - rise) +
+                                  (altitude > 0 ? light.sky_radiance * altitude : glm::vec3{0})
+                            : glm::vec3{0}});
 }
 } // namespace lc1

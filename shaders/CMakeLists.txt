@@ -108,6 +108,7 @@ add_slang_shaders(shaders
     visibility.slang
     shadow-trace.slang
     skinning.slang
+    clusters.slang
     tone-map.slang
     temporal-shadows.slang
     spatial-shadows.slang

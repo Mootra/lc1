@@ -5,6 +5,7 @@
       color: [1, 0.95, 0.9]
       intensity: 1.2
       sky_radiance: [0.055, 0.069, 0.09]
+    moonlight: {color: [0.48, 0.63, 1], intensity: 0.055, sky_radiance: [0.008, 0.012, 0.022]}
     sky:
       day: [0.22, 0.34, 0.55]
       twilight: [0.6, 0.3, 0.15]
@@ -22,6 +23,7 @@
         - {clip: audio/village/wind.wav, anchor: Listener, offset: [0, 0, 0], gain: 0.35, reference_distance: 1}
         - {clip: audio/village/hammer.wav, anchor: Hearth, offset: [0, 0, 0], gain: 0.7, reference_distance: 8}
         - {clip: audio/village/bell.wav, anchor: Tower, offset: [0, 17, 0], gain: 0.8, reference_distance: 18}
+  wall_torches: [gatehouse, inn, town, cottage, cottage_end, merchant, town_end, homestead, gabled_home, warehouse, harbour, woodcutter]
   sphere_lights:
     - {anchor: Spawn, offset: [3, 10, 0], color: [1, 0.5, 0.5], intensity: 128, radius: 1, range: 48, shadow_samples: 2}
     - {anchor: Hearth, offset: [0, 0.35, 0], color: [1, 0.28, 0.045], intensity: 28, radius: 0.4, range: 20, shadow_samples: 2}

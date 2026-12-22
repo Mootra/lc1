@@ -61,6 +61,7 @@ struct Group {
 };
 
 constexpr Group groups[]{
+    {"--clusters", cluster_test},
     {"--materials", materials},
     {"--shovel", shovel_test},
     {"--trees", tree_test},

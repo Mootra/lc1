@@ -45,12 +45,14 @@ struct Map {
 
     struct Defaults {
         Daylight daylight;
+        Daylight moonlight;
         EnvironmentDefinition::Sky sky;
         FogSettings fog;
     } environment;
 
     rfl::DefaultVal<std::map<std::string, glm::vec3>> anchors;
     std::vector<Zone> zones;
+    rfl::DefaultVal<std::vector<std::string>> wall_torches;
     std::vector<Sphere> sphere_lights;
     std::vector<Effect> effects;
 };
@@ -74,7 +76,15 @@ EnvironmentDefinition EnvironmentDefinition::load(std::filesystem::path const &p
     auto const &base = found->environment;
     if (!(base.fog.start >= 0 && base.fog.end > base.fog.start && std::isfinite(base.fog.end)))
         throw Error("{}: invalid fog range for {}", path.string(), id);
-    EnvironmentDefinition result{base.daylight, base.sky, base.fog, {}, {}, {}, {}};
+    EnvironmentDefinition result{base.daylight,
+                                 base.sky,
+                                 base.fog,
+                                 {},
+                                 {},
+                                 {},
+                                 {},
+                                 base.moonlight,
+                                 found->wall_torches.value()};
     auto anchors = continent.anchors();
     anchors.emplace("World", glm::vec3{0});
     anchors.emplace("Spawn", continent.spawn());

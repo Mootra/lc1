@@ -74,6 +74,8 @@ Renderer::Renderer(Device const &device, std::vector<vk::Format> const &color_at
                   .depth_test = true},
       skin_shader_{ShaderObject::load_from_file(device, "shaders/skinning.spv", "skinMain",
                                                 vk::ShaderStageFlagBits::eCompute, {})},
+      cluster_shader_{ShaderObject::load_from_file(device, "shaders/clusters.spv", "clusterMain",
+                                                   vk::ShaderStageFlagBits::eCompute, {})},
       shaders_{device, "shaders/shader.spv"}, water_shaders_{device, "shaders/water.spv"},
       tone_map_shaders_{device, "shaders/tone-map.spv"},
       particle_shaders_{device, "shaders/particles.spv"},
@@ -281,8 +283,17 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         updates.push_back({geometry.mesh.get(), draw.skin_input, *draw.skin_palette,
                            draw.skinned_bounds, draw.skinned_has_tangents});
     }
-    if (lights.size() > max_num_lights)
-        throw Error("light count exceeds supported capacity {}", max_num_lights);
+    // Keep directional lights first, then nearby emitters. Only the prefix owns visibility.
+    if (lights.size() > max_shadow_lights) {
+        auto priority = [&](scene::Light const &light) {
+            auto const offset = light.position - camera.position();
+            return light.type == 0 ? -1.F : glm::dot(offset, offset);
+        };
+        auto const limit = lights.size() > max_num_lights ? max_num_lights : max_shadow_lights;
+        std::ranges::partial_sort(lights, lights.begin() + limit, {}, priority);
+        if (lights.size() > max_num_lights)
+            lights.resize(max_num_lights);
+    }
 
     if (!std::isfinite(output.exposure) || output.exposure <= 0.0F)
         throw Error("exposure must be finite and positive");
@@ -313,6 +324,25 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
                    [this, &resources, scene](CommandBuffer &) {
                        resources.upload_uniforms(*device_, *scene);
                    });
+    if (scene->lights.size() > cluster_threshold)
+        graph.add_pass("Light clusters", {"frame.uniforms"}, {"light.clusters"},
+                       [this, &resources, scene](CommandBuffer &cmd) {
+                           cmd.bind_descriptor_heap(*resources.descriptor_heap);
+                           cmd.bind_shaders(std::array{vk::ShaderStageFlagBits::eCompute},
+                                            std::array{*cluster_shader_.raii()});
+                           std::array const indices{resources.camera_index, resources.lights_index};
+                           cmd.push_data(std::span{indices.data(), indices.size()});
+                           cmd.raii().dispatch(cluster_columns / 8, (cluster_rows + 7) / 8,
+                                               cluster_slices * ((scene->lights.size() + 31) / 32));
+                           vk::MemoryBarrier2 const ready{
+                               .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+                               .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+                               .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
+                                               vk::PipelineStageFlagBits2::eComputeShader,
+                               .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead};
+                           cmd.raii().pipelineBarrier2(
+                               vk::DependencyInfo{}.setMemoryBarriers(ready));
+                       });
     graph.add_pass("Skinned geometry", {"frame.inputs"}, {"geometry.ready"},
                    [this, &resources, scene, ray_queries](CommandBuffer &cmd) {
                        skin_geometry(cmd, resources, *scene, ray_queries);
@@ -332,6 +362,8 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     bool const clouds_enabled = cloud_settings_.enabled && settings_.clouds;
     std::vector<std::string> hdr_inputs{"frame.inputs", "frame.uniforms", "geometry.ready",
                                         "material.frame"};
+    if (scene->lights.size() > cluster_threshold)
+        hdr_inputs.emplace_back("light.clusters");
     if (water || (settings_.shadows && settings_.water_steps > 0 && scene->water_field))
         hdr_inputs.emplace_back("ray.scene");
     if (settings_.shadows)

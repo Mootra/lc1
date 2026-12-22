@@ -131,6 +131,7 @@ class Renderer {
     vk::Format depth_format_;
     GraphicsState main_state_;
     ShaderObject skin_shader_;
+    ShaderObject cluster_shader_;
     GraphicsShaders shaders_;
     GraphicsShaders water_shaders_;
     GraphicsState tone_map_state_{};

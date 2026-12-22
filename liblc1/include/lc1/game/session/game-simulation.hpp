@@ -88,6 +88,7 @@ class GameSimulation {
     using Deadline =
         std::chrono::time_point<std::chrono::steady_clock, std::chrono::duration<double>>;
     Deadline next_tick_{};
+    Deadline presentation_end_{};
     std::exception_ptr failure_;
     // Last: all state is initialized before the worker starts, and joined before teardown.
     std::jthread thread_;

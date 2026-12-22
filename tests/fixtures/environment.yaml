@@ -1,6 +1,7 @@
 - continents: [custom]
   environment:
     daylight: {color: [1, 1, 1], intensity: 8, sky_radiance: [1, 1, 1]}
+    moonlight: {color: [0.48, 0.63, 1], intensity: 0.055, sky_radiance: [0.008, 0.012, 0.022]}
     sky: {day: [0.5, 0.25, 0], twilight: [0, 0, 0], night: [0, 0, 0.125]}
     fog: {enabled: true, start: 4, end: 20, radiance: [0, 0, 0.5]}
   anchors: {Waterfall: [5, 0, 0]}

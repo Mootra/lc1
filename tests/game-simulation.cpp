@@ -188,6 +188,24 @@ void fixed_rate_and_messages()
               static_cast<double>(moving->tick) / settings.world.tick_rate,
           "accelerated time and physics use the same completed ticks");
     simulation.set_time_rate(1.F);
+    // A tick still being computed cannot have contributed to presentation yet.
+    auto before_publish = std::chrono::steady_clock::now();
+    auto const baseline = simulation.snapshot()->tick;
+    wait_for(simulation, [&](auto const &) {
+        auto const before_read = std::chrono::steady_clock::now();
+        auto const state = simulation.snapshot();
+        if (state->tick == baseline) {
+            before_publish = before_read;
+            return false;
+        }
+        auto const frame = simulation.presentation_snapshot();
+        std::chrono::duration<double> const elapsed =
+            std::chrono::steady_clock::now() - before_publish;
+        check(frame.simulation_seconds <=
+                  double(frame.tick - 1) / settings.world.tick_rate + elapsed.count() + 1e-6,
+              "interpolation starts when the completed tick becomes available");
+        return true;
+    });
     // Exercise the clock-to-alpha conversion, not just interpolate_world with a supplied alpha.
     wait_for(simulation, [&](auto const &) {
         auto const frame = simulation.presentation_snapshot();

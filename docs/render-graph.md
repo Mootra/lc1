@@ -19,16 +19,17 @@
 | pass | 输入 | 输出 |
 |---|---|---|
 | Frame uniforms | `frame.inputs` | `frame.uniforms` |
+| Light clusters（超过 10 盏灯） | `frame.uniforms` | `light.clusters`，每个 frame slot 独立持有 mask buffer，compute 写入后通过 barrier 供阴影 compute 和 HDR fragment 读取 |
 | Skinned geometry | `frame.inputs` | `geometry.ready` |
 | Ray-query scene | `frame.inputs`、`geometry.ready` | `ray.scene` |
 | Shadow frame preparation | `frame.inputs` | `shadow.frame`、`shadow.history` |
 | Shadow receivers | `frame.uniforms`、`geometry.ready`、`shadow.frame` | `shadow.receivers`、`scene.surface` |
-| Shadow visibility | `shadow.receivers`、`scene.surface`、`frame.uniforms`、`ray.scene`、`shadow.frame` | `shadow.raw_visibility` 覆盖 `shadow.receivers` |
+| Shadow visibility | `shadow.receivers`、`scene.surface`、`frame.uniforms`、`ray.scene`、`shadow.frame`，启用分簇时另读 `light.clusters` | `shadow.raw_visibility` 覆盖 `shadow.receivers` |
 | Temporal shadow resolve | `frame.inputs`、`shadow.raw_visibility`、`scene.surface`、`shadow.history`、`shadow.frame` | `shadow.temporal_visibility`、`shadow.temporal_surface` |
 | Spatial shadow filter | `shadow.temporal_visibility`、`scene.surface`、`frame.uniforms` | `shadow.filtered_visibility` 覆盖 `shadow.raw_visibility` |
 | Material preparation | `frame.inputs` | `material.frame` |
 | DDGI probes（启用 DDGI 时） | `frame.inputs`、`ray.scene`、`frame.uniforms`、`scene.surface`、`material.frame` | `ddgi.irradiance` |
-| HDR lighting（含世界文字与粒子） | `frame.inputs`、`frame.uniforms`、`shadow.filtered_visibility`、`material.frame`，水面可见时另读 `ray.scene`，启用 DDGI 时另读 `scene.surface` 和 `ddgi.irradiance` | `hdr.color`、`scene.depth` |
+| HDR lighting（含世界文字与粒子） | `frame.inputs`、`frame.uniforms`、`shadow.filtered_visibility`、`material.frame`，启用分簇时另读 `light.clusters`，水面可见时另读 `ray.scene`，启用 DDGI 时另读 `scene.surface` 和 `ddgi.irradiance` | `hdr.color`、`scene.depth` |
 | Cloud ray marching（可选） | `frame.inputs`、`scene.depth` | `cloud.result` |
 | Cloud composite（可选） | `hdr.color`、`scene.depth`、`cloud.result` | `hdr.cloud` |
 | Bloom（可选） | `hdr.color` 或 `hdr.cloud` | `bloom.color` |

@@ -105,7 +105,7 @@ void RayQueryShadows::add_passes(RenderGraph &graph, FrameResources &resources, 
     }
     graph.add_pass("Shadow frame preparation", {"frame.inputs"}, {"shadow.frame", "shadow.history"},
                    [this, &resources, extent, scene](CommandBuffer &cmd) {
-                       prepare_frame(cmd, resources, extent, scene->lights, scene->draws);
+                       prepare_frame(cmd, resources, extent, scene->shadow_lights(), scene->draws);
                    });
     graph.add_attachment_pass(
         "Shadow receivers", {"frame.uniforms", "geometry.ready", "shadow.frame"},
@@ -116,10 +116,12 @@ void RayQueryShadows::add_passes(RenderGraph &graph, FrameResources &resources, 
             cmd.bind_descriptor_heap(*resources.descriptor_heap);
             record_surface(cmd, resources, extent, scene->draws, stores[0], stores[1]);
         });
+    std::vector<std::string> inputs{"shadow.receivers", "scene.surface", "frame.uniforms",
+                                    "ray.scene", "shadow.frame"};
+    if (scene->lights.size() > cluster_threshold)
+        inputs.emplace_back("light.clusters");
     graph.add_in_place_pass(
-        "Shadow visibility",
-        {"shadow.receivers", "scene.surface", "frame.uniforms", "ray.scene", "shadow.frame"},
-        "shadow.receivers", "shadow.raw_visibility",
+        "Shadow visibility", std::move(inputs), "shadow.receivers", "shadow.raw_visibility",
         [this, &resources, extent](CommandBuffer &cmd) {
             auto const &image = *resources.shadow.visibility;
             auto &slot = resources.shadow.storage_index;
@@ -157,7 +159,7 @@ void RayQueryShadows::add_passes(RenderGraph &graph, FrameResources &resources, 
                    [this, &resources, extent, scene](CommandBuffer &cmd) {
                        cmd.bind_descriptor_heap(*resources.descriptor_heap);
                        resolve_history(cmd, resources, extent);
-                       finish_frame(scene->camera, scene->lights, scene->draws);
+                       finish_frame(scene->camera, scene->shadow_lights(), scene->draws);
                    });
     if (scene->graphics.shadow_filter)
         graph.add_in_place_pass("Spatial shadow filter",

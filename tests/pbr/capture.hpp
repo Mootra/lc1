@@ -25,7 +25,8 @@ capture(lc1::Device const &device, lc1::Renderer &renderer, lc1::FrameResources 
         vk::Extent2D extent = {.width = 65, .height = 65}, lc1::OutputSettings settings = {},
         vk::Format format = vk::Format::eR8G8B8A8Unorm, lc1::TextFrameInput text = {},
         double *gpu_ms = nullptr,
-        std::function<void(lc1::CommandBuffer &, lc1::GpuImage const &)> const &overlay = {});
+        std::function<void(lc1::CommandBuffer &, lc1::GpuImage const &)> const &overlay = {},
+        double *cpu_ms = nullptr);
 Capture capture(lc1::Device const &device, lc1::Renderer &renderer, lc1::FrameResources &frame,
                 lc1::scene::FpsCamera &camera, std::span<lc1::scene::Light const> lights,
                 std::span<lc1::scene::Model const> draws,

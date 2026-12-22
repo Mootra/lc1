@@ -160,10 +160,10 @@ void ParticleSystem::begin_frame(float delta_seconds)
 }
 
 scene::Light ParticleSystem::emit_torch(TorchEmitter &emitter, std::uint32_t keyid,
-                                        glm::mat4 const &transform)
+                                        glm::mat4 const &transform, float density)
 {
     auto const &def = effects_.torch;
-    auto const emission_rate = def.emission_rate;
+    auto const emission_rate = def.emission_rate * density;
     auto const delta_seconds = delta_seconds_;
     auto const tip = glm::vec3{transform * glm::vec4{def.tip, 1}};
     if (!emitter.burning) {

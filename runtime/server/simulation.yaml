@@ -1,6 +1,6 @@
 world:
   # Ticks per simulation second. Game speed scales the entire world.
-  tick_rate: 60
+  tick_rate: 15
   time_scale: 1.0
 
 physics:

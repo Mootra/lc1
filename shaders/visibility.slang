@@ -60,7 +60,9 @@ ShadowOutput surfaceMain(VSOutput input)
 {
     float3 normal = input.world_normal * rsqrt(max(dot(input.world_normal, input.world_normal), 1e-8));
     ShadowOutput output;
-    output.visibility = uint4(asuint(normal), (pass_data.surface_id << 16) | pass_data.moving);
+    // Fragment SV_Position.w is reciprocal clip W. Bits 1..5 are free until traceMain.
+    uint slice = cluster_slice(rcp(input.pos.w));
+    output.visibility = uint4(asuint(normal), (pass_data.surface_id << 16) | (slice << 1) | pass_data.moving);
     output.surface = float4(input.world_position, pack_normal(normal));
     return output;
 }

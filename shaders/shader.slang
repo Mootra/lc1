@@ -50,6 +50,7 @@ struct VSInput {
 
 struct VSOutput {
     float4 pos : SV_Position;
+    float3 clip_xyw;
     float3 world_position;
     float2 uv;
     float3 color;
@@ -83,6 +84,7 @@ VSOutput vertMain(VSInput input)
                            camera.view[2] * world_position.z + camera.view[3] * world_position.w;
     output.pos = camera.proj[0] * view_position.x + camera.proj[1] * view_position.y +
                  camera.proj[2] * view_position.z + camera.proj[3] * view_position.w;
+    output.clip_xyw = output.pos.xyw;
     output.world_position = world_position.xyz;
     output.uv = input.uv;
     output.color = input.color;
@@ -241,43 +243,58 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
         float sky_fraction = 0.5 * (1.0 + normal.y);
         color += frame_buffer.sky_radiance.rgb * sky_fraction * base_color * (1.0 - metallic);
     }
-    for (uint i = 0; i < min(lights.count, 10u); ++i) {
-        // Read fields before passing the light by value: nested arrays read
-        // through a heap ConstantBuffer are mishandled; see docs/external-defects.md.
-        Light light;
-        light.position = lights.lights[i].position;
-        light.type = lights.lights[i].type;
-        light.direction = lights.lights[i].direction;
-        light.radius = lights.lights[i].radius;
-        light.color = lights.lights[i].color;
-        light.intensity = lights.lights[i].intensity;
-        light.spot_angles = lights.lights[i].spot_angles;
-        light.shadow_sample_count = lights.lights[i].shadow_sample_count;
-        light.range = lights.lights[i].range;
-        LightSample sample = sample_light(light, input.world_position);
-        float n_dot_l = saturate(dot(normal, sample.direction));
-        // Visibility uses the unperturbed normal. Do not let a normal map light
-        // the back of that surface using a skipped/default-white shadow value.
-        if (!any(sample.radiance > 0.0) || n_dot_l <= 0.0 ||
-            dot(surface_normal, sample.direction) <= 0.0 ||
-            dot(facing_normal, view_direction) <= 0.0)
-            continue;
+    bool clustered = uint64_t(lights.clusters) != 0;
+    uint cell = 0;
+    if (clustered) {
+        float depth = input.clip_xyw.z;
+        float2 uv = input.clip_xyw.xy / depth * 0.5 + 0.5;
+        cell = cluster_index(uint3(cluster_tile(uv), cluster_slice(depth)));
+    }
+    for (uint base = 0; base < lights.count; base += 32) {
+        uint mask = 0xffffffffu >> (32 - min(32u, lights.count - base));
+        if (clustered)
+            mask = lights.clusters[cell + (base / 32) * cluster_dim.x * cluster_dim.y * cluster_dim.z];
+        while (mask != 0) {
+            uint i = base + firstbitlow(mask);
+            mask &= mask - 1;
+            // Read fields before passing the light by value: nested arrays read
+            // through a heap ConstantBuffer are mishandled; see docs/external-defects.md.
+            Light light;
+            light.position = lights.lights[i].position;
+            light.type = lights.lights[i].type;
+            light.direction = lights.lights[i].direction;
+            light.radius = lights.lights[i].radius;
+            light.color = lights.lights[i].color;
+            light.intensity = lights.lights[i].intensity;
+            light.spot_angles = lights.lights[i].spot_angles;
+            light.shadow_sample_count = lights.lights[i].shadow_sample_count;
+            light.range = lights.lights[i].range;
+            LightSample sample = sample_light(light, input.world_position);
+            float n_dot_l = saturate(dot(normal, sample.direction));
+            // Visibility uses the unperturbed normal. Do not let a normal map light
+            // the back of that surface using a skipped/default-white shadow value.
+            if (!any(sample.radiance > 0.0) || n_dot_l <= 0.0 ||
+                dot(surface_normal, sample.direction) <= 0.0 ||
+                dot(facing_normal, view_direction) <= 0.0)
+                continue;
 
+            float shadow = i < lights.shadow_count ? unpack_visibility(visibility, i) : 1.0;
 #ifdef LC1_WATER
-        // Direct highlights belong at the interface, outside the absorbing path.
-        float3 brdf = evaluate_pbr(float3(0.02037), 1, roughness, normal, view_direction, sample.direction);
-        glints += unpack_visibility(visibility, i) * sample.radiance * brdf * n_dot_l;
-        color += unpack_visibility(visibility, i) * sample.radiance * base_color * (n_dot_l / pi);
+            // Direct highlights belong at the interface, outside the absorbing path.
+            float3 brdf = evaluate_pbr(float3(0.02037), 1, roughness, normal, view_direction, sample.direction);
+            glints += shadow * sample.radiance * brdf * n_dot_l;
+            color += shadow * sample.radiance * base_color * (n_dot_l / pi);
 #else
-        float3 brdf =
-            evaluate_pbr(base_color, metallic, roughness, normal, view_direction, sample.direction);
-        float direct = unpack_visibility(visibility, i) * n_dot_l;
-        if (bed_motion.z > 0 && light.type == 0 && direct > 0)
-            direct *= bed_focus(input.world_position, sample.direction, bed_motion.z,
-                                frame_buffer.water_detail.z, bed_motion.xy, frame_buffer.water_optics.z,
-                                frame_buffer.water_detail.x);
-        color += direct * sample.radiance * brdf;
+            float3 brdf =
+                evaluate_pbr(base_color, metallic, roughness, normal, view_direction, sample.direction);
+            float direct = shadow * n_dot_l;
+            if (bed_motion.z > 0 && light.type == 0 && direct > 0)
+                direct *= bed_focus(input.world_position, sample.direction, bed_motion.z,
+                                    frame_buffer.water_detail.z, bed_motion.xy, frame_buffer.water_optics.z,
+                                    frame_buffer.water_detail.x);
+            color += direct * sample.radiance * brdf;
 #endif
+        }
     }
 
 #ifdef LC1_WATER

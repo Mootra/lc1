@@ -12,7 +12,7 @@ float3 in_water(float3 origin, float3 direction, float distance, float3 incoming
     float3 result = incoming * transmission;
     if (sigma <= 0 || distance <= 0) return result;
     ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[frame.lights_index];
-    for (uint l = 0; l < min(lights.count, 10u); ++l) {
+    for (uint l = 0; l < lights.count; ++l) {
         if (lights.lights[l].type != 0 || lights.lights[l].intensity <= 0) continue;
         float3 sun = -lights.lights[l].direction;
         if (sun.y <= 0) continue;

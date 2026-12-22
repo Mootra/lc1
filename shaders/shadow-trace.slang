@@ -36,7 +36,17 @@ void traceMain(uint3 id : SV_DispatchThreadID)
     ConstantBuffer<TemporalShadowData> temporal = ResourceDescriptorHeap[pass_data.temporal];
     RaytracingAccelerationStructure shadow_scene = RaytracingAccelerationStructure(pass_data.scene);
     uint4 visibility = uint4(0xffffffffu);
-    for (uint i = 0; i < min(lights.count, 10u); ++i) {
+    // Shadow slots occupy the first mask word. Preserve slot IDs in the packed output.
+    uint mask = (1u << lights.shadow_count) - 1u;
+    if (uint64_t(lights.clusters) != 0) {
+        float2 uv = (float2(pixel) + 0.5) / float2(width, height);
+        uv.y = 1.0 - uv.y; // Negative viewport height.
+        uint slice = (receiver.w >> 1) & 31u;
+        mask &= lights.clusters[cluster_index(uint3(cluster_tile(uv), slice))];
+    }
+    while (mask != 0) {
+        uint i = firstbitlow(mask);
+        mask &= mask - 1;
         // Read fields before passing the light by value: nested arrays read
         // through a heap ConstantBuffer are mishandled; see docs/external-defects.md.
         Light light;
@@ -50,8 +60,16 @@ void traceMain(uint3 id : SV_DispatchThreadID)
         light.shadow_sample_count = lights.lights[i].shadow_sample_count;
         light.range = lights.lights[i].range;
         LightSample sample = sample_light(light, position);
-        if (!any(sample.radiance > 0.0) || dot(normal, sample.direction) <= 0.0)
+        float cosine = dot(normal, sample.direction);
+        if (!any(sample.radiance > 0.0) || cosine <= 0.0)
             continue;
+        // Keep one unbiased disk sample for dim receivers. Bright, front-facing
+        // surfaces get the full authored budget, including saturated torch colors.
+        if (light.type == 3 && light.shadow_sample_count > 1) {
+            float peak = max(sample.radiance.r, max(sample.radiance.g, sample.radiance.b));
+            float importance = saturate(peak * cosine);
+            light.shadow_sample_count = 1u + uint(importance * (light.shadow_sample_count - 1u) + 0.5);
+        }
         float value =
             shadow_visibility(shadow_scene, position, normal, light, sample.direction,
                               pixel, i, temporal.frame_info.y);

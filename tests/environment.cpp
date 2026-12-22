@@ -48,12 +48,15 @@ void clock_and_overrides(std::filesystem::path const &path)
     lc1::scene::SceneLight sun{};
     environment.fog_settings().enabled = false;
     environment.update(0, 720, {3, 0, 5}, sun, scene);
-    check(scene.sky()->elapsed_seconds == 720 && !sun.enabled && !scene.fog() &&
-              scene.diffuse_gi()->sky_radiance == glm::vec3{0},
-          "midnight snapshot turns off daylight and supplies absolute sky time");
+    check(scene.sky()->elapsed_seconds == 720 && sun.enabled && !scene.fog() &&
+              sun.parameters.direction.y < 0 && sun.parameters.intensity == 0.055F &&
+              scene.diffuse_gi()->sky_radiance == glm::vec3{0.008F, 0.012F, 0.022F} &&
+              environment.torch_strength() == 1,
+          "midnight supplies cool moonlight and lights wall torches");
     sun.enabled = true;
     environment.update(12, 1440, {3, 0, 5}, sun, scene);
-    check(sun.enabled && scene.sky()->elapsed_seconds == 1440, "noon snapshot restores daylight");
+    check(sun.enabled && environment.torch_strength() == 0 && scene.sky()->elapsed_seconds == 1440,
+          "noon snapshot restores daylight");
     sun.enabled = false;
     environment.update(12, 1440, {3, 0, 5}, sun, scene);
     check(!sun.enabled && scene.diffuse_gi()->sky_radiance == glm::vec3{0},

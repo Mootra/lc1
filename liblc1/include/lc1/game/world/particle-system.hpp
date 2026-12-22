@@ -83,7 +83,8 @@ class ParticleSystem {
     void spring(glm::vec3 position);
     void rapids(std::span<glm::vec3 const> points, glm::vec3 observer);
     void precipitation(glm::vec3 position, Continent const &continent, bool snow);
-    scene::Light emit_torch(TorchEmitter &emitter, std::uint32_t keyid, glm::mat4 const &transform);
+    scene::Light emit_torch(TorchEmitter &emitter, std::uint32_t keyid, glm::mat4 const &transform,
+                            float density = 1.F);
     void submit(scene::Scene &scene, std::span<EffectPlacement const> placements);
 
   private:

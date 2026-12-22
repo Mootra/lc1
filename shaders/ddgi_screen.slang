@@ -34,6 +34,9 @@ float3 ddgi_screen_irradiance(uint data_index, float2 pixel, float3 position, fl
         sum += irradiance.rgb * weight;
         weight_sum += weight;
     }
-    return weight_sum > 1e-5 ? sum / weight_sum : (ddgi_irradiance(data_index, position, normal, normal) +
-                                                       ddgi_cached_near_emission(data_index, position, normal));
+    [branch]
+    if (weight_sum > 1e-5)
+        return sum / weight_sum;
+    return ddgi_irradiance(data_index, position, normal, normal) +
+           ddgi_cached_near_emission(data_index, position, normal);
 }

@@ -66,6 +66,9 @@ struct EnvironmentDefinition {
     std::vector<SoundEmitterDefinition> sounds;
     std::vector<EffectPlacement> effects;
 
+    Daylight moonlight{};
+    std::vector<std::string> wall_torches{};
+
     static EnvironmentDefinition load(std::filesystem::path const &path,
                                       Continent const &continent);
 };
@@ -76,6 +79,8 @@ class Environment {
 
     EnvironmentDefinition const &definition() const { return definition_; }
 
+    float torch_strength() const { return torch_strength_; }
+
     FogSettings &fog_settings() { return fog_; }
 
     // The caller applies the current light filter before each update.
@@ -85,5 +90,6 @@ class Environment {
   private:
     EnvironmentDefinition const definition_;
     FogSettings fog_;
+    float torch_strength_ = 0;
 };
 } // namespace lc1

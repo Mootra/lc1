@@ -62,9 +62,22 @@ void FrameResources::upload_uniforms(Device const &device, FrameScene const &sce
     };
     camera_buffer.upload(std::as_bytes(std::span{&camera, 1}));
 
-    LightsData lights{.count = static_cast<std::uint32_t>(scene.lights.size()), .lights = {}};
+    LightsData lights{.count = static_cast<std::uint32_t>(scene.lights.size()),
+                      .shadow_count = static_cast<std::uint32_t>(scene.shadow_lights().size()),
+                      .lights = {}};
+    if (lights.count > cluster_threshold) {
+        if (!cluster_masks)
+            cluster_masks.emplace(device,
+                                  cluster_columns * cluster_rows * cluster_slices *
+                                      (max_num_lights / 32) * sizeof(std::uint32_t),
+                                  vk::BufferUsageFlagBits2::eStorageBuffer |
+                                      vk::BufferUsageFlagBits2::eShaderDeviceAddress);
+        lights.clusters = cluster_masks->device_address();
+    }
     std::ranges::copy(scene.lights, lights.lights.begin());
-    lights_buffer.upload(std::as_bytes(std::span{&lights, 1}));
+    lights_buffer.upload(
+        std::as_bytes(std::span{&lights, 1})
+            .first(offsetof(LightsData, lights) + scene.lights.size() * sizeof(scene::Light)));
 
     if (scene.water_field && uploaded_field != scene.water_field) {
         auto bytes = std::as_bytes(std::span(scene.water_field->cells));

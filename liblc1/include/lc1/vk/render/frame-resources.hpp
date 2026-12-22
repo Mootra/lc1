@@ -185,6 +185,7 @@ struct FrameResources {
 
     GpuBuffer camera_buffer;
     GpuBuffer lights_buffer;
+    std::optional<GpuBuffer> cluster_masks;
     GpuBuffer temporal_buffer;
     GpuBuffer tone_map_buffer;
     // Cloud layer parameters; rebuilt every frame the cloud pass runs.

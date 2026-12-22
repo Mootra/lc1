@@ -7,14 +7,18 @@
 
 `liblc1/include/lc1/scene/lights/sphere-light.hpp` 提供球心 `position`、半径 `radius`、光色、强度和
 `shadow_sample_count`，类型默认每像素每帧 1 条射线，示例参数在 `liblc1/src/game/session/game-session.cpp` 中设置。
-阴影采样数限制在 1–32；半径为零只发射一条射线，恢复点光硬阴影。
+每盏球形光的采样上限 N 由 `shadow_sample_count` 和画质设置共同限制在 1–32。半径为零时只发射一条射线。
+Shadow visibility 跳过无贡献和背光的接收点。其余接收点按入射光估算额外射线的收益，
+取衰减后 RGB 的最大分量乘以几何法线与入射方向的余弦，限制在 [0, 1] 得到权重 w。
+每像素每灯采样数为 `1 + floor(w × (N - 1) + 0.5)`。亮部保留更多采样，
+暗部至少保留一次圆盘采样。预算随接收点变化，不限制整帧射线总数。
 局部光源的 `range` 和边缘衰减见[光照](lighting.md)。`radius` 只表示光源大小与阴影采样范围。
 
 对每个着色点，根据指向光心的方向构造正交基 T、B。在光心的朝向接收点的圆盘上取点：
 
 ```text
 sample_position = center + radius * (T * disk.x + B * disk.y)
-visibility = 未被遮挡的射线数 / shadow_sample_count
+visibility = 未被遮挡的射线数 / 实际采样数
 ```
 
 圆盘半径使用面积分层与平方根映射，角度使用随机采样，避免采样挤在圆心。
@@ -31,8 +35,10 @@ visibility = 未被遮挡的射线数 / shadow_sample_count
 
 1. Shadow receivers 用独立单采样深度附件和 LESS 保留最近的不透明表面。共面时先到的 primitive 胜出。
    `scene.surface` 保存世界位置和 packed normal，供 DDGI 和历史过滤读取。
-   第二个 RGBA32Uint attachment 的 xyz 保存完整法线的 float bits，w 保存高 16 位 surface ID 和低位 moving 标志。
+   第二个 RGBA32Uint attachment 的 xyz 保存完整法线的 float bits，w 的高 16 位保存 surface ID，bit 0 保存 moving 标志，bit 1–5 暂存由 reciprocal clip W 算出的深度层。
 2. Shadow visibility 使用 8×8 Compute Shader，每个 thread 只读写自己的 pixel。背景保留全亮 clear value。
+   启用 [Clustered Forward+](lighting.md#clustered-forward) 时，按像素中心、负高度 viewport 和深度层定位 cluster，
+   将首个 mask word 与阴影槽位取交集，保留原始槽位编号。未命中的槽位保持全亮。
    阴影 ray bias 使用完整法线。每盏灯的可见度量化为 8 位，十盏灯和表面元数据原地写回同一张图。
    Ray Query 每个接收像素只执行一组，和 MSAA sample count、fragment helper、overdraw 无关。
 3. Temporal resolve 重投影、拒绝无效历史并限制历史值。可选 Spatial filter 在所有 raw visibility 读取完成后复用原图。
@@ -49,7 +55,7 @@ visibility = 未被遮挡的射线数 / shadow_sample_count
 3×3 邻域的可见度范围内，减轻移动遮挡物留下的阴影尾迹。
 
 历史长度逐帧增加到 32，之后以 1/32 的当前帧权重滚动更新。初次显示、窗口尺寸变化、
-灯光参数/数量变化和场景拓扑变化会使历史失效。移动接收物体不复用历史，
+参与阴影的光源参数、顺序、数量变化或场景拓扑变化会使历史失效。仅参与照明的光源不占用 visibility 通道，也不参与历史比较。移动接收物体不复用历史，
 静态表面上的移动投影由邻域限制响应；这不是物体运动矢量重投影。
 因此移动物体、新露出的表面仍可能暂时带噪，快速变化的半影也可能有短暂拖影。
 半影需要几帧到几十帧收敛，8 位可见度缓存也带来量化误差。

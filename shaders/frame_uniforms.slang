@@ -73,5 +73,22 @@ float2 water_vertex(float4 *samples, uint pitch, uint layer, uint layers, float 
 
 struct LightsData {
     uint count;
-    Light lights[10];
+    uint shadow_count;
+    uint *clusters;
+    Light lights[256];
 };
+
+// Two logarithmic slices per octave. First and last extend to the camera and infinity.
+static const uint3 cluster_dim = uint3(16, 9, 24);
+uint cluster_slice(float depth)
+{
+    return uint(clamp(log2(depth) * 2 + 4, 0.0, float(cluster_dim.z - 1)));
+}
+uint2 cluster_tile(float2 uv)
+{
+    return min(uint2(saturate(uv) * cluster_dim.xy), cluster_dim.xy - 1);
+}
+uint cluster_index(uint3 cell)
+{
+    return (cell.z * cluster_dim.y + cell.y) * cluster_dim.x + cell.x;
+}

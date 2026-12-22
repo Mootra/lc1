@@ -87,11 +87,17 @@ static_assert(sizeof(CameraData) == 176 && offsetof(CameraData, position) == 128
 static_assert(sizeof(ObjectData) == 160 && offsetof(ObjectData, water_address) == 128 &&
               offsetof(ObjectData, normal_transform) == 64);
 
-constexpr auto max_num_lights = 10U;
+constexpr auto max_num_lights = 256U;
+constexpr auto max_shadow_lights = 10U; // Packed visibility channels.
+constexpr auto cluster_threshold = 10U;
+constexpr auto cluster_columns = 16U, cluster_rows = 9U, cluster_slices = 24U;
 
 struct LightsData {
     std::uint32_t count{};
+    std::uint32_t shadow_count{};
+    std::uint64_t clusters{};
     std::array<scene::Light, max_num_lights> lights;
 };
 
+static_assert(offsetof(LightsData, lights) == 16);
 } // namespace lc1

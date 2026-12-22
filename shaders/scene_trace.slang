@@ -100,7 +100,7 @@ float4 trace_scene(uint64_t address, DdgiGeometry *meshes, uint lights_index,
     }
     ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[lights_index];
     float bias = max(0.002, max(max(abs(position.x), abs(position.y)), abs(position.z)) * 2e-6);
-    for (uint i = 0; i < min(lights.count, 10u); ++i) {
+    for (uint i = 0; i < lights.count; ++i) {
         Light light;
         light.position = lights.lights[i].position;
         light.type = lights.lights[i].type;
@@ -116,7 +116,7 @@ float4 trace_scene(uint64_t address, DdgiGeometry *meshes, uint lights_index,
         if (cosine <= 0.0 || dot(geometric_normal, sample.direction) <= 0.0 || !any(sample.radiance > 0.0))
             continue;
         float max_distance = light.type == 0 ? 1e7 : max(length(light.position - position) - bias, 0.0);
-        float visibility = shadows ? trace_shadow_visibility(scene, position + geometric_normal * bias,
+        float visibility = shadows && i < lights.shadow_count ? trace_shadow_visibility(scene, position + geometric_normal * bias,
                                                    sample.direction, max_distance) : 1.0;
         float focus = 1.0;
         float depth = origin.y - position.y;

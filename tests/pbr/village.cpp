@@ -166,6 +166,19 @@ void village_test(lc1::Device const &device)
         save_capture(image, std::format("artifacts/village-{}.ppm", view++));
         std::cout << "Village view GPU ms: " << gpu_ms << '\n';
     }
+    state.world_hours = 24;
+    presentation.update(0.1F, {});
+    check(presentation.scene().lights().size() > environment.lights.size() + 1,
+          "wall torches join the moon and permanent lights at midnight");
+    camera.set_position({-1, 2, 83});
+    camera.look_at({-7, 2, 90});
+    camera.set_fov_y(65);
+    Capture night;
+    for (int i = 0; i < 12; ++i)
+        night = capture(device, renderer, frame, camera, presentation.scene(),
+                        {.width = 1200, .height = 800}, presentation.output(),
+                        vk::Format::eR8G8B8A8Unorm);
+    save_capture(night, "artifacts/village-night.ppm");
     device.wait_idle();
 }
 } // namespace tests::pbr

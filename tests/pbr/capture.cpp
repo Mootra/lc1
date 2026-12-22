@@ -2,6 +2,7 @@
 #include "lc1/vk/resources/one-time-submit.hpp"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -20,7 +21,8 @@ Capture capture(lc1::Device const &device, lc1::Renderer &renderer, lc1::FrameRe
                 lc1::scene::FpsCamera &camera, lc1::scene::Scene const &scene, vk::Extent2D extent,
                 lc1::OutputSettings settings, vk::Format format, lc1::TextFrameInput text,
                 double *gpu_ms,
-                std::function<void(lc1::CommandBuffer &, lc1::GpuImage const &)> const &overlay)
+                std::function<void(lc1::CommandBuffer &, lc1::GpuImage const &)> const &overlay,
+                double *cpu_ms)
 {
     std::optional<vk::raii::QueryPool> timing;
     if (gpu_ms)
@@ -53,7 +55,12 @@ Capture capture(lc1::Device const &device, lc1::Renderer &renderer, lc1::FrameRe
             commands.resetQueryPool(**timing, 0, 2);
             commands.writeTimestamp2(vk::PipelineStageFlagBits2::eTopOfPipe, **timing, 0);
         }
+        auto const start = std::chrono::steady_clock::now();
         renderer.record(wrapped, frame, {&output.view(), extent}, scene, camera, settings, text);
+        if (cpu_ms)
+            *cpu_ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                    .count();
         if (overlay)
             overlay(wrapped, output);
         if (timing)

@@ -1,12 +1,14 @@
 #include "lc1/game/world/world-presentation.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
+#include "lc1/game/resources/catalog.hpp"
 #include "lc1/image.hpp"
 #include "lc1/scene/lights/directional-light.hpp"
 #include "lc1/text/utf8.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
 #include <limits>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -95,6 +97,22 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
     for (auto const &light : environment_.definition().lights)
         lights_.push_back(scene_.add_light(light));
 
+    for (std::uint32_t i = 0; i < continent.foundations().size(); ++i) {
+        auto const &f = continent.foundations()[i];
+        if (!std::ranges::contains(environment_.definition().wall_torches, f.appearance.model))
+            continue;
+        auto const center = (f.bounds.min + f.bounds.max) * .5F;
+        auto const depth = (f.bounds.max - f.bounds.min)[f.appearance.quarter_turns % 2 ? 0 : 1];
+        auto mount = glm::translate(glm::mat4{1}, glm::vec3{center.x, f.bottom, center.y});
+        mount = glm::rotate(mount, f.appearance.quarter_turns * glm::half_pi<float>(),
+                            glm::vec3{0, 1, 0});
+        // Sink the foot into the wall beside the door and lean the flame out over the lane.
+        mount = glm::translate(mount, glm::vec3{1.3F, 1.95F, depth * .5F + .08F});
+        auto model = items_.model(game::torch.keyid);
+        model.state.world_transform = glm::rotate(mount, .85F, glm::vec3{1, 0, 0});
+        wall_torches_.push_back({i + 1, scene_.add_model(std::move(model)), scene_.add_light({})});
+    }
+
     for (auto const &draw : continent_view_.draw_items())
         terrain_models_.push_back(scene_.add_model(draw));
 
@@ -170,6 +188,24 @@ bool WorldPresentation::update_scene(float delta_seconds, WorldPresentationInput
             particles_.spring(spring);
     }
     characters_.update_lights(particles_, lighting_mode_);
+    auto const strength = environment_.torch_strength();
+    for (auto &torch : wall_torches_) {
+        torch.light->enabled = false;
+        auto &state = torch.model->state;
+        auto const distance = glm::distance(position, glm::vec3{state.world_transform[3]});
+        state.visible = distance < 100.F && !world_->terrain.collapsed(torch.building);
+        if (!state.visible || strength == 0) {
+            torch.emitter.particles.clear();
+            torch.emitter.burning = false;
+            continue;
+        }
+        // A fixed flame needs far fewer particles than a swinging hand torch.
+        auto &light = torch.light->parameters;
+        light = particles_.emit_torch(torch.emitter, torch.building, state.world_transform, .035F);
+        light.intensity *= strength;
+        light.range = 16.F;
+        select(*torch.light);
+    }
     particles_.submit(scene_, environment_.definition().effects);
     return settled;
 }

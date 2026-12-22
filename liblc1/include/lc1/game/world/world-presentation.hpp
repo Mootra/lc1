@@ -120,6 +120,15 @@ class WorldPresentation {
     CharacterPresentation characters_;
     // Required scene-owned borrows, valid until scene_ is destroyed.
     std::vector<scene::SceneLight *> lights_;
+
+    struct WallTorch {
+        std::uint32_t building;
+        scene::Model *model;
+        scene::SceneLight *light;
+        TorchEmitter emitter{};
+    };
+
+    std::vector<WallTorch> wall_torches_;
     OutputSettings output_;
     std::size_t lighting_mode_ = 0;
     int grass_density_ = 4;

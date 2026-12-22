@@ -10,9 +10,105 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <glm/gtc/matrix_transform.hpp>
+#include <iostream>
 #include <limits>
 
 namespace tests::pbr {
+namespace {
+lc1::scene::GpuModel make_test_plane(lc1::Device const &device)
+{
+    std::array const vertices{
+        lc1::Vertex{.position = {-10, -10, 0}, .normal = {0, 0, 1}, .uv = {0, 0}},
+        lc1::Vertex{.position = {10, -10, 0}, .normal = {0, 0, 1}, .uv = {1, 0}},
+        lc1::Vertex{.position = {10, 10, 0}, .normal = {0, 0, 1}, .uv = {1, 1}},
+        lc1::Vertex{.position = {-10, 10, 0}, .normal = {0, 0, 1}, .uv = {0, 1}}};
+    std::array<std::uint32_t, 6> const indices{0, 1, 2, 0, 2, 3};
+    return lc1::scene::GpuModel{lc1::GpuMesh{device, std::span<lc1::Vertex const>{vertices},
+                                             std::span<std::uint32_t const>{indices}}};
+}
+} // namespace
+
+void cluster_test(lc1::Device const &device)
+{
+    lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e1};
+    auto frame = renderer.make_frame_resources(2);
+    lc1::scene::FpsCamera camera;
+    camera.set_position({0, 0, 4});
+    camera.look_at({0, 0, 0});
+    camera.set_zfar(1000.0F);
+    auto mesh = make_test_plane(device);
+
+    lc1::MaterialInfo material;
+    material.parameters.metallic_factor = 0;
+    lc1::scene::Scene scene;
+    scene.add_model({.asset = &mesh, .material = &material});
+    // Fill the shadow prefix with lights that cannot reach the plane. The sole
+    // contributor must survive both the budget boundary and a partial final mask.
+    auto *source = scene.add_light({.position = {0, 0, 1}, .type = 1, .range = 2});
+    auto const reference = capture(device, renderer, frame, camera, scene);
+    check(reference.center().r > .01F, "reference light reaches the plane");
+    std::vector<lc1::scene::SceneLight *> padding;
+    for (unsigned i = 0; i < 32; ++i)
+        padding.push_back(scene.add_light({.position = {0, 0, 3}, .type = 1, .range = .5F}));
+    auto const clustered = capture(device, renderer, frame, camera, scene);
+    for (std::size_t i = 0; i < reference.hdr.size(); ++i)
+        near(clustered.hdr[i].r, reference.hdr[i].r, "non-shadowed clustered contribution");
+    // Move padding behind the camera so the real light owns shadow slot zero.
+    // An off-centre blocker exercises viewport Y inversion and mask lookup.
+    for (auto *light : padding)
+        light->parameters.position.z = 10;
+    auto *blocker = scene.add_model({.asset = &mesh, .material = &material});
+    blocker->state.world_transform =
+        glm::scale(glm::translate(glm::mat4{1}, glm::vec3{.35F, 1.1F, .35F}), glm::vec3{.009F});
+    source->parameters = {.position = {.7F, 1.1F, .7F},
+                          .type = 3,
+                          .radius = .12F,
+                          .intensity = .02F,
+                          .shadow_sample_count = 8,
+                          .range = 1.3F};
+    auto shadow = [&](float intensity, unsigned samples) {
+        renderer.reset_history();
+        source->parameters.intensity = intensity;
+        source->parameters.shadow_sample_count = samples;
+        return capture(device, renderer, frame, camera, scene, {129, 129});
+    };
+    auto const dim = shadow(.02F, 8);
+    check(dim.hdr == shadow(.02F, 1).hdr, "dim receivers use one disk sample");
+    auto const bright = shadow(4, 8);
+    check(bright.hdr != shadow(4, 1).hdr, "bright penumbra retains additional samples");
+    for (auto *light : padding)
+        scene.remove_light(light);
+    check(bright.hdr == shadow(4, 8).hdr, "clustered shadows match a single light");
+    scene.remove_model(blocker);
+    scene.remove_light(source);
+    unsigned added = 0;
+    for (unsigned count : {10U, 64U, 256U}) {
+        for (; added < count; ++added) {
+            float const x = (static_cast<int>((added * 7) % 16) - 8) * .35F;
+            float const y = (static_cast<int>((added * 13 / 16) % 16) - 8) * .22F;
+            scene.add_light(
+                {.position = {x, y, .32F}, .type = 1, .intensity = .08F, .range = .72F});
+        }
+        std::vector<double> cpu, gpu;
+        for (int i = 0; i < 24; ++i) {
+            double record_ms, gpu_ms;
+            auto image = capture(device, renderer, frame, camera, scene, {1200, 800}, {},
+                                 vk::Format::eR8G8B8A8Unorm, {}, &gpu_ms, {}, &record_ms);
+            if (i >= 5) {
+                cpu.push_back(record_ms);
+                gpu.push_back(gpu_ms);
+            }
+            if (i == 23)
+                save_capture(image, std::format("artifacts/cluster-{}.ppm", count));
+        }
+        std::ranges::sort(cpu);
+        std::ranges::sort(gpu);
+        std::cout << std::format("{} lights CPU record {:.4f} GPU {:.4f} ms", count, cpu[9], gpu[9])
+                  << std::endl;
+    }
+}
+
 void material_tests(lc1::Device const &device, vk::SampleCountFlagBits samples)
 {
     lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, samples};
@@ -21,14 +117,7 @@ void material_tests(lc1::Device const &device, vk::SampleCountFlagBits samples)
     camera.set_position({0, 0, 4});
     camera.look_at({0, 0, 0});
     camera.set_zfar(1000.0F);
-    std::array const vertices{
-        lc1::Vertex{.position = {-10, -10, 0}, .normal = {0, 0, 1}, .uv = {0, 0}},
-        lc1::Vertex{.position = {10, -10, 0}, .normal = {0, 0, 1}, .uv = {1, 0}},
-        lc1::Vertex{.position = {10, 10, 0}, .normal = {0, 0, 1}, .uv = {1, 1}},
-        lc1::Vertex{.position = {-10, 10, 0}, .normal = {0, 0, 1}, .uv = {0, 1}}};
-    std::array<std::uint32_t, 6> const indices{0, 1, 2, 0, 2, 3};
-    lc1::scene::GpuModel mesh{lc1::GpuMesh{device, std::span<lc1::Vertex const>{vertices},
-                                           std::span<std::uint32_t const>{indices}}};
+    auto mesh = make_test_plane(device);
     auto const sun = lc1::scene::to_light(
         lc1::scene::DirectionalLight{.base = {.intensity = 1}, .direction = {0, 0, -1}});
     std::array lights{sun};
