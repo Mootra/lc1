@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <format>
 #include <limits>
 #include <spdlog/spdlog.h>
 
@@ -30,10 +29,8 @@ std::u32string font_codepoints(WorldSnapshot const &world, DialogCatalog const &
     auto const append = [&codepoints](std::string_view name) {
         codepoints.append(text::decode_utf8(name));
     };
-    for (auto const &character : world.characters) {
+    for (auto const &character : world.characters)
         append(character.name);
-        append(character.faction);
-    }
     for (auto const &label : continent.labels())
         append(label.text);
     return codepoints;
@@ -162,30 +159,18 @@ std::vector<WorldTextItem> WorldPresentation::world_labels(scene::FpsCamera cons
                               .color = label_color,
                               .normal = camera.position() - label.position});
 
-    auto const &local = world_->player(observer_);
+    auto const local_id = world_->player(observer_).keyid;
     for (auto const &character : world_->characters) {
-        // Avoid covering a crowded street with overlapping labels.
-        float const distance = glm::distance(local.pose.position(), character.pose.position());
-        if (distance > 12.F && character.speech.empty())
+        if (character.speech.empty() || character.keyid == local_id ||
+            character.dialog_partner == local_id)
             continue;
         auto const center =
-            character.pose.position() + glm::vec3{0, character.pose.body.height + 0.5F, 0};
-        labels.push_back({.text = distance <= 4.F
-                                      ? std::format("{} from {}", character.name, character.faction)
-                                      : character.name,
+            character.pose.position() + glm::vec3{0, character.pose.body.height + 1.F, 0};
+        labels.push_back({.text = character.speech,
                           .center = center,
-                          .line_height = 0.3F,
+                          .line_height = 0.25F,
                           .color = label_color,
                           .normal = camera.position() - center});
-        if (!character.speech.empty() && character.keyid != world_->player(observer_).keyid &&
-            character.dialog_partner != world_->player(observer_).keyid) {
-            auto const speech_center = center + glm::vec3{0, 0.5F, 0};
-            labels.push_back({.text = character.speech,
-                              .center = speech_center,
-                              .line_height = 0.25F,
-                              .color = label_color,
-                              .normal = camera.position() - speech_center});
-        }
     }
 
     return labels;
