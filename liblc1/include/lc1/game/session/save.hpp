@@ -6,6 +6,7 @@
 #include "lc1/game/world/ore-node.hpp"
 #include "lc1/game/world/tree.hpp"
 
+#include "lc1/game/character/animation-motion.hpp"
 #include "lc1/game/character/bag.hpp"
 #include "lc1/game/character/character-body.hpp"
 #include "lc1/game/character/character-level.hpp"
@@ -58,6 +59,7 @@ struct SerializedWeapon {
     std::uint32_t keyid; // Same identity as ResourceDefinition, not an instance id.
     float attack;
     float range;
+    rfl::DefaultVal<float> attack_duration{combat::swing_duration};
     rfl::DefaultVal<ModelConfig> model;
     rfl::DefaultVal<WeaponAction> action{WeaponAction::MeleeAttack};
 };
@@ -107,6 +109,8 @@ struct SerializedCharacter {
     std::map<EquipmentType, std::uint32_t> equipment;
     std::uint32_t main_hand = 0; // 0 means empty.
     rfl::DefaultVal<ModelConfig> model;
+    rfl::DefaultVal<std::string> movement_profile{""};
+    rfl::DefaultVal<ControlStyle> control_style{ControlStyle::Combat};
     rfl::DefaultVal<CharacterBody> body;
     rfl::DefaultVal<CharacterProportions> proportions;
     rfl::DefaultVal<float> base_walk_speed{4.5F};

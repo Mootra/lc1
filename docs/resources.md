@@ -29,17 +29,17 @@
 
 ## 资源版本管理（Git LFS）
 
-`.gitattributes` 将 `runtime/assets/` 下参与版本管理的文件，以及 `docs/` 下的 PNG、JPEG、GIF、WebP、
+`.gitattributes` 将 `runtime/client/assets/` 下参与版本管理的文件，以及 `docs/` 下的 PNG、JPEG、GIF、WebP、
 AVIF、BMP、TIFF、ICO 和 SVG 图片交给 Git LFS（扩展名不区分大小写）。其他文档和代码继续由普通 Git 保存。
 资源按用途分类：
 
 | 目录 | 内容 |
 |---|---|
-| `runtime/assets/models/` | 被配置引用的模型，以及生成这些模型所需的 GLB／Blender 源文件 |
-| `runtime/assets/textures/` | 被材质和渲染代码引用的贴图 |
-| `runtime/assets/audio/` | 被场景引用的音效和环境音，以及其离线生成脚本对应的派生 WAV |
-| `runtime/assets/fonts/` | 游戏和字体测试使用的字体 |
-| `runtime/assets/unused/` | 没有代码、种子存档或生成脚本引用的本地备用资源；由 `.gitignore` 排除 |
+| `runtime/client/assets/models/` | 被配置引用的模型，以及生成这些模型所需的 GLB／Blender 源文件 |
+| `runtime/client/assets/textures/` | 被材质和渲染代码引用的贴图 |
+| `runtime/client/assets/audio/` | 被场景引用的音效和环境音，以及其离线生成脚本对应的派生 WAV |
+| `runtime/client/assets/fonts/` | 游戏和字体测试使用的字体 |
+| `runtime/client/assets/unused/` | 没有代码、种子存档或生成脚本引用的本地备用资源；由 `.gitignore` 排除 |
 
 `unused/` 是本机备用资源目录。构建目录的 `runtime/` 链接到源码树，游戏直接读取其中的 assets。
 
@@ -52,7 +52,7 @@ AVIF、BMP、TIFF、ICO 和 SVG 图片交给 Git LFS（扩展名不区分大小�
 
 ## 建筑模型
 
-[buildings.yaml](../runtime/presentation/buildings.yaml) 将地基的模型名映射到 GLB，共用一套 PBR 贴图。
+[buildings.yaml](../runtime/client/presentation/buildings.yaml) 将地基的模型名映射到 GLB，共用一套 PBR 贴图。
 `BuildingModels` 按地基边界、朝向和檐高放置实例。模型正面为局部 +Z，墙体在 XZ 平面覆盖单位方形，底部为 Y=0。
 `Roof` 从 Y=1 的檐口起算，按屋脊高度独立缩放。`Door` 的原点随正立面移动，门框、门扇和店铺门廊以米建模，
 节点抵消整栋楼的缩放。水车使用 `MillWheel` 锚点。建筑碰撞与坍塌见[建筑支撑](continent.md#建筑支撑)。
@@ -61,9 +61,9 @@ AVIF、BMP、TIFF、ICO 和 SVG 图片交给 Git LFS（扩展名不区分大小�
 
 ## 野外树木
 
-`WorldPresentation` 加载一次 [trees.yaml](../runtime/presentation/trees.yaml)。`TreeModels::forest` 直接使用 `standing[0]` 作为近景树，和未砍伐的树共享 `ModelResources` 中的模型、材质和 BLAS。每个实例只保存变换和显示状态。后台地形任务只生成放置数据，渲染线程按观察点距离增删 Scene 实例，按镜头距离选择细节。卸载 Chunk 时同时移除对应树木。
+`WorldPresentation` 加载一次 [trees.yaml](../runtime/client/presentation/trees.yaml)。`TreeModels::forest` 直接使用 `standing[0]` 作为近景树，和未砍伐的树共享 `ModelResources` 中的模型、材质和 BLAS。每个实例只保存变换和显示状态。后台地形任务只生成放置数据，渲染线程按观察点距离增删 Scene 实例，按镜头距离选择细节。卸载 Chunk 时同时移除对应树木。
 
-对原尺寸树，`full_detail_distance` 内使用原始 GLB。随后依次选择 `forest_lods` 中覆盖当前距离的模型，镜头拉得更远时保留最后一档，直到树木离开观察点的显示范围。各档距离以米为单位，随树高等比缩放。砍伐、倒木和树桩仍由 `TreePresentation` 根据存档状态选择模型。
+对原尺寸树，`full_detail_distance` 内使用原始 GLB。随后依次选择 `forest_lods` 中覆盖当前距离的模型，镜头拉得更远时保留最后一档，直到树木离开观察点的显示范围。各档距离以米为单位，随树高等比缩放。相邻 LOD 在分界距离两侧各保留 8% 的回差，已显示的树在超过显示范围 5% 后卸载。砍伐、倒木和树桩仍由 `TreePresentation` 根据存档状态选择模型。
 
 更新 `oak.glb` 后，在仓库根目录运行 `uv run --with numpy --with pillow --with meshoptimizer==0.2.30a0 tools/assets/oak_lods.py`。
 脚本从原树干和枝条简化网格，将树皮颜色烘入顶点，按原树冠中的叶片位置、朝向与颜色选取样本，并补偿稀疏采样损失的叶面积。
@@ -103,7 +103,7 @@ Scene 的 `Model` 从同一资产初始化姿态并取得 GPU 网格，表现层
 
 ## 物品模型
 
-[items.yaml](../runtime/presentation/items.yaml) 为资源目录里的每个 `keyid` 提供一个默认模型。每项指定 `path`，可选 `material` 使用 [ModelConfig 的材质字段](save-data.md#角色与武器的-model)。路径相对 `asset_root`，`builtin:` 前缀选择程序生成的几何。存档里的武器定义提供模型路径时，优先使用它的完整 `ModelConfig`，让手持、预览和地面实例共享同一份资产。
+[items.yaml](../runtime/client/presentation/items.yaml) 为资源目录里的每个 `keyid` 提供一个默认模型。每项指定 `path`，可选 `material` 使用 [ModelConfig 的材质字段](save-data.md#角色与武器的-model)。路径相对 `asset_root`，`builtin:` 前缀选择程序生成的几何。存档里的武器定义提供模型路径时，优先使用它的完整 `ModelConfig`，让手持、预览和地面实例共享同一份资产。
 
 `keep_upright` 可让高于宽度和深度的物品落地时保持直立。`preview_yaw_degrees` 只调整预览朝向。铁盔的佩戴尺寸保存在掉落物记录中，预览与掉落物分别拥有自己的 `ModelState`。木材和生铁的采集实例也复用对应物品的模型。
 
@@ -177,19 +177,18 @@ GLB 导入按 primitive 保留 PBR 材质和对应的内嵌贴图，从 `bufferV
 `ModelConfig::asset()` 提取 `ModelAssetConfig`，供 `ModelResources` 加载和复用 GPU 资源。路径、变换、材质、节点、动画定义和 `first_person_hidden_nodes` 参与比较，后者会改变蒙皮索引排列。
 相机偏移、挂点名、动作绑定和 `motion_profile` 属于实例使用的绑定信息，不影响资源共享。
 
-`GameWorld` 在装配角色、生成 NPC 和读取武器动作时共用 `AnimationMetadata`。每次 load 清空 cache。
-外部 GLB 的 clip 时长优先从模型旁的 `.glb.clips` 文件读取。该文件记录格式版本、GLB 字节数、
-clip 数量和每个 clip 的名称与时长（秒）。导出器复用引擎的 scene 层级与 animation channel 解析规则。
-文件缺失、比模型旧或输入为 glTF 时，simulation 直接从模型解析时长，跳过纹理解码、mesh 和 skin 构建。
-presentation 仍从原文件读取完整动画和几何。更新 GLB 后应重新导出并一起提交，`--check` 会逐项核对生成结果。
+`GameWorld` 按 `movement_profile` 缓存 [Server 动作配置](save-data.md#角色与武器的-model)，每次 load 清空缓存。
+Simulation 不读取 GLB 或 `.glb.clips`。Client 用实际模型的 clip 时长将 Gameplay 进度换算成采样时间。
+
+`lc1_export_animation` 可离线导出和核对 GLB 的 `.clips` 清单。清单包含格式版本、模型字节数、片段名和时长。
 
 在仓库根目录运行以下命令，可在末尾追加更多 GLB 路径。
 
 ```sh
 cmake --build build/linux-x86_64/Release --target lc1_export_animation
 . build/linux-x86_64/Release/generators/conanrun.sh
-build/linux-x86_64/Release/lc1_export_animation runtime/assets/models/rumble/rumble.glb
-build/linux-x86_64/Release/lc1_export_animation --check runtime/assets/models/rumble/rumble.glb
+build/linux-x86_64/Release/lc1_export_animation runtime/client/assets/models/rumble/rumble.glb
+build/linux-x86_64/Release/lc1_export_animation --check runtime/client/assets/models/rumble/rumble.glb
 ```
 
 同一路径与相同 `animation_bindings` 复用解析后的 motion profile，角色各自保存播放进度。
@@ -271,7 +270,7 @@ scratch 分配覆盖 build 和 update 两种需求。批量录制不引入逐 me
 兰博接入资源由 `python scripts/prepare-rumble.py` 从原始 `models/rumble/source.glb` 生成；
 保留内嵌材质、骨架、权重与所选的待机、跑步、攻击、死亡和玩笑动画。
 透明护盾和使用零缩放切换可见性的其他片段属于尚未实现的特效路径，不纳入人物变体；原文件不修改。
-`runtime/saves/01` 和 `blacksmith` 中 lc 使用该变体；已有存档保留自己的外观配置，不自动迁移。
+`runtime/server/saves/01` 和 `blacksmith` 中 lc 使用该变体；已有存档保留自己的外观配置，不自动迁移。
 
 基础永恩和北极星使者彗直接使用各自目录下的 `source.glb`，保留原始 UV 和内嵌贴图。
 铁匠使用 `models/western-yone/western-yone.glb`。`python scripts/prepare-yone.py western-yone`

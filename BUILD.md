@@ -48,7 +48,7 @@ have a `default` profile:
 conan profile detect
 ```
 
-Active files under `runtime/assets/` and documentation images are versioned with Git LFS. Install
+Active files under `runtime/client/assets/` and documentation images are versioned with Git LFS. Install
 Git LFS before cloning, then initialize it and download resources in an existing checkout:
 
 ```sh
@@ -61,7 +61,7 @@ A checkout made with LFS smudging disabled contains text pointers instead of usa
 resources; run `git lfs pull` before building or running the game. See
 [resource versioning](docs/resources.md#资源版本管理git-lfs) for the tracking policy.
 Runtime resources are grouped under `models/`, `textures/`, and `fonts/`.
-Unreferenced local resources live under `runtime/assets/unused/`, which Git ignores.
+Unreferenced local resources live under `runtime/client/assets/unused/`, which Git ignores.
 The prepared Rumble variant and atlas are included. After changing `models/rumble/source.glb`,
 run `python scripts/prepare-rumble.py` and commit the updated generated assets together.
 
@@ -162,9 +162,9 @@ cd build/linux-x86_64/Debug
 
 ### Startup configuration
 
-Edit [runtime/config.yaml](runtime/config.yaml) to change startup settings for build trees
+Edit [runtime/client/config.yaml](runtime/client/config.yaml) to change startup settings for build trees
 linked to this checkout. Use `make run ARGS='--config-file /absolute/path/custom.yaml'`
-to select a complete alternate file. `make run-gdb` accepts the same argument.
+to select a different Client configuration. The local Server still reads [runtime/server/config.yaml](runtime/server/config.yaml). `make run-gdb` accepts the same argument.
 Relative paths, including the config file path, resolve from the process working
 directory. `make run` uses the build directory, including for Release.
 
@@ -172,8 +172,9 @@ directory. `make run` uses the build directory, including for Release.
   Set `true` or `false` to override. Conan's `with_validation_layers` controls layer installation.
 - `local_player` selects the [local player binding](docs/players.md). `device_filter`
   matches a substring of the GPU name. An empty string allows all usable devices.
-- `game_config` sets the asset root, [presentation root](runtime/presentation) (`presentation_root`), dialogue root, [save root and initial slot name](docs/save-data.md),
-  and UI settings file.
+- `game_config` sets the asset root, [presentation root](runtime/client/presentation) (`presentation_root`) and UI settings file.
+- Server configuration selects the dialogue root, [save root and initial slot](docs/save-data.md) and debug showcase.
+  [simulation.yaml](runtime/server/simulation.yaml) controls scheduling and [gameplay.yaml](runtime/server/gameplay.yaml) defines world rules.
 
 `--device SUBSTRING` filters GPUs by device name. Pass options through `make run`
 or `make run-gdb` with `ARGS`, for example `make run ARGS='--device Radeon --player-id 1'`.
@@ -181,7 +182,7 @@ or `make run-gdb` with `ARGS`, for example `make run ARGS='--device Radeon --pla
 ### Graphics quality
 
 Open Settings from the main menu (Esc during play), then use the Graphics window. Select a preset
-or adjust individual values and choose Apply & save. Presets live in `runtime/graphics-presets.yaml`;
+or adjust individual values and choose Apply & save. Presets live in `runtime/client/graphics-presets.yaml`;
 user graphics settings are stored next to `game_config.ui_settings_file` as `graphics-settings.yaml`.
 High preserves the previous rendering budgets. Low disables ray-query shadows, DDGI, clouds and
 Bloom, uses 1x MSAA and 75% render scale. Output/UI resolution stays unchanged. See
@@ -207,7 +208,7 @@ make run PLATFORM=windows-x86_64 BUILD_TYPE=Release
 
 Make uses a separate `build/wine-prefix` instead of your personal `~/.wine`.
 The MinGW profile omits validation layers by default. For Wine Debug without layers,
-copy `runtime/config.yaml` to a separate file and set `enable_validation: false`.
+copy `runtime/client/config.yaml` to a separate file and set `enable_validation: false`.
 
 ```sh
 make run PLATFORM=windows-x86_64 ARGS='--config-file Z:/absolute/path/wine.yaml'
@@ -239,7 +240,7 @@ lc1.exe
 
 ## Runtime logs
 
-Configure logging in `runtime/config.yaml` (or the complete file selected by
+Configure logging in `runtime/client/config.yaml` (or the complete file selected by
 `--config-file`). Changes take effect after restart:
 
 ```yaml
@@ -349,7 +350,7 @@ explicitly to restore the previous behavior.
   `CMakeUserPresets.json`. After changing preset generation, rerun Conan installation
   for every included platform and build type.
 - **Cleaning:** `make clean` deletes all of `build/`, including every platform's
-  output and the Wine prefix. Active saves live in the checkout's `runtime/saves/`.
+  output and the Wine prefix. Active saves live in the checkout's `runtime/server/saves/`.
 
 See the [CI documentation](docs/ci.md) (Chinese) for platform coverage, dependency
 installation policies, and validation scope; consult the

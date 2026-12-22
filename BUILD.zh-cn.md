@@ -42,7 +42,7 @@ Libtool、pkg-config 等工具；具体安装列表可参考 [CI 配置](.github
 conan profile detect
 ```
 
-`runtime/assets/` 中启用的资源和文档图片通过 Git LFS 随仓库版本管理。克隆前先安装 Git LFS；
+`runtime/client/assets/` 中启用的资源和文档图片通过 Git LFS 随仓库版本管理。克隆前先安装 Git LFS；
 已有工作区可执行以下命令初始化并下载完整资源：
 
 ```sh
@@ -137,14 +137,15 @@ cd build/linux-x86_64/Debug
 
 ### 启动配置
 
-修改 [runtime/config.yaml](runtime/config.yaml) 后，指向这个源码树的构建目录都会读取更新后的启动设置。
-用 `make run ARGS='--config-file /绝对路径/custom.yaml'` 可指定另一份完整配置，`make run-gdb`
+修改 [runtime/client/config.yaml](runtime/client/config.yaml) 后，指向这个源码树的构建目录都会读取更新后的启动设置。
+用 `make run ARGS='--config-file /绝对路径/custom.yaml'` 可指定另一份 Client 配置，`make run-gdb`
 也接受同样的参数。配置文件路径及其中的相对路径都以进程工作目录为基准。`make run` 在构建目录启动，包括 Release。
 
 - `enable_validation: auto` 在 Debug 开启 Vulkan 验证，在 Release 关闭。设置为 `true` 或 `false`
   可显式覆盖。Conan 的 `with_validation_layers` 控制验证层的安装。
 - `local_player` 选择[本地玩家绑定](docs/players.md)。`device_filter` 按名称子串筛选 GPU，空字符串匹配所有可用设备。
-- `game_config` 设置资源根目录、[表现配置目录](runtime/presentation)（`presentation_root`）、对话目录、[存档根目录和启动槽位名](docs/save-data.md)以及 UI 设置文件。
+- `game_config` 设置资源根目录、[表现配置目录](runtime/client/presentation)（`presentation_root`）和 UI 设置文件。
+- [Server 配置](runtime/server/config.yaml) 选择对话目录、[存档根目录和启动槽位名](docs/save-data.md)以及展示台开关。[simulation.yaml](runtime/server/simulation.yaml) 设置模拟频率和倍速，[gameplay.yaml](runtime/server/gameplay.yaml) 设置世界规则。
 
 ## Windows 构建
 
@@ -164,7 +165,7 @@ make run PLATFORM=windows-x86_64 BUILD_TYPE=Release
 ```
 
 Make 使用独立的 `build/wine-prefix`，不使用个人的 `~/.wine`。MinGW profile 默认不安装验证层；
-在没有验证层的 Wine 环境中运行 Debug 时，可复制 `runtime/config.yaml`，将副本中的
+在没有验证层的 Wine 环境中运行 Debug 时，可复制 `runtime/client/config.yaml`，将副本中的
 `enable_validation` 设为 `false`，再用 Wine 中的路径指定该文件。
 
 ```sh
@@ -271,7 +272,7 @@ Toolchain 检查和 compiler options 位于 [cmake/CompilerOptions.cmake](cmake/
 - **CMake 报 preset 重复或引用失效**：检查生成的 `CMakeUserPresets.json`。
   修改 preset 生成规则后，应为其包含的每个平台和构建类型重新执行 Conan 安装。
 - **需要清理**：`make clean` 删除整个 `build/`，包括所有平台产物和 Wine prefix。
-  游戏当前使用的存档在源码树的 `runtime/saves/`。
+  游戏当前使用的存档在源码树的 `runtime/server/saves/`。
 
 CI 的平台覆盖、依赖安装策略和执行范围见 [CI 文档](docs/ci.md)，具体命令以
 [工作流](.github/workflows/ci.yml)为准。CI 构建与 CPU 测试不包含游戏启动和 GPU 渲染验证。

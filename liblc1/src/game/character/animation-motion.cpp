@@ -3,23 +3,20 @@
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/physics/world-collision.hpp"
-#include "lc1/utf8-path.hpp"
 
 #include <rfl/enums.hpp>
 #include <rfl/yaml.hpp>
 
 #include <algorithm>
-#include <chrono>
+
 #include <cmath>
 #include <fstream>
-#include <iomanip>
-#include <spdlog/spdlog.h>
 
 namespace lc1 {
 namespace motion_config {
 
 struct MotionClipConfig {
-    std::string clip;
+    float duration;
     rfl::DefaultVal<float> speed_from;
     rfl::DefaultVal<float> speed_to;
     rfl::DefaultVal<CharacterAnimation> next{CharacterAnimation::Idle};
@@ -44,87 +41,15 @@ bool loops(CharacterAnimation clip)
 
 } // namespace
 
-float AnimationMetadata::duration(ModelConfig const &config, std::string const &name)
+AnimationMotion const &MotionProfiles::load(std::string const &id)
 {
-    if (name.empty())
-        return 0;
-    if (!config.animations.value().empty()) {
-        for (auto const &clip : config.animations.value())
-            if (clip.name == name) {
-                float duration = 0;
-                for (auto const &channel : clip.channels)
-                    if (!channel.times.empty())
-                        duration = std::max(duration, channel.times.back());
-                return duration;
-            }
-        throw Error("model is missing animation {}", name);
-    }
-    auto const &path = config.path.value();
-    if (!config.nodes.value().empty() || path.empty() || path.starts_with("builtin:") ||
-        path_from_utf8(path).extension() == ".obj")
-        throw Error("model is missing animation {}", name);
-    auto found = durations_.find(path);
-    if (found == durations_.end()) {
-        auto const started = std::chrono::steady_clock::now();
-        auto const model = root_ / path_from_utf8(path);
-        auto metadata = model;
-        metadata += ".clips";
-        std::map<std::string, float> clips;
-        bool const offline =
-            model.extension() == ".glb" && std::filesystem::exists(metadata) &&
-            std::filesystem::last_write_time(metadata) >= std::filesystem::last_write_time(model);
-        if (offline) {
-            std::ifstream stream{metadata};
-            std::string format;
-            std::uintmax_t size;
-            std::size_t count;
-            if (!(stream >> format >> size >> count) || format != "LC1CLIPS1" ||
-                size != std::filesystem::file_size(model))
-                throw Error("invalid or stale animation metadata for {}", path);
-            for (std::size_t i = 0; i < count; ++i) {
-                std::string clip;
-                float seconds;
-                if (!(stream >> std::quoted(clip) >> seconds) || !std::isfinite(seconds) ||
-                    seconds < 0 || !clips.emplace(std::move(clip), seconds).second)
-                    throw Error("invalid animation metadata for {}", path);
-            }
-            if (!(stream >> std::ws).eof())
-                throw Error("unexpected trailing animation metadata for {}", path);
-        }
-        else {
-            clips = scene::ModelDefinition::load_animation_durations(model);
-        }
-        spdlog::debug(
-            "[animation] metadata path={} offline={} elapsed_ms={}", path, offline,
-            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
-                .count());
-        found = durations_.emplace(path, std::move(clips)).first;
-    }
-    auto const clip = found->second.find(name);
-    if (clip == found->second.end())
-        throw Error("model is missing animation {}", name);
-    return clip->second;
-}
-
-std::optional<AnimationMotion> AnimationMetadata::motion(ModelConfig const &config)
-{
-    // Inline hierarchies replace the file's clips and can differ even for identical paths.
-    if (!config.nodes.value().empty())
-        return read_motion(config);
-    ProfileKey key{config.path.value(), config.animation_bindings.value()};
-    if (auto found = profiles_.find(key); found != profiles_.end())
+    if (auto found = profiles_.find(id); found != profiles_.end())
         return found->second;
-    return profiles_.emplace(std::move(key), read_motion(config)).first->second;
-}
-
-std::optional<AnimationMotion> AnimationMetadata::read_motion(ModelConfig const &config)
-{
-    if (config.path.value().empty())
-        return std::nullopt;
-    auto path = root_ / path_from_utf8(config.path.value());
-    path.replace_extension(".motion.yaml");
-    if (!std::filesystem::exists(path))
-        return std::nullopt;
+    if (id.empty() ||
+        id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
+            std::string::npos)
+        throw Error("invalid movement_profile {}", id);
+    auto const path = root_ / (id + ".motion.yaml");
     std::ifstream stream{path};
     if (!stream)
         throw Error("cannot open animation motion file {}", path.string());
@@ -135,7 +60,8 @@ std::optional<AnimationMotion> AnimationMetadata::read_motion(ModelConfig const 
     auto const [attack_start, attack_end] = file->attack_window.value();
     if (!(attack_start >= 0 && attack_start < attack_end && attack_end <= 1))
         throw Error("invalid attack window in {}", path.string());
-    AnimationMotion motion{.attack_start = attack_start * combat::swing_duration,
+    AnimationMotion motion{.id = id,
+                           .attack_start = attack_start * combat::swing_duration,
                            .attack_end = attack_end * combat::swing_duration};
     for (auto const &[name, entry] : file->actions) {
         auto const action = rfl::string_to_enum<CharacterAnimation>(name);
@@ -145,50 +71,37 @@ std::optional<AnimationMotion> AnimationMetadata::read_motion(ModelConfig const 
             !std::isfinite(entry.speed_to.value()) || entry.speed_from.value() < 0 ||
             entry.speed_to.value() < 0)
             throw Error("invalid animation motion action {} in {}", name, path.string());
-        auto const binding = config.animation_bindings.value().find(name);
-        auto const &clip =
-            binding == config.animation_bindings.value().end() ? entry.clip : binding->second;
-        auto const duration = this->duration(config, clip);
-        if (!std::isfinite(duration) || duration <= 0)
-            throw Error("animation {} must have a positive duration", clip);
-        motion.clips[static_cast<std::size_t>(*action)] = {clip,
-                                                           duration,
-                                                           entry.speed_from.value(),
-                                                           entry.speed_to.value(),
-                                                           entry.next.value(),
-                                                           entry.next_phase.value(),
-                                                           entry.turn.value()};
+        if (!std::isfinite(entry.duration) || entry.duration <= 0)
+            throw Error("invalid duration for {} in {}", name, path.string());
+        motion.clips[static_cast<std::size_t>(*action)] = {
+            entry.duration,     entry.speed_from.value(), entry.speed_to.value(),
+            entry.next.value(), entry.next_phase.value(), entry.turn.value()};
     }
     for (auto const action :
          {CharacterAnimation::Idle, CharacterAnimation::Walk, CharacterAnimation::Sprint})
         if (motion[action].duration == 0)
             throw Error("animation motion file {} is missing {}", path.string(),
                         rfl::enum_to_string(action));
-    return motion;
+    return profiles_.emplace(id, std::move(motion)).first->second;
 }
 
 std::optional<TimedCharacterAnimation> Character::timed_animation() const
 {
-    if (!timed_motion_)
-        return std::nullopt;
-    auto const &profile = *animation_motion_;
-    if (dead())
-        return profile[CharacterAnimation::Death].duration > 0
-                   ? std::optional{TimedCharacterAnimation{CharacterAnimation::Death,
-                                                           reaction_time_}}
-                   : std::nullopt;
-    if (reacting_to_hit())
-        return profile[CharacterAnimation::HitReact].duration > 0
-                   ? std::optional{TimedCharacterAnimation{CharacterAnimation::HitReact,
-                                                           reaction_time_}}
-                   : std::nullopt;
-    if (attack_progress() < 1) {
-        auto const duration = profile[CharacterAnimation::Attack].duration;
-        return duration > 0 ? std::optional{TimedCharacterAnimation{CharacterAnimation::Attack,
-                                                                    attack_progress() * duration}}
-                            : std::nullopt;
+    if (dead() || reacting_to_hit()) {
+        auto const action = dead() ? CharacterAnimation::Death : CharacterAnimation::HitReact;
+        auto const duration = animation_motion_ ? (*animation_motion_)[action].duration : 0;
+        return TimedCharacterAnimation{
+            action, reaction_time_,
+            duration > 0 ? duration : (dead() ? combat::death_duration : combat::hit_duration)};
     }
-    return debug_flying() ? std::nullopt : timed_motion_;
+    if (!timed_motion_ || debug_flying())
+        return std::nullopt;
+    if (attack_progress() < 1)
+        return TimedCharacterAnimation{CharacterAnimation::Attack,
+                                       attack_progress() * attack_duration_, attack_duration_};
+    auto result = *timed_motion_;
+    result.duration = (*animation_motion_)[result.clip].duration;
+    return result;
 }
 
 void Character::update_animation_motion(float delta_seconds, Continent const &continent,
@@ -201,7 +114,7 @@ void Character::update_animation_motion(float delta_seconds, Continent const &co
         animation = {profile[clip].duration > 0 ? clip : fallback};
         animation_turn_start_ = body_yaw();
     };
-    WorldCollision const collision{continent, trees, ores};
+    WorldCollision const collision{continent, trees, ores, terrain_};
     auto const body = collision_body();
     auto const before = position();
     running_ = false;
@@ -219,8 +132,9 @@ void Character::update_animation_motion(float delta_seconds, Continent const &co
     bool const sprint =
         !preparing_attack_ && intent.sprint && crouch_amount_ == 0 && prone_amount_ == 0;
     float const posture_speed =
-        glm::mix(glm::mix(1.0F, 0.5F, crouch_amount_), 0.15F, prone_amount_);
-    float const preparation_speed = preparing_attack_ ? combat::preparation_move_scale : 1.0F;
+        glm::mix(glm::mix(1.0F, settings_.crouch_speed_scale, crouch_amount_),
+                 settings_.prone_speed_scale, prone_amount_);
+    float const preparation_speed = preparing_attack_ ? settings_.preparation_move_scale : 1.0F;
     auto const facing =
         wants_move && intent.face_movement ? move : intent.body_direction.value_or(glm::vec3{});
     auto const target_yaw = facing.x != 0 || facing.z != 0

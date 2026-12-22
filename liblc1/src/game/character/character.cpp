@@ -11,7 +11,6 @@
 #include "lc1/game/world/interactable.hpp"
 #include "lc1/game/world/tree.hpp"
 
-#include <rfl/enums.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -67,23 +66,13 @@ Character::Character(Continent const &continent, scene::Transform transform, Cha
                      float crouch_amount, CharacterProportions proportions, Terrain const *terrain)
     : keyid_(config.keyid), name_(std::move(config.name)), sex_(config.sex), age_(config.age),
       party_(config.party), level_(config.level), equipment_(std::move(config.equipment)),
-      main_hand_(config.main_hand), model_([&] {
-          if (config.animation_motion) {
-              for (std::size_t slot = 0; slot < config.animation_motion->clips.size(); ++slot) {
-                  auto const &clip = config.animation_motion->clips[slot];
-                  if (!clip.name.empty())
-                      config.model.animation_bindings.value().try_emplace(
-                          rfl::enum_to_string(static_cast<CharacterAnimation>(slot)), clip.name);
-              }
-          }
-          return std::make_shared<ModelConfig const>(std::move(config.model));
-      }()),
-      animation_motion_(std::move(config.animation_motion)),
-      attack_animation_duration_(config.attack_animation_duration),
-      health_lost_(config.health_lost), base_walk_speed_(config.base_walk_speed),
-      run_speed_bonus_(config.run_speed_bonus), body_(body), proportions_(proportions),
-      crouch_amount_(crouch_amount), bag_{game::default_bag_capacity}, transform_(transform),
-      terrain_(terrain), motion_([&] {
+      main_hand_(config.main_hand),
+      model_(std::make_shared<ModelConfig const>(std::move(config.model))),
+      animation_motion_(std::move(config.animation_motion)), control_style_(config.control_style),
+      health_lost_(config.health_lost), settings_(config.settings),
+      base_walk_speed_(config.base_walk_speed), run_speed_bonus_(config.run_speed_bonus),
+      body_(body), proportions_(proportions), crouch_amount_(crouch_amount),
+      bag_{game::default_bag_capacity}, transform_(transform), terrain_(terrain), motion_([&] {
           if (!std::isfinite(body.half_width) || body.half_width <= 0.0F ||
               !std::isfinite(body.height) || body.height <= 0.0F ||
               !std::isfinite(body.eye_height) || body.eye_height < 0.0F ||
@@ -107,8 +96,6 @@ Character::Character(Continent const &continent, scene::Transform transform, Cha
                                  transform_.position, motion_settings};
       }())
 {
-    if (!std::isfinite(attack_animation_duration_) || attack_animation_duration_ < 0)
-        throw Error("character attack animation duration must be finite and nonnegative");
     if (!level_.allows_health_loss(health_lost_))
         throw Error("invalid character health");
     if (!std::isfinite(base_walk_speed_) || base_walk_speed_ < 0 ||
@@ -174,7 +161,7 @@ void Character::apply_intent(float delta_seconds, CharacterIntent const &intent)
         }
         if (intent.release_attack) {
             preparing_attack_ = false;
-            weapon_attack_cooldown_ = combat::cooldown;
+            weapon_attack_cooldown_ = settings_.attack_cooldown_seconds;
         }
         else if (!intent.hold_attack) {
             preparing_attack_ = false;
@@ -204,10 +191,13 @@ void Character::begin_melee_attack(WeaponProperty property)
 {
     if (weapon_attack_cooldown_ > 0 || attack_elapsed_ < combat::swing_duration)
         return;
-    weapon_attack_cooldown_ = combat::cooldown;
+    weapon_attack_cooldown_ = settings_.attack_cooldown_seconds;
     ++attack_sequence_;
     attack_elapsed_ = 0;
-    attack_duration_ = std::max(attack_animation_duration_, property.attack_duration);
+    attack_duration_ = property.attack_duration;
+    if (animation_motion_)
+        attack_duration_ =
+            std::max(attack_duration_, (*animation_motion_)[CharacterAnimation::Attack].duration);
     attack_property_ = property;
     attack_victims_.clear();
     attack_trees_.clear();
@@ -284,10 +274,12 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
     auto const sequence = attack_sequence_;
     apply_intent(delta_seconds, intent);
     if (!blocked && controller_ && !debug_flying()) {
-        auto const next = std::clamp(
-            crouch_amount_ + (intent.crouch ? 1 : -1) * delta_seconds / 0.4F, 0.0F, 1.0F);
+        auto const next = std::clamp(crouch_amount_ + (intent.crouch ? 1 : -1) * delta_seconds /
+                                                          settings_.crouch_seconds,
+                                     0.0F, 1.0F);
         auto const next_prone =
-            std::clamp(prone_amount_ + (prone_ ? 1 : -1) * delta_seconds / 0.7F, 0.0F, 1.0F);
+            std::clamp(prone_amount_ + (prone_ ? 1 : -1) * delta_seconds / settings_.prone_seconds,
+                       0.0F, 1.0F);
         auto const body = crouched_body(standing_body(), next, next_prone);
         if (body.height <= height() || WorldCollision{continent, trees, ores, terrain_}.can_stand(
                                            position(), body.half_width, body.height)) {
@@ -311,7 +303,8 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
             velocity *= intent.debug_flight_speed;
         }
         else {
-            velocity *= glm::mix(glm::mix(1.0F, 0.5F, crouch_amount_), 0.15F, prone_amount_);
+            velocity *= glm::mix(glm::mix(1.0F, settings_.crouch_speed_scale, crouch_amount_),
+                                 settings_.prone_speed_scale, prone_amount_);
         }
         motion_.update(delta_seconds, WorldCollision{continent, trees, ores, terrain_},
                        collision_body(), transform_.position, velocity);
@@ -334,7 +327,7 @@ void Character::turn_toward(glm::vec3 direction, float delta_seconds)
         return;
     auto const target = glm::degrees(std::atan2(-direction.x, -direction.z));
     auto const difference = std::remainder(target - body_yaw(), 360.0F);
-    auto const step = 540.0F * delta_seconds;
+    auto const step = settings_.turn_degrees_per_second * delta_seconds;
     set_body_yaw(body_yaw() + std::clamp(difference, -step, step));
 }
 
@@ -354,7 +347,7 @@ glm::vec3 Character::walking_velocity(glm::vec3 direction, bool running, bool fa
     if (face_movement)
         turn_toward(direction, delta_seconds);
 
-    float const speed = preparing_attack_ ? walk_speed() * combat::preparation_move_scale
+    float const speed = preparing_attack_ ? walk_speed() * settings_.preparation_move_scale
                                           : (running ? run_speed() : walk_speed());
     return direction * speed;
 }
@@ -935,11 +928,6 @@ std::shared_ptr<ModelConfig const> const &Character::shared_model_config() const
 std::optional<AnimationMotion> const &Character::animation_motion() const
 {
     return animation_motion_;
-}
-
-float Character::attack_animation_duration() const
-{
-    return attack_animation_duration_;
 }
 
 float Character::health_lost() const

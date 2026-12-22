@@ -7,6 +7,7 @@
 #include "support/check.hpp"
 #include "support/save-slot.hpp"
 #include <algorithm>
+#include <bit>
 #include <fstream>
 #include <glm/glm.hpp>
 #include <rfl/yaml.hpp>
@@ -339,6 +340,45 @@ void terrain_save()
     };
     std::filesystem::resize_file(binary, size - 1);
     reject();
+    // Legacy formats: no edits, one catchment, one metre of water at the origin.
+    for (int version : {2, 3, 4, 5, 6}) {
+        std::ofstream old{binary, std::ios::binary | std::ios::trunc};
+        old.write("LC1T", 4);
+        auto little = [&](std::uint64_t value, int bytes) {
+            for (int i = 0; i < bytes; ++i)
+                old.put(static_cast<char>((value >> (8 * i)) & 255));
+        };
+        little(version, 4);
+        little(0, 8);
+        little(2, 8); // steps
+        if (version >= 3)
+            little(750'000'000, 8);
+        if (version >= 6)
+            little(std::bit_cast<std::uint64_t>(.75), 8);
+        little(0, 8); // remainder
+        little(0, 8); // vapor
+        little(1, 8); // catchment count
+        little(0, 8); // runoff
+        if (version >= 5) {
+            little(std::bit_cast<std::uint64_t>(2.), 8);
+            little(std::bit_cast<std::uint64_t>(3.), 8);
+        }
+        little(1, 8); // column count
+        for (int axis = 0; axis < 3; ++axis)
+            little(0, 4);
+        little(std::bit_cast<std::uint32_t>(1.F), 4);
+        if (version >= 4)
+            little(0, 8); // horizontal discharge
+        old.close();
+        Save const loaded{slot.directory()};
+        if (version >= 5)
+            check(loaded.water().reserves == std::vector<BasinWater>{{2, 3}},
+                  "legacy reserves survive");
+        check(loaded.water().elapsed_ns == (version == 2 ? 500'000'000 : 750'000'000) &&
+                  loaded.water().weather_seconds == (version == 2 ? .5 : .75) &&
+                  loaded.water().columns == std::vector<WaterColumn>{{0, 0, 0, 1.F}},
+              "legacy water retains time and depth and starts at rest");
+    }
     std::filesystem::remove(binary);
     reject();
     {
@@ -357,8 +397,147 @@ void terrain_save()
     check(Save{slot.directory()}.terrain().empty(), "overwriting a slot clears old edits");
 }
 
+void water_inertia()
+{
+    auto land = plain();
+    Terrain terrain;
+    Hydrology h;
+    h.load(land, terrain, {});
+    auto pool = h.save();
+    int bottom = 0;
+    while (terrain.sample(land, {0, bottom, 0}).density < 0)
+        ++bottom;
+    while (terrain.sample(land, {0, bottom - 1, 0}).density >= 0)
+        --bottom;
+    for (int x = -6; x <= 6; ++x)
+        for (int z = -6; z <= 6; ++z)
+            pool.columns.push_back({x, bottom, z, .5F});
+
+    for (int direction : {-1, 1}) {
+        for (auto &c : pool.columns)
+            c.discharge_x = c.x == 0 && c.z == 0 ? direction * .1F : 0.F;
+        h.load(land, terrain, pool, {.tick_rate = 4}, {.surface_evaporation = 0});
+        h.update(land, terrain, .25F);
+        double depth_sum = 0;
+        float downstream = 0, upstream = 0;
+        for (auto const &c : h.surface()->columns) {
+            depth_sum += c.depth;
+            if (c.z == 0 && c.x == direction)
+                downstream = c.depth;
+            if (c.z == 0 && c.x == -direction)
+                upstream = c.depth;
+        }
+        check(downstream > .5F && upstream < .5F, "a current carries water across a level surface");
+        check(std::abs(depth_sum - pool.columns.size() * .5) < .0001, "current conserves volume");
+    }
+
+    // A translating patch on a dry plain should travel u*tau*(1-exp(-t/tau))
+    // under linear drag. The per-face volume limiter clips the fastest front.
+    pool.columns.clear();
+    for (int x = -3; x <= 3; ++x)
+        for (int z = -3; z <= 3; ++z)
+            pool.columns.push_back({x, bottom, z, .5F, .4F, 0.F});
+    for (auto rate : {1U, 4U, 16U}) {
+        h.load(land, terrain, pool, {.tick_rate = rate, .inertia_decay_seconds = .5},
+               {.surface_evaporation = 0});
+        h.update(land, terrain, 2);
+        double mass = 0, moment = 0, lateral = 0;
+        for (auto const &c : h.surface()->columns) {
+            check(c.depth > 0 && std::isfinite(c.discharge_x) && std::isfinite(c.discharge_z),
+                  "advancing front keeps positive depth and finite discharge");
+            mass += c.depth;
+            moment += c.depth * c.x * Terrain::spacing;
+            lateral += c.depth * c.z * Terrain::spacing;
+        }
+        check(std::abs(mass - 24.5) < .0001, "advancing front conserves water");
+        check(std::abs(moment / mass - .4 * (1 - std::exp(-4.))) < .05 &&
+                  std::abs(lateral / mass) < .01,
+              "drag slows a moving patch without sideways drift across step sizes");
+    }
+    // Receding water over a fully submerged bed must not accumulate a
+    // vertical trail of unreachable wet-bank samples in the middle of a lake.
+    for (auto &c : pool.columns) {
+        c.depth = c.x == 0 && c.z == 0 ? 6. : 4.;
+        c.discharge_x = 0;
+    }
+    h.load(land, terrain, pool);
+    h.update(land, terrain, .25F);
+    check(h.surface()->depth_at({0, bottom * Terrain::spacing, 0}) < 6.F &&
+              std::ranges::none_of(h.surface()->damp,
+                                   [](auto mark) { return mark.x == 0 && mark.z == 0; }),
+          "an interior waterline leaves no wet bank in midair");
+
+    // A deep release in a broad pool must propagate across multiple fine
+    // samples in one tick, without losing mass at the surrounding shoreline.
+    pool.columns.clear();
+    double initial = 0;
+    for (int x = -48; x < 48; ++x)
+        for (int z = -48; z < 48; ++z) {
+            double depth = x < 0 ? 4. : 1.;
+            initial += depth;
+            pool.columns.push_back({x, bottom, z, depth});
+        }
+    h.load(land, terrain, pool, {.mixed_swe = true}, {.surface_evaporation = 0});
+    h.update(land, terrain, .25F);
+    auto const &wave = h.surface()->columns;
+    auto front = std::ranges::find_if(wave, [](auto const &c) { return c.x == 4 && c.z == 0; });
+    check(front != wave.end() && front->depth > 1 && front->discharge_x > 0,
+          "a flood carries momentum beyond the first fine cell");
+    h.update(land, terrain, 1.5F);
+    double remaining = 0;
+    for (auto const &c : h.surface()->columns) {
+        check(c.depth > 0 && std::isfinite(c.discharge_x) && std::isfinite(c.discharge_z),
+              "mixed flood stays physical");
+        remaining += c.depth;
+    }
+    check(std::abs(remaining - initial) < 1e-6, "mixed shoreline conserves volume");
+
+    // Uniform flow has no pressure gradient in the interior.
+    pool.columns.clear();
+    for (int x = -12; x <= 12; ++x)
+        for (int z = -12; z <= 12; ++z)
+            pool.columns.push_back({x, bottom, z, .5F, .1F, 0.F});
+    for (auto rate : {1U, 4U, 16U}) {
+        h.load(land, terrain, pool, {.tick_rate = rate, .inertia_decay_seconds = .5},
+               {.surface_evaporation = 0});
+        h.update(land, terrain, 1);
+        auto const &columns = h.surface()->columns;
+        auto const center =
+            std::ranges::find_if(columns, [](auto const &c) { return c.x == 0 && c.z == 0; });
+        check(center != columns.end() && std::abs(center->depth - .5F) < .0001F &&
+                  std::abs(center->discharge_x - .1 * std::exp(-2.)) < .0001,
+              "uniform flow decays exponentially independent of the step size");
+    }
+}
+
 void water_cycle()
 {
+    // Both 64 m tiles drain into the lower one. Stored runoff there can
+    // evaporate across the catchment, but never beyond the available volume.
+    Continent valley{ContinentData{.origin = {-64, -32},
+                                   .tile_size = 64,
+                                   .tiles = std::vector(1, std::vector<TileData>(2)),
+                                   .spawn = {0, 0, 0},
+                                   .patches = {},
+                                   .blocks = {},
+                                   .locations = {},
+                                   .roads = {},
+                                   .hills = {{{-32, 0}, 16, 8}}}};
+    Hydrology drainage;
+    drainage.load(valley, {}, WaterState{.runoff = {0, 3}}, {},
+                  {.land_evaporation = 1. / 4096,
+                   .temperature = 20,
+                   .daily_amplitude = 0,
+                   .lapse_rate = 0,
+                   .relative_humidity = .5,
+                   .wind_speed = 2});
+    drainage.update(valley, {}, 1);
+    auto const first = drainage.save();
+    check(first.vapor == 2 && first.runoff[1] == 1, "terminal basin covers both drainage tiles");
+    drainage.update(valley, {}, 1);
+    auto const second = drainage.save();
+    check(second.vapor == 3 && second.runoff[1] == 0, "evaporation conserves stored runoff");
+
     auto land = plain();
     Terrain terrain;
     terrain.edit(land, {{0, 0, 0}, {0, -1, 0}, 1, 10});
@@ -366,10 +545,109 @@ void water_cycle()
     Hydrology h;
     h.load(land, terrain, {});
     auto initial = h.save();
+    // A still pool isolates evaporation from transport. Rain falls into the
+    // catchment, not directly onto this unedited cell.
+    {
+        auto flat = plain();
+        Hydrology pool;
+        WeatherSettings climate{.cycle_seconds = 16,
+                                .rain_start = 2,
+                                .rain_duration = 8,
+                                .rain_per_second = .00001,
+                                .land_evaporation = 0,
+                                .surface_evaporation = .01,
+                                .rain_evaporation_scale = .5,
+                                .temperature = 20,
+                                .daily_amplitude = 0,
+                                .lapse_rate = 0,
+                                .relative_humidity = .5,
+                                .wind_speed = 2};
+        pool.load(flat, {}, WaterState{.runoff = {0}, .columns = {{0, 0, 0, 1.F}}},
+                  {.time_scale = 0}, climate);
+        float losses[10]{};
+        for (int i = 0; i < 10; ++i) {
+            auto const depth = pool.surface()->columns.front().depth;
+            pool.update(flat, {}, 1);
+            losses[i] = depth - pool.surface()->columns.front().depth;
+            check(pool.surface()->raining == (i >= 1 && i < 9),
+                  "weather advances when flow is paused");
+        }
+        check(pool.save().step == 0 && std::abs(losses[0] - .01F) < 1e-6F &&
+                  std::abs(losses[5] - .005F) < 1e-6F,
+              "peak rain reduces evaporation without stopping it");
+        for (int i = 2; i <= 5; ++i)
+            check(losses[i] < losses[i - 1] && losses[10 - i] < losses[11 - i],
+                  "evaporation fades into and out of rain");
+    }
+    // At the reference rate a single second is below one float ULP in a
+    // deep lake. Tiny losses must still reach the atmospheric reservoir.
+    {
+        auto const flat = plain();
+        Hydrology lake;
+        WeatherSettings climate{.rain_duration = 0,
+                                .temperature = 20,
+                                .daily_amplitude = 0,
+                                .lapse_rate = 0,
+                                .relative_humidity = .5,
+                                .wind_speed = 2};
+        lake.load(flat, {}, WaterState{.runoff = {0}, .columns = {{0, 0, 0, 8}}}, {.time_scale = 0},
+                  climate);
+        lake.update(flat, {}, 60);
+        auto const after = lake.save();
+        auto const lost = 60 * climate.surface_evaporation;
+        check(std::abs(after.columns[0].depth - (8 - lost)) < 1e-12 &&
+                  std::abs(after.vapor - lost * .0625) < 1e-12,
+              "small evaporation increments accumulate in deep water");
+        climate.relative_humidity = 1;
+        lake.load(flat, {}, after, {.time_scale = 0}, climate);
+        lake.update(flat, {}, 60);
+        check(lake.save().vapor == after.vapor, "saturated air stops evaporation");
+    }
+    for (double scale : {0., .125, 1., 16., 64.}) {
+        Hydrology water;
+        WeatherSettings climate{.cycle_seconds = 6,
+                                .rain_start = 2,
+                                .rain_duration = 2,
+                                .rain_per_second = .00001,
+                                .land_evaporation = 0};
+        water.load(land, {}, WaterState{.vapor = 1, .runoff = {0}}, {.time_scale = scale}, climate);
+        water.update(land, {}, 1.75F);
+        check(!water.surface()->raining, "no early rain at high water speeds");
+        water.update(land, {}, .25F);
+        check(water.surface()->raining && std::abs(water.save().vapor - (1 - .00001 * 4096)) < 1e-9,
+              "rain starts and transfers the same volume at every flow speed");
+        water.update(land, {}, 2);
+        check(!water.surface()->raining && water.save().step == std::uint64_t(16 * scale),
+              "only flow ticks scale with water speed");
+    }
+    Hydrology short_cycle;
+    short_cycle.load(land, terrain, initial, {.tick_rate = 60},
+                     {.cycle_seconds = 6, .rain_start = 2, .rain_duration = 1});
+    short_cycle.update(land, terrain, 2);
+    check(short_cycle.surface()->raining && short_cycle.save().elapsed_ns == 2000000000ULL,
+          "60 Hz reaches the exact rainfall boundary");
+    short_cycle.update(land, terrain, 1);
+    check(!short_cycle.surface()->raining, "configured rainfall ends");
+    short_cycle.update(land, terrain, 5);
+    check(short_cycle.surface()->raining, "configured rainfall repeats");
+    Hydrology fast;
+    fast.load(land, terrain, initial, {.time_scale = 2, .tick_rate = 8});
+    fast.update(land, terrain, 19.9375F);
+    check(!fast.surface()->raining, "dry before simulation second 20");
+    fast.update(land, terrain, 0.0625F);
+    check(fast.surface()->raining, "rain starts at simulation second 20");
+    Hydrology resumed;
+    fast.update(land, terrain, 0.05F);
+    resumed.load(land, terrain, fast.save(), {.tick_rate = 16});
+    resumed.update(land, terrain, 0.025F);
+    check(resumed.surface()->raining && resumed.save().elapsed_ns == 40125000000ULL,
+          "step change retains weather and pending time");
     auto total = [](WaterState const &s) {
         double amount = s.vapor;
         for (auto v : s.runoff)
             amount += v;
+        for (auto const &r : s.reserves)
+            amount += r.groundwater + r.snow;
         for (auto const &c : s.columns)
             amount += c.depth * Terrain::spacing * Terrain::spacing;
         return amount;
@@ -453,22 +731,116 @@ void spring_source()
     h.load(land, t, {});
     auto state = h.save();
     state.columns.clear();
-    state.runoff = {0.01};
+    state.reserves = {{.groundwater = 1000}};
     h.load(land, t, state);
     h.update(land, t, .25F);
     check(std::ranges::any_of(h.surface()->velocity, [](auto v) { return glm::length(v) > 0; }),
           "a discharging source transports water into adjacent cells");
     check(h.surface()->springs.size() == 1, "a charged spring emits during a dry spell");
+    auto const vent = h.surface()->springs.front();
+    check(std::ranges::any_of(h.surface()->columns,
+                              [&](auto const &c) {
+                                  return (c.x * Terrain::spacing - vent.x) * c.discharge_x +
+                                             (c.z * Terrain::spacing - vent.z) * c.discharge_z >
+                                         0;
+                              }),
+          "the first water entering a dry cell carries momentum away from the spring");
     for (auto c : h.surface()->columns)
         check(c.z * Terrain::spacing < -5, "channel joints cannot replenish an empty river");
-    check(std::abs(h.save().runoff.front() - .005) < 1e-7,
+    check(std::abs(h.save().reserves.front().groundwater - 999.995) < 1e-7,
           "spring discharge is debited from storage");
+    // Increasing the rating must change actual discharge, even above the
+    // river bank. All settings start with exactly the same aquifer.
+    for (float rate : {1.F, 10.F, 100.F}) {
+        Continent fan{ContinentData{.origin = {-32, -32},
+                                    .tile_size = 16,
+                                    .tiles = std::vector(4, std::vector<TileData>(4)),
+                                    .spawn = {10, 0, 10},
+                                    .patches = {},
+                                    .blocks = {},
+                                    .locations = {},
+                                    .roads = {},
+                                    .rivers = {{{0, 0}, {0, 6}, 2, 1.25F, rate, {0, 0}, 1.5F}}}};
+        Hydrology source;
+        source.load(fan, t, {});
+        auto const initial = source.save();
+        source.update(fan, t, .25F);
+        auto const after = source.save();
+        double const released = initial.reserves[0].groundwater - after.reserves[0].groundwater;
+        check(std::abs(initial.reserves[0].groundwater - 4096 * .15 * 8) < 1e-8 &&
+                  std::abs(released - .25 * rate) < 1e-8,
+              "a distributed vent delivers its rating without manufacturing groundwater");
+    }
+    // Isolate the pressure law by suppressing horizontal transfers. At
+    // equilibrium the aquifer and surface heads must meet above the bank.
+    {
+        auto const capacity = 4096. * WeatherSettings{}.specific_yield;
+        auto pressurized = state;
+        pressurized.reserves[0].groundwater = 3 * capacity;
+        Hydrology well;
+        well.load(land, t, pressurized, {.flow_rate = 0},
+                  {.rain_per_second = 0, .surface_evaporation = 0});
+        well.update(land, t, 8);
+        auto const rise = well.save();
+        check(rise.columns.size() == 1 && rise.columns[0].depth + vent.y > 0,
+              "a pressurized spring can flood above its authored river bank");
+        well.update(land, t, 80);
+        auto const balanced = well.save();
+        check(std::abs(balanced.columns[0].depth - balanced.reserves[0].groundwater / capacity) <
+                  1e-8,
+              "backpressure brings the surface and groundwater to equal head");
+        check(std::abs(balanced.columns[0].depth * .0625 + balanced.reserves[0].groundwater -
+                       pressurized.reserves[0].groundwater) < 1e-8,
+              "spring discharge conserves volume");
+        pressurized.reserves[0].groundwater = capacity * .25;
+        well.load(land, t, pressurized, {.flow_rate = 0});
+        well.update(land, t, .25F);
+        check(well.save().columns.front().depth < .025, "less storage reduces the initial flow");
+    }
+    // Rain and melt enter the same aquifer. Freeze a shower, then thaw
+    // the stored snow without any additional atmospheric input.
+    {
+        WaterState cold{.vapor = 8, .runoff = {0}, .reserves = {{}}};
+        WeatherSettings climate{.cycle_seconds = 5,
+                                .rain_start = 1,
+                                .rain_duration = 1,
+                                .rain_per_second = .001,
+                                .temperature = -2,
+                                .daily_amplitude = 0,
+                                .lapse_rate = 0,
+                                .infiltration = .001};
+        Hydrology snow;
+        snow.load(land, t, cold, {.time_scale = 0}, climate);
+        snow.update(land, t, 1);
+        auto frozen = snow.save();
+        check(snow.surface()->snowing(0) && frozen.reserves[0].groundwater == 0 &&
+                  frozen.reserves[0].snow == 4.096,
+              "snowfall stays frozen below zero");
+        climate.temperature = 5;
+        snow.load(land, t, frozen, {.time_scale = 0}, climate);
+        snow.update(land, t, 1);
+        auto const thaw = snow.save();
+        double const melt = 5 * .004 * 4096 / 86400.;
+        check(std::abs(thaw.reserves[0].groundwater - melt) < 1e-10 &&
+                  std::abs(thaw.reserves[0].snow + melt - 4.096) < 1e-10 &&
+                  thaw.vapor == frozen.vapor,
+              "only melted snow recharges the aquifer");
+        snow.load(land, t, cold, {.time_scale = 0}, climate);
+        snow.update(land, t, 1);
+        check(!snow.surface()->snowing(0) && snow.save().reserves[0].groundwater == 4.096,
+              "a warm shower recharges groundwater directly");
+    }
+    auto const charged = h.save();
+    state.reserves.front().groundwater = 0;
+    h.load(land, t, state);
     h.update(land, t, 1);
-    check(h.surface()->springs.empty() && h.save().runoff.front() == 0,
+    check(h.surface()->springs.empty() && h.save().reserves.front().groundwater == 0,
           "an exhausted spring stops");
     h.update(land, t, 21);
     check(h.surface()->raining && !h.surface()->springs.empty(),
           "rain recharges a depleted source");
+    // Backfill a wet vent, independent of how much the last shower recharged.
+    h.load(land, t, charged);
     t.edit(land, {{0, -1.25F, -6}, {0, 0, -6}, 1.5F, 10, TerrainMaterial::Rock});
     h.reshape(land, t);
     h.update(land, t, .5F);
@@ -501,7 +873,7 @@ void mountain_stream()
     check(crossing && std::abs(crossing->height - Terrain::relief(land, {4, 0})) < .01F,
           "the physical stream bed follows the sloping channel");
     Hydrology h;
-    WaterState initial{.vapor = 0, .runoff = {6.0}};
+    WaterState initial{.vapor = 0, .runoff = {0.0}, .reserves = {{.groundwater = 4096}}};
     h.load(land, terrain, initial);
     h.update(land, terrain, 1);
     auto const start = h.surface();
@@ -520,6 +892,20 @@ void mountain_stream()
                               [](auto c) { return c.x >= 48 && c.y < 0 && c.depth > .005F; }),
           "water reaches the lowland reach without prefilling downstream");
     check(!h.surface()->rapids.empty(), "downhill transfers create rapids");
+
+    // A thin film can keep draining over a ledge during rain without evaporating.
+    auto const &columns = h.surface()->columns;
+    auto const ledge = std::ranges::find_if(columns, [&](auto const &c) {
+        return terrain.sample(land, {c.x + 1, c.y - 1, c.z}).density >= 0;
+    });
+    check(ledge != columns.end(), "stream has a downhill face");
+    WaterState film{.runoff = {0.0}, .columns = {{ledge->x, ledge->y, ledge->z, 1e-40F}}};
+    h.load(land, terrain, film, {}, {.surface_evaporation = 0});
+    h.update(land, terrain, .25F);
+    check(h.surface()->columns.size() > 1 &&
+              std::ranges::all_of(h.surface()->velocity,
+                                  [](auto v) { return std::isfinite(v.x) && std::isfinite(v.y); }),
+          "draining a nearly dry ledge keeps upstream and downstream velocities finite");
 }
 
 void divert_river()
@@ -546,7 +932,13 @@ void divert_river()
     check(h.surface()->depth_at({0, -.5F, 0}) == 0, "a filled dam displaces water");
     t.edit(land, {{2, -1, -5}, {2, -1, -1}, 1.5F, 10, TerrainMaterial::Rock});
     h.reshape(land, t);
+    Hydrology reloaded;
+    reloaded.load(land, t, h.save());
     h.update(land, t, 5);
+    reloaded.update(land, t, 5);
+    check(h.save().columns == reloaded.save().columns &&
+              h.surface()->velocity == reloaded.surface()->velocity,
+          "edited banks produce the same flow as rebuilding from the saved water");
     check(h.surface()->depth_at({4, -2.F, -3}) > 0, "sealing a branch leaves standing water");
 }
 
@@ -597,6 +989,11 @@ void landscape_save()
     check(restored.terrain().ruins() == world.terrain().ruins(),
           "collapsed buildings survive save");
     check(restored.water()->columns == world.water()->columns, "wet intervals survive save");
+    check(restored.snapshot().session.water.value().reserves ==
+              saved.session.water.value().reserves,
+          "binary save preserves groundwater and snow");
+    check(restored.snapshot().session.water.value().weather_seconds == .375,
+          "binary save preserves fractional weather time");
     restored.update(.125F, {});
     world.update(.125F, {});
     check(restored.water()->columns == world.water()->columns,

@@ -10,7 +10,7 @@ import urllib.request
 import numpy as np
 from PIL import Image
 
-FOLDER = Path(__file__).resolve().parents[2] / 'runtime/assets/textures/buildings'
+FOLDER = Path(__file__).resolve().parents[2] / 'runtime/client/assets/textures/buildings'
 # Layout is shared with village.py. Slot 8 is an untextured surface.
 TILES = ('rough_wood', 'weathered_planks', 'castle_brick_01',
          'old_stone_wall', 'grey_plaster_03', 'clay_roof_tiles',

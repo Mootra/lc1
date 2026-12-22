@@ -1,0 +1,4 @@
+debug_showcase: true
+dialog_root: runtime/server/dialogs
+save_root: runtime/server/saves
+default_save: "01"

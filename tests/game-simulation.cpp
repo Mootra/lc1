@@ -43,6 +43,8 @@ void presentation_interpolation()
         character.pose.relative_look_pitch = -10;
     }
     auto current = previous;
+    previous.world_hours = 23.75;
+    current.world_hours = 24.25;
     current.tick = 2;
     current.players.at(lc1::PlayerId{1}).input_sequence = 7;
     for (auto &character : current.characters) {
@@ -55,6 +57,8 @@ void presentation_interpolation()
     // Multiple render frames between the same ticks must keep advancing smoothly.
     for (float alpha : {0.0F, 0.25F, 0.5F, 0.75F, 1.0F}) {
         auto const rendered = lc1::interpolate_world(previous, current, alpha);
+        check(rendered.time_of_day() == std::fmod(23.75 + alpha * .5, 24.),
+              "interpolated clock crosses midnight");
         check(rendered.tick == 2 && rendered.players.at(lc1::PlayerId{1}).input_sequence == 7,
               "presentation preserves latest simulation acknowledgements");
         for (auto const &character : rendered.characters) {
@@ -74,6 +78,21 @@ void presentation_interpolation()
               current.player(lc1::PlayerId{1}).pose.position() == glm::vec3{10, 2, -4},
           "render interpolation does not change authoritative snapshots");
 
+    auto &previous_attacker = previous.characters.front();
+    auto &current_attacker = current.characters.front();
+    previous_attacker.attack_sequence = current_attacker.attack_sequence;
+    previous_attacker.attack_progress = .25F;
+    current_attacker.attack_progress = .75F;
+    previous_attacker.attack_phase = 0;
+    current_attacker.attack_phase = 1;
+    previous_attacker.timed_animation =
+        lc1::TimedCharacterAnimation{lc1::CharacterAnimation::Attack, .5F, 2.F};
+    current_attacker.timed_animation =
+        lc1::TimedCharacterAnimation{lc1::CharacterAnimation::Attack, 1.5F, 2.F};
+    auto const mid = lc1::interpolate_world(previous, current, .5F).characters.front();
+    check(mid.attack_phase == .5F && mid.attack_progress == .5F &&
+              mid.timed_animation->sample_time(3.F) == 1.5F,
+          "body, weapon and procedural blade share one interpolated swing");
     auto removed = current.characters.front();
     current.characters.erase(current.characters.begin());
     auto added = removed;
@@ -106,11 +125,30 @@ void showcase_collision()
     }
 }
 
+void configured_gravity()
+{
+    TestSaveSlot slot{lc1::game::sword.keyid};
+    lc1::SimulationSettings settings;
+    settings.physics.gravity = 2.F;
+    lc1::GameWorld world{lc1::Save{slot.directory()}, dialog_catalog, fixtures, {}, settings};
+    auto &player = world.player(lc1::PlayerId{1});
+    auto const y = player.position().y;
+    player.request_jump();
+    world.update(.125F, {});
+    check(std::abs(player.position().y - y -
+                   (std::sqrt(4.F * player.jump_height()) * .125F - .015625F)) < .0001F,
+          "world applies configured gravity while retaining the saved jump height");
+}
+
 void fixed_rate_and_messages()
 {
     TestSaveSlot slot{lc1::game::sword.keyid};
     lc1::Save save{slot.directory()};
-    lc1::GameSimulation simulation{save, dialog_catalog, fixtures};
+    lc1::SimulationSettings settings;
+    settings.world.tick_rate = 48;
+    settings.world.initial_hour = 23.5;
+    settings.world.seconds_per_hour = .25;
+    lc1::GameSimulation simulation{save, dialog_catalog, fixtures, false, settings};
     auto connection = simulation.connect(lc1::PlayerId{1});
     auto const initial = simulation.snapshot();
     auto const initial_position = initial->player(lc1::PlayerId{1}).pose.position();
@@ -118,6 +156,8 @@ void fixed_rate_and_messages()
     input.view.keyboard_enabled = true;
     input.movement = {0, 1};
     simulation.set_time_rate(0.01F);
+    check(simulation.presentation_snapshot().time_rate == 0.01F,
+          "presentation follows rate changes between ticks");
     simulation.set_time_rate(4.F);
     auto const started = connection.submit(input);
     // No render update or further input is needed for simulation progress.
@@ -133,7 +173,7 @@ void fixed_rate_and_messages()
     for (std::uint64_t tick = 1; tick <= moving->tick; ++tick) {
         if (tick == started.tick)
             controls = input;
-        reference.update(lc1::GameSimulation::step_seconds, {});
+        reference.update(1.F / settings.world.tick_rate, {});
     }
     check(glm::distance(reference.player(lc1::PlayerId{1}).position(),
                         moving->player(lc1::PlayerId{1}).pose.position()) < 0.0001F,
@@ -141,14 +181,17 @@ void fixed_rate_and_messages()
     check(initial->player(lc1::PlayerId{1}).pose.position() == initial_position,
           "previously acquired snapshots remain immutable while the worker advances");
 
+    check(moving->time_of_day() == std::fmod(23.5 + moving->simulation_seconds / .25, 24.) &&
+              moving->time_rate == 4,
+          "the headless simulation owns the clock and publishes its rate");
     check(moving->simulation_seconds ==
-              static_cast<double>(moving->tick) / lc1::GameSimulation::tick_rate,
+              static_cast<double>(moving->tick) / settings.world.tick_rate,
           "accelerated time and physics use the same completed ticks");
     simulation.set_time_rate(1.F);
     // Exercise the clock-to-alpha conversion, not just interpolate_world with a supplied alpha.
     wait_for(simulation, [&](auto const &) {
         auto const frame = simulation.presentation_snapshot();
-        auto const ticks = frame.simulation_seconds * lc1::GameSimulation::tick_rate;
+        auto const ticks = frame.simulation_seconds * settings.world.tick_rate;
         return ticks > frame.tick - 0.9 && ticks < frame.tick - 0.1;
     });
     auto const stopped = connection.submit({});

@@ -16,7 +16,7 @@ constexpr std::array lighting_names{"All",  "Directional", "Point",
 
 // One font per frame, and its atlas is fixed once constructed: the face has to cover every
 // script save data can hold, because the atlas requests only the codepoints that will be
-// drawn. `runtime/assets/` is versioned via Git LFS; see
+// drawn. `runtime/client/assets/` is versioned via Git LFS; see
 // docs/text-rendering.md.
 constexpr std::string_view font_file = "fonts/SourceHanSansCN-Regular.otf";
 
@@ -62,7 +62,7 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
       items_(presentation_root / "items.yaml", *world.definitions, resources_),
       trees_(tree_models_, world.trees, scene_, resources_, items_),
       ore_(world.ore_nodes, scene_, items_), characters_(world, observer), output_(output),
-      audio_(environment_.definition(), asset_root)
+      audio_rate_(world.time_rate), audio_(environment_.definition(), asset_root, world.time_rate)
 {
     output_.bloom_strength = 0.12F;
 
@@ -132,13 +132,17 @@ void WorldPresentation::update_scene(float delta_seconds, WorldPresentationInput
     for (auto *light : lights_)
         select(*light);
 
-    environment_.update(delta_seconds, position, *sun_, scene_);
+    if (audio_rate_ != world_->time_rate) {
+        audio_rate_ = world_->time_rate;
+        audio_.set_time_rate(audio_rate_);
+    }
+    environment_.update(world_->time_of_day(), world_->simulation_seconds, position, *sun_, scene_);
     continent_view_.animate_wildlife(terrain_models_, position, delta_seconds,
-                                     environment_.time_of_day());
+                                     world_->time_of_day());
     particles_.begin_frame(delta_seconds);
     if (world_->water) {
         if (world_->water->raining)
-            particles_.rain(position, *continent_);
+            particles_.precipitation(position, *continent_, world_->water->snowing(position.y));
         particles_.rapids(world_->water->rapids, position);
         particles_.mist(world_->water->impacts, position);
         for (auto spring : world_->water->springs)
@@ -233,10 +237,7 @@ void WorldPresentation::update(float delta_seconds, WorldPresentationInput const
 
 void WorldPresentation::update_listener(scene::FpsCamera const &camera)
 {
-    if (world_->water && world_->water->depth_at(camera.position()) > 0)
-        scene_.set_fog(
-            scene::DistanceFog{.radiance = {0.022F, 0.12F, 0.16F}, .start = 0, .end = 6});
-    else if (auto fog = scene_.fog(); fog && camera.position().y * 4.F > fog->end) {
+    if (auto fog = scene_.fog(); fog && camera.position().y * 4.F > fog->end) {
         // At overview height even the closest terrain would disappear in distance fog.
         fog->end = camera.position().y * 4.F;
         scene_.set_fog(fog);
@@ -273,18 +274,12 @@ std::optional<bool> WorldPresentation::showcase_animated() const
 
 double WorldPresentation::time_of_day() const
 {
-    return environment_.time_of_day();
+    return world_->time_of_day();
 }
 
 float WorldPresentation::time_rate() const
 {
-    return environment_.time_rate();
-}
-
-void WorldPresentation::set_time_rate(float rate)
-{
-    environment_.set_time_rate(rate);
-    audio_.set_time_rate(rate);
+    return world_->time_rate;
 }
 
 int WorldPresentation::grass_density() const

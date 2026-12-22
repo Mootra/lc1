@@ -1,0 +1,18 @@
+world:
+  # Ticks per simulation second. Game speed scales the entire world.
+  tick_rate: 60
+  time_scale: 1.0
+
+physics:
+  # Maximum physics substep, independent of the world tick rate.
+  max_step_seconds: 0.016666666666666666
+
+villager:
+  # Residents within this many metres of any player decide every tick.
+  near_distance: 320.0
+  far_update_seconds: 0.1
+
+hydrology:
+  # Scales water flow only. Weather and evaporation continue at world speed.
+  time_scale: 8.0
+  tick_rate: 4

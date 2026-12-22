@@ -105,7 +105,7 @@
 
 ## 字体文件
 
-运行时的字体放在 `runtime/assets/fonts/`。构建目录的 `runtime/` 链接到源码树。
+运行时的字体放在 `runtime/client/assets/fonts/`。构建目录的 `runtime/` 链接到源码树。
 `WorldPresentation` 用 `asset_root / font_file` 构造 `GlyphAtlas`，换字体只需改 `font_file` 这个常量。
 当前是 `SourceHanSansCN-Regular.otf`（思源黑体 CN Regular，OFL 许可，Latin + 中文覆盖）；
 只覆盖 Latin 的字体会让中文名字整段消失（图集里没有对应字形，布局直接跳过），换字体时必须同时

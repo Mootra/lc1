@@ -12,18 +12,15 @@ float EnvironmentZone::weight(glm::vec3 position) const
 }
 
 Environment::Environment(EnvironmentDefinition definition)
-    : definition_(std::move(definition)), time_of_day_(definition_.initial_hour),
-      time_rate_(definition_.time_rate), fog_(definition_.fog)
+    : definition_(std::move(definition)), fog_(definition_.fog)
 {
 }
 
-void Environment::update(float delta_seconds, glm::vec3 position, scene::SceneLight &sun,
-                         scene::Scene &scene)
+void Environment::update(double hour, double simulation_seconds, glm::vec3 position,
+                         scene::SceneLight &sun, scene::Scene &scene)
 {
-    elapsed_seconds_ += delta_seconds;
-    time_of_day_ = std::fmod(definition_.initial_hour + elapsed_seconds_ / 60.0, 24.0);
     // At 06:00 the sun rises in +X, reaches its zenith at noon and sets at 18:00.
-    auto const angle = (time_of_day_ - 6.0) * std::numbers::pi / 12.0;
+    auto const angle = (hour - 6.0) * std::numbers::pi / 12.0;
     auto const altitude = static_cast<float>(std::sin(angle));
     sun.parameters.direction = glm::vec3{-static_cast<float>(std::cos(angle)), -altitude, 0.0F};
     auto light = definition_.daylight;
@@ -45,7 +42,7 @@ void Environment::update(float delta_seconds, glm::vec3 position, scene::SceneLi
     auto const &sky = definition_.sky;
     scene.set_sky(
         scene::Sky{.color = sky.night + sky.day * rise + sky.twilight * (0.55F * twilight),
-                   .elapsed_seconds = static_cast<float>(elapsed_seconds_)});
+                   .elapsed_seconds = static_cast<float>(simulation_seconds)});
     scene.set_fog(fog_.enabled ? std::optional{scene::DistanceFog{
                                      .radiance = fog_.radiance * std::max(altitude, 0.F),
                                      .start = fog_.start,

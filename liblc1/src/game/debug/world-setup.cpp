@@ -103,9 +103,9 @@ class ResidentController final : public AiCharacterController {
   public:
     ResidentController(DialogSystem const &dialogs, CharacterLookup characters,
                        DailyRoutine const &routine, double const &hour,
-                       std::function<bool(glm::vec3)> near_player)
+                       std::function<bool(glm::vec3)> near_player, VillagerSettings settings)
         : AiCharacterController(dialogs, std::move(characters)), routine_(routine), hour_(&hour),
-          near_player_(std::move(near_player))
+          near_player_(std::move(near_player)), settings_(settings)
     {
     }
 
@@ -123,14 +123,14 @@ class ResidentController final : public AiCharacterController {
             return intent_;
         }
         delta_seconds = std::exchange(pending_, 0.F);
-        interval_ = near ? 0.F : .1F;
+        interval_ = near ? 0.F : settings_.far_update_seconds;
         auto &intent = intent_;
         intent = {};
         auto const &r = routine_;
         auto const since_dawn = std::fmod(*hour_ - r.start + 24., 24.);
-        bool const home = since_dawn >= 13;
-        bool const meal = since_dawn >= 5 && since_dawn < 6.5;
-        bool const market = r.task != DailyTask::Patrol && since_dawn >= 10.5;
+        bool const home = since_dawn >= settings_.return_home;
+        bool const meal = since_dawn >= settings_.meal_start && since_dawn < settings_.meal_end;
+        bool const market = r.task != DailyTask::Patrol && since_dawn >= settings_.market_start;
         auto const target = home                    ? r.home
                             : meal                  ? r.rest
                             : market || delivering_ ? r.exchange
@@ -138,9 +138,9 @@ class ResidentController final : public AiCharacterController {
         auto const pos = character().position();
         auto const offset = target - glm::vec2{pos.x, pos.z};
         float const distance = glm::length(offset);
-        if (distance > 0.42F) {
+        if (distance > settings_.arrival_radius) {
             // Resume per-tick steering on the final approach.
-            if (distance - .42F < interval_ * character().walk_speed())
+            if (distance - settings_.arrival_radius < interval_ * character().walk_speed())
                 interval_ = 0;
             intent.move = glm::normalize(offset);
             intent.face_movement = true;
@@ -155,7 +155,7 @@ class ResidentController final : public AiCharacterController {
         elapsed_ += delta_seconds;
         if (r.task == DailyTask::Patrol) {
             intent.body_direction = glm::vec3{std::sin(elapsed_), 0, std::cos(elapsed_)};
-            if (elapsed_ >= 2.F) {
+            if (elapsed_ >= settings_.patrol_seconds) {
                 delivering_ = !delivering_;
                 elapsed_ = 0;
             }
@@ -164,12 +164,14 @@ class ResidentController final : public AiCharacterController {
         bool const trading = market || delivering_ || r.task == DailyTask::Trade;
         auto const facing = trading ? r.rest - r.exchange : r.work - r.exchange;
         intent.body_direction = glm::vec3{facing.x, 0, facing.y};
-        float const phase = std::fmod(elapsed_, 3.F);
-        intent.crouch = !trading && phase < 1.9F;
-        intent.point = trading && phase > 1.8F;
+        float const phase = std::fmod(elapsed_, settings_.action_cycle_seconds);
+        intent.crouch = !trading && phase < settings_.crouch_seconds;
+        intent.point = trading && phase > settings_.point_start_seconds;
         intent.point_direction = *intent.body_direction;
         intent.nod = trading && phase < delta_seconds;
-        if (!market && elapsed_ >= (delivering_ ? 4.F : trading ? 7.F : 10.F)) {
+        if (!market && elapsed_ >= (delivering_ ? settings_.delivery_seconds
+                                    : trading   ? settings_.trade_seconds
+                                                : settings_.work_seconds)) {
             delivering_ = !delivering_;
             elapsed_ = 0;
         }
@@ -179,6 +181,7 @@ class ResidentController final : public AiCharacterController {
     DailyRoutine routine_;
     double const *hour_; // Non-null, owned by GameWorld for the controller's lifetime.
     std::function<bool(glm::vec3)> near_player_;
+    VillagerSettings settings_;
     float pending_ = 0, interval_ = 0;
     CharacterIntent intent_;
     float elapsed_ = 0;
@@ -189,12 +192,13 @@ class ResidentController final : public AiCharacterController {
 std::unique_ptr<AiCharacterController>
 make_ambient_controller(Continent const &continent, std::string_view route,
                         DialogSystem const &dialogs, CharacterLookup characters, glm::vec3 position,
-                        double const &local_hour, std::function<bool(glm::vec3)> near_player)
+                        double const &local_hour, std::function<bool(glm::vec3)> near_player,
+                        VillagerSettings settings)
 {
     auto const &routines = continent.routines();
     if (auto it = routines.find(route); it != routines.end())
         return std::make_unique<ResidentController>(dialogs, std::move(characters), it->second,
-                                                    local_hour, std::move(near_player));
+                                                    local_hour, std::move(near_player), settings);
     return std::make_unique<PatrolAiCharacterController>(
         dialogs, std::move(characters), ambient_route(continent, route),
         route == "village_square" ? 0.55F : 0.35F, position);

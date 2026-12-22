@@ -3,7 +3,7 @@
 ## 现世地貌
 
 默认游戏现在使用 `Continent::make_present()`：海陆轮廓来自
-`runtime/assets/unused/textures/continent-present.png` 对应的 `docs/map/continent-present.svg`。
+`runtime/client/assets/unused/textures/continent-present.png` 对应的 `docs/map/continent-present.svg`。
 主大陆、南部海湾和东侧群岛已经成为地形数据，陆地可以行走，海面阻挡步行。
 
 导出器按现世 SVG 的地貌色块和山脉描边分区。中部为平原，西部为荒原，东部有大片森林，北部为冻原和山脉。北方林带用针叶林，东侧群岛单独标记。
@@ -62,7 +62,7 @@ python3 docs/map/export_continent.py --preview build/linux-x86_64/Debug/artifact
 ```
 
 导出器仅依赖 Python 标准库，输出为已提交的
-`runtime/maps/present-land.yaml`，包含源 SVG 的 SHA256 和格数 `size: [columns, rows]`。
+`runtime/server/maps/present-land.yaml`，包含源 SVG 的 SHA256 和格数 `size: [columns, rows]`。
 普通构建和运行直接使用该数据，不需要 Python、SVG 解析库或原图文件。
 修改 SVG 轮廓后应重新导出，`--check` 可以发现源图或导出结果过期。
 预览图用白线叠加原始海岸，用黄色标记出生点，便于核对方向和地点尺度。

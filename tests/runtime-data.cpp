@@ -13,7 +13,7 @@ void dialog_glyphs()
 {
     lc1::DialogCatalog const catalog{fixtures / "dialogs/unicode/catalog.yaml"};
     auto const codepoints = catalog.codepoints();
-    lc1::text::GlyphAtlas const atlas{"runtime/assets/fonts/SourceHanSansCN-Regular.otf",
+    lc1::text::GlyphAtlas const atlas{"runtime/client/assets/fonts/SourceHanSansCN-Regular.otf",
                                       {.codepoints = codepoints}};
     std::vector<lc1::Vertex> vertices;
     lc1::text::append_text(vertices, atlas, "牛逼再见", {.line_height = 32});
@@ -23,8 +23,9 @@ void dialog_glyphs()
 void presentation()
 {
     auto const continent = lc1::Continent::make_present();
-    (void)lc1::EnvironmentDefinition::load("runtime/presentation/maps.yaml", continent);
-    (void)lc1::ParticleEffects::load("runtime/presentation/effects.yaml");
+    (void)lc1::SimulationSettings::load("runtime/server");
+    (void)lc1::EnvironmentDefinition::load("runtime/client/presentation/maps.yaml", continent);
+    (void)lc1::ParticleEffects::load("runtime/client/presentation/effects.yaml");
 }
 
 void blacksmith_services()
@@ -35,7 +36,7 @@ void blacksmith_services()
         continent, {.position = continent.spawn()}, {.keyid = 101, .name = "Customer"}};
     lc1::Character smith{
         continent, {.position = continent.spawn()}, {.keyid = 4, .name = "Blacksmith"}};
-    lc1::DialogCatalog const catalog{"runtime/dialogs/catalog.yaml"};
+    lc1::DialogCatalog const catalog{"runtime/server/dialogs/catalog.yaml"};
     auto const script = catalog.select(customer, smith, lc1::DialogTrigger::Interaction);
     check(script == "blacksmith", "authored smith rule takes precedence over generic interactions");
     lc1::Dialog dialog{catalog.script(script)};

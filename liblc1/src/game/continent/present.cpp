@@ -43,6 +43,7 @@ struct RiverFile {
     float radius, depth;
     float spring_flow;
     rfl::DefaultVal<std::array<float, 2>> elevations{};
+    rfl::DefaultVal<float> spring_radius{0.F};
 };
 
 struct RoutineFile {
@@ -89,12 +90,12 @@ template <class T> T read_map(char const *path)
 Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks,
                                   std::uint32_t version)
 {
-    auto map = read_map<MapFile>(version == 1 ? "runtime/maps/present-v1.yaml"
-                                              : "runtime/maps/present.yaml");
+    auto map = read_map<MapFile>(version == 1 ? "runtime/server/maps/present-v1.yaml"
+                                              : "runtime/server/maps/present.yaml");
     if (map.id != "present" || map.version != version)
         throw Error("expected present map version {}", version);
-    auto const coast = read_map<CoastFile>(version == 1 ? "runtime/maps/present-v1-land.yaml"
-                                                        : "runtime/maps/present-land.yaml");
+    auto const coast = read_map<CoastFile>(version == 1 ? "runtime/server/maps/present-v1-land.yaml"
+                                                        : "runtime/server/maps/present-land.yaml");
     constexpr RegionId plain{1}, sea{5};
     auto const [columns, rows] = coast.size;
     auto xz = [](XZ p) { return glm::vec2{p[0], p[1]}; };
@@ -160,8 +161,8 @@ Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks,
     data.seed = map.seed;
     data.minimum_support = map.minimum_support;
     for (auto const &r : map.rivers)
-        data.rivers.push_back(
-            {xz(r.from), xz(r.to), r.radius, r.depth, r.spring_flow, xz(r.elevations.value())});
+        data.rivers.push_back({xz(r.from), xz(r.to), r.radius, r.depth, r.spring_flow,
+                               xz(r.elevations.value()), r.spring_radius.value()});
     add_starter_buildings(data);
     add_patrol_house(data);
     add_regional_settlements(data);

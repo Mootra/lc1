@@ -21,7 +21,7 @@ inline lc1::CharacterInit copy_character_init(lc1::Character const &character)
             .main_hand = character.main_hand(),
             .model = character.model_config(),
             .animation_motion = character.animation_motion(),
-            .attack_animation_duration = character.attack_animation_duration(),
+            .control_style = character.control_style(),
             .health_lost = character.health_lost(),
             .base_walk_speed = character.base_walk_speed(),
             .run_speed_bonus = character.run_speed_bonus()};

@@ -29,6 +29,31 @@ void add_patrol_house(ContinentData &data)
     block({28, 0.6F, 36}, {28.4F, 10.5F, 42}, ContinentSurface::Plaster);
     block({28, 3.4F, 32}, {28.4F, 10.5F, 36}, ContinentSurface::Wood);
 
+    // Timber framing on the two closed facades. Keep the stair route,
+    // entrance and cutaway faces clear of decorative geometry.
+    auto trim = [&](glm::vec3 a, glm::vec3 b, ContinentSurface surface) {
+        data.blocks.push_back({a, b, surface, false, false});
+    };
+    for (float y : {0.6F, 3.95F, 7.55F, 10.3F}) {
+        trim({27.8F, y, 13.8F}, {50.2F, y + .24F, 14}, ContinentSurface::Wood);
+        for (auto [start, end] : {std::pair{14.F, 32.F}, std::pair{36.F, 42.F}})
+            trim({27.8F, y, start}, {28, y + .24F, end}, ContinentSurface::Wood);
+    }
+    for (float z : {14.F, 18.F, 22.F, 26.F, 30.F, 36.F, 40.F}) {
+        trim({27.77F, .6F, z}, {28, 10.54F, z + .2F}, ContinentSurface::Wood);
+        if (z == 30 || z == 40)
+            continue;
+        for (float y : {1.6F, 5.2F, 8.45F}) {
+            trim({27.86F, y, z + 1}, {28, y + 1.42F, z + 3}, ContinentSurface::Wood);
+            for (float dz : {1.12F, 2.06F})
+                trim({27.82F, y + .12F, z + dz}, {27.86F, y + 1.3F, z + dz + .82F},
+                     ContinentSurface::Window);
+            trim({27.64F, y, z + .83F}, {27.86F, y + .12F, z + 3.17F}, ContinentSurface::Stone);
+        }
+    }
+    for (float x = 28; x < 50; x += 3.6F)
+        trim({x, .6F, 13.78F}, {x + .2F, 10.54F, 14}, ContinentSurface::Wood);
+
     // Cutaway camera-facing walls: retain low sills on every level and omit a roof.
     for (float top : {0.6F, 4.2F, 7.8F}) {
         block({49.6F, top, 14.4F}, {50, top + 0.9F, 42}, ContinentSurface::Plaster);

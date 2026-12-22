@@ -40,7 +40,8 @@ int main(int argc, char **argv)
     instance.setup_debug_messenger();
     Surface surface{instance, window};
     auto device = test::make_render_device(instance, *surface.raii());
-    GpuTexture white{device, Image::load_from_file("runtime/assets/textures/prototype-white.png"),
+    GpuTexture white{device,
+                     Image::load_from_file("runtime/client/assets/textures/prototype-white.png"),
                      TextureColorSpace::Srgb};
     if (benchmark) {
         tests::terrain_benchmark(device, white);
@@ -135,13 +136,30 @@ int main(int argc, char **argv)
             if (column.y == 0)
                 column.depth = 2.5F;
         view.sync_water(pools, high);
-        view.sync_water(pools, high, WaterSurface::step_seconds / 2);
+        view.sync_water(pools, high, 0.5F / HydrologySettings{}.tick_rate);
         tests::check(covered(1.5F) && !covered(0.5F) && covered(-3.5F),
                      "only the rising surface moves through the halfway level");
-        view.sync_water(pools, high, WaterSurface::step_seconds / 2);
+        view.sync_water(pools, high, 0.5F / HydrologySettings{}.tick_rate);
         tests::check(covered(2.5F) && !covered(1.5F), "water reaches the published level");
         tests::check(transmission(2.5F) > 0 && transmission(2.5F) < shallow,
                      "deeper water transmits less light");
+        view.sync_water(pools, {});
+
+        // At time zero the two wave phases coincide for every current.
+        // Only entrained air should darken the transmitted white sky.
+        auto slope = std::make_shared<WaterSurface>();
+        for (int x = -2; x <= 1; ++x)
+            for (int z = -2; z <= 2; ++z) {
+                slope->columns.push_back({x, 0, z, .5F - .1F * (x + .5F)});
+                slope->exposed.push_back(true);
+            }
+        view.sync_water(pools, slope);
+        float const stationary = transmission(.5F);
+        auto current = std::make_shared<WaterSurface>(*slope);
+        current->velocity.assign(current->columns.size(), glm::vec2{.6F, 0});
+        view.sync_water(pools, current);
+        tests::check(transmission(.5F) < stationary - .05F,
+                     "aerated downhill flow transmits less than the same stationary slope");
         view.sync_water(pools, {});
     }
     // A 45-degree incident ray at (0, .5, 0) would meet the bed at z=-2.
@@ -202,7 +220,7 @@ int main(int argc, char **argv)
             if (c.z <= -2)
                 c.depth = .25F;
         view.sync_water(optics, ledge);
-        view.sync_water(optics, ledge, WaterSurface::step_seconds);
+        view.sync_water(optics, ledge, 1.F / HydrologySettings{}.tick_rate);
         settings.water_bounces = 1;
         renderer.apply_settings(settings);
         auto const one = center();
@@ -212,7 +230,7 @@ int main(int argc, char **argv)
         tests::check(two.g > one.g + .05F,
                      "second water crossing shortens the submerged optical path");
         view.sync_water(optics, lake);
-        view.sync_water(optics, lake, WaterSurface::step_seconds);
+        view.sync_water(optics, lake, 1.F / HydrologySettings{}.tick_rate);
         above->state.visible = true;
         bed->state.visible = false;
         auto const only_mirror = center();
@@ -343,8 +361,8 @@ int main(int argc, char **argv)
                   << std::chrono::duration<double, std::milli>(Clock::now() - full_start).count()
                   << std::endl;
     }
-    ModelResources resources{device, "runtime/assets", {}};
-    auto const trees = TreeModels::load("runtime/presentation/trees.yaml");
+    ModelResources resources{device, "runtime/client/assets", {}};
+    auto const trees = TreeModels::load("runtime/client/presentation/trees.yaml");
     auto const forest = trees.forest(resources);
     ModelAssetConfig uncut;
     uncut.path = trees.standing.front();
@@ -354,9 +372,12 @@ int main(int argc, char **argv)
 
     auto const stream_start = Clock::now();
     ContinentView mainland{
-        device,  white,
-        present, present.spawn(),
-        forest,  BuildingModels::load("runtime/presentation/buildings.yaml", present, resources)};
+        device,
+        white,
+        present,
+        present.spawn(),
+        forest,
+        BuildingModels::load("runtime/client/presentation/buildings.yaml", present, resources)};
     scene::Scene live;
     placements.clear();
     for (auto const &draw : mainland.draw_items())
@@ -439,7 +460,7 @@ int main(int argc, char **argv)
         auto const start = Clock::now();
         std::array const fixture_lods{ForestLod{10.F, oak}, ForestLod{100.F, forest.back().model}};
         auto buildings =
-            BuildingModels::load("runtime/presentation/buildings.yaml", plain, resources);
+            BuildingModels::load("runtime/client/presentation/buildings.yaml", plain, resources);
         auto const *watchtower = buildings.buildings.at(2).asset;
         auto const *wheel = buildings.wheel->asset;
         ContinentView region{device,        white,        plain,
@@ -511,6 +532,19 @@ int main(int argc, char **argv)
         auto const away = glm::vec3{-15980, 0, 15980};
         dug.edit(plain, {{0, 0, 32}, {0, 0, 32}, .75F, 5});
         travel(plain.spawn(), true, true);
+        // Rock across the ten-metre transition from each side, then zoom out.
+        for (auto [range, near] :
+             {std::pair{10.5F, true}, {12.F, false}, {9.5F, false}, {8.F, true}}) {
+            region.stream(local, dug, fixed, plain.spawn(), glm::vec3{0, range, 36.5F});
+            auto const *expected = near ? oak.asset : fixture_lods.back().model.asset;
+            tests::check(std::ranges::any_of(local.draws(),
+                                             [&](auto const &draw) {
+                                                 return draw.mesh == &expected->meshes().front() &&
+                                                        glm::vec3(draw.model_matrix[3]) ==
+                                                            glm::vec3{0, 0, 36.5F};
+                                             }),
+                         "tree detail remains stable across small zoom reversals");
+        }
         travel(plain.spawn(), true, true, true);
         travel(plain.spawn(), true, true);
         travel(away, false, false);
@@ -532,9 +566,9 @@ int main(int argc, char **argv)
     tests::check(live.draws().size() > dry, "river surface enters the scene");
     std::array<double, 20> water_ms{};
     for (auto &ms : water_ms) {
-        water.update(present, edits, WaterSurface::step_seconds);
+        water.update(present, edits, 1.F / HydrologySettings{}.tick_rate);
         auto const start = Clock::now();
-        mainland.sync_water(live, water.surface(), WaterSurface::step_seconds);
+        mainland.sync_water(live, water.surface(), 1.F / HydrologySettings{}.tick_rate);
         ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     }
     std::ranges::sort(water_ms);

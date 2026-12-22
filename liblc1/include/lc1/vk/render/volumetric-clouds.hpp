@@ -70,8 +70,8 @@ struct CloudSettings {
 // is a 16-byte row: the shader reads the inverse view-projection column by column
 // because whole-matrix loads through a heap ConstantBuffer are mishandled on NVIDIA.
 struct CloudData {
-    std::array<glm::vec4, 4> inverse_view_projection;
-    glm::vec4 camera_position_time;     // xyz camera position; w wind time in seconds
+    std::array<glm::vec4, 4> inverse_view_projection; // translation excluded
+    glm::vec4 camera_position_time;                   // xyz camera position; w wind time in seconds
     glm::vec4 sun_direction_anisotropy; // xyz unit vector towards the sun; w anisotropy
     glm::vec4 sun_radiance_albedo;      // rgb linear sun radiance; w scattering albedo
     glm::vec4 ambient_extinction;       // rgb linear ambient radiance; w extinction per metre
@@ -81,9 +81,10 @@ struct CloudData {
     glm::vec4 march;                    // x max trace distance, y light march distance
     glm::uvec4 steps;                   // x view steps, y light steps, z debug mode, w reserved
     glm::vec4 sky_color;                // scene background before directional sky shading
+    glm::vec4 horizon;                  // rgb distant atmosphere, w blend enabled
 };
 
-static_assert(sizeof(CloudData) == 224);
+static_assert(sizeof(CloudData) == 240);
 static_assert(offsetof(CloudData, camera_position_time) == 64);
 static_assert(offsetof(CloudData, detail) == 160);
 static_assert(offsetof(CloudData, steps) == 192);

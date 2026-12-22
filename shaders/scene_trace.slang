@@ -1,3 +1,4 @@
+import modules.sky_gradient;
 import modules.water_detail;
 import modules.triplanar;
 import ddgi_emission;
@@ -10,19 +11,25 @@ import ray_shadows;
 // Probe rays retain negative distances for backfaces inside solid geometry.
 float4 trace_scene(uint64_t address, DdgiGeometry *meshes, uint lights_index,
                    float3 origin, float3 direction, float limit, float3 background,
-                   float3 ambient, bool optical, bool shadows, float4 caustic, float wave_strength)
+                   float3 ambient, bool optical, bool shadows, float4 caustic, float wave_strength, float water_depth = 0)
 {
     RaytracingAccelerationStructure scene = RaytracingAccelerationStructure(address);
     RayDesc ray;
     ray.Origin = origin;
     ray.Direction = direction;
-    ray.TMin = 0.002;
+    // Water is absent from the TLAS. A bias would skip the bed at the shoreline.
+    ray.TMin = optical ? 0.0 : 0.002;
     ray.TMax = limit;
     RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
     query.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, ray);
     while (query.Proceed()) {}
     if (query.CommittedStatus() == COMMITTED_NOTHING)
+    {
+        // Match the bright horizon of the visible sky on unobstructed air rays.
+        if (optical && water_depth == 0 && direction.y > 0)
+            background = sky_gradient(background, exp(-4.0 * direction.y));
         return float4(background, ray.TMax);
+    }
 
     uint instance = query.CommittedInstanceID();
     DdgiGeometry geometry = meshes[instance];
@@ -76,6 +83,9 @@ float4 trace_scene(uint64_t address, DdgiGeometry *meshes, uint lights_index,
             ground_finish(masks, vertex_color, normal, albedo, mr);
     }
     float3 base_color = saturate(material.base_color_factor.rgb * vertex_color * albedo.rgb);
+    if (has_masks && water_depth > 0) {
+        base_color = submerged_ground(base_color, position, normal, masks, mr.r, water_depth, distance);
+    }
     float metallic = saturate(material.metallic_factor * mr.b);
     // DDGI integrates emitters separately. Optical hits see them directly.
     float3 radiance = float3(0);
@@ -110,8 +120,9 @@ float4 trace_scene(uint64_t address, DdgiGeometry *meshes, uint lights_index,
                                                    sample.direction, max_distance) : 1.0;
         float focus = 1.0;
         float depth = origin.y - position.y;
-        if (caustic.y > 0 && light.type == 0 && visibility > 0 && depth > 0.02 && depth < 2.6)
-            focus = max(0.0, 1 + caustic.y * bed_caustic(position, sample.direction, depth, caustic.x, caustic.zw, wave_strength));
+        if (caustic.y > 0 && light.type == 0 && visibility > 0)
+            focus = bed_focus(position, sample.direction, depth, caustic.x, caustic.zw,
+                              wave_strength, caustic.y);
         radiance += focus * base_color * (1.0 - metallic) * sample.radiance * (cosine * visibility / 3.14159265359);
     }
     return float4(min(radiance, float3(65504.0)), distance);

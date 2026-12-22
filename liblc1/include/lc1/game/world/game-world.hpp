@@ -42,8 +42,9 @@ struct WorldPlayer {
 class GameWorld {
   public:
     explicit GameWorld(Save const &save, std::filesystem::path const &dialog_catalog,
-                       std::filesystem::path const &asset_root,
-                       std::span<ContinentBlock const> spawn_blocks = {});
+                       std::filesystem::path const &server_root,
+                       std::span<ContinentBlock const> spawn_blocks = {},
+                       SimulationSettings settings = {});
 
     GameWorld(GameWorld const &) = delete;
     GameWorld &operator=(GameWorld const &) = delete;
@@ -92,6 +93,8 @@ class GameWorld {
     // Invalidates all character/dialog borrows. If rebuilding throws, retry load() before use.
     void load(Save const &save);
 
+    double local_hour() const { return local_hour_; }
+
     void set_local_hour(double hour) { local_hour_ = hour; }
 
     SerializedWorld snapshot() const;
@@ -116,10 +119,11 @@ class GameWorld {
     Character *character_by_id(std::uint32_t keyid, std::string_view what) const;
     Character *find_interaction_target(Character &actor, std::span<Character *const> nearby) const;
 
-    double local_hour_ = 9;
-    AnimationMetadata animation_metadata_;
+    double local_hour_;
+    MotionProfiles motion_profiles_;
     Continent continent_;
     Terrain terrain_;
+    SimulationSettings const settings_;
     Hydrology hydrology_;
     std::vector<Tree> trees_;
     std::vector<OreNode> ore_nodes_;

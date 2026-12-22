@@ -221,6 +221,7 @@ add_library(lc1_game STATIC
     src/game/world/interactable.cpp
 
     src/game/session/game-simulation.cpp
+    src/game/session/simulation-settings.cpp
     src/game/session/game-session.cpp
     src/game/session/save.cpp
 

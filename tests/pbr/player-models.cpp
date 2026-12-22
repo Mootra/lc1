@@ -17,14 +17,16 @@
 namespace tests::pbr {
 void player_models_test(lc1::Device const &device)
 {
-    lc1::Save const data{"runtime/saves/01"};
+    lc1::Save const data{"runtime/server/saves/01"};
     auto const &character = data.characters().at(data.player(lc1::PlayerId{1})).model.value();
     auto const weapon_id = data.characters().at(data.player(lc1::PlayerId{1})).main_hand;
     auto const &weapon_config = data.weapons().at(weapon_id).model.value();
     lc1::scene::GpuModel barrel{
-        device, lc1::load_configured_model(character, "runtime/assets", lc1::CharacterBody{})};
+        device,
+        lc1::load_configured_model(character, "runtime/client/assets", lc1::CharacterBody{})};
     lc1::scene::GpuModel sword{
-        device, lc1::load_configured_model(weapon_config, "runtime/assets", lc1::CharacterBody{})};
+        device,
+        lc1::load_configured_model(weapon_config, "runtime/client/assets", lc1::CharacterBody{})};
     auto const metal = weapon_config.material.value().material();
     lc1::scene::Scene scene;
     auto *player = scene.add_model({.asset = &barrel});
@@ -71,21 +73,42 @@ void player_models_test(lc1::Device const &device)
     save_capture(swing, "artifacts/player-weapon-swing.ppm");
 
     // Exercise production YAML -> world snapshot -> presentation-owned models.
-    lc1::GameWorld initial{data, "runtime/dialogs/catalog.yaml", "runtime/assets"};
+    lc1::GameWorld initial{data, "runtime/server/dialogs/catalog.yaml", "runtime/server"};
     auto snapshot = initial.snapshot();
+    // Exercise three independent sword instances and one body-driven axe swing.
+    // The shovel and pickaxe use procedural trajectories, not weapon clips.
+    for (auto &actor : snapshot.characters) {
+        switch (actor.keyid) {
+        case 1:
+            actor.main_hand = weapon_id;
+            break;
+        case 2:
+            actor.main_hand = 1002;
+            break;
+        case 3:
+            actor.main_hand = 1003;
+            break;
+        case 12:
+            actor.main_hand = 1007;
+            break;
+        default:
+            actor.main_hand = 0;
+            break;
+        }
+    }
     snapshot.session.players.push_back({73, 3});
     auto &material = snapshot.weapons.front().model.value().material.value();
     material.metallic_roughness_texture = material.base_color_texture.value();
     material.emissive_texture = material.base_color_texture.value();
     auto const slot = std::filesystem::path{"artifacts/player-models-save"};
     lc1::Save::write(slot, snapshot);
-    lc1::GameWorld world{lc1::Save{slot}, "runtime/dialogs/catalog.yaml", "runtime/assets",
+    lc1::GameWorld world{lc1::Save{slot}, "runtime/server/dialogs/catalog.yaml", "runtime/server",
                          lc1::demo::showcase_blocks(data.continent())};
     auto state = lc1::capture_world(world);
     {
         lc1::WorldPresentation presentation{device,
-                                            "runtime/assets",
-                                            "runtime/presentation",
+                                            "runtime/client/assets",
+                                            "runtime/client/presentation",
                                             world.continent(),
                                             state,
                                             {},
@@ -172,9 +195,8 @@ void player_models_test(lc1::Device const &device)
             auto const animation = timed ? body.definition().find_animation(
                                                bearer->model_config().animation_name(timed->clip))
                                          : std::nullopt;
-            auto const recovery =
-                std::max({lc1::combat::cooldown, bearer->attack_animation_duration(),
-                          weapon->definition().property().attack_duration});
+            auto const recovery = std::max({lc1::combat::cooldown, timed ? timed->duration : 0.F,
+                                            weapon->definition().property().attack_duration});
             if (animation) {
                 check(body.playback() && body.playback()->animation == *animation,
                       "body plays the configured clip requested by the simulation");
@@ -185,7 +207,8 @@ void player_models_test(lc1::Device const &device)
                 continue;
             }
             check(pose.playback() && pose.playback()->time == 0,
-                  "accepted attack snapshot starts player and NPC weapon animations");
+                  std::format("character {} starts weapon {} animation at zero", bearer->id().value,
+                              weapon->definition().keyid()));
             presentation.update(0.1F, {});
             check(pose.playback()->time == 0,
                   "rendering the same attack snapshot preserves weapon phase");
@@ -253,7 +276,7 @@ void player_models_test(lc1::Device const &device)
                                     .find_node(bearer->model_config().weapon_mount.value());
             check_weapon_mount(*model, presentation.character_model(bearer->id().value), mount);
         }
-        check(weapon_models.size() == 4, "default player and all three armed NPCs display weapons");
+        check(weapon_models.size() == 4, "the four equipped actors each display a weapon");
         check(weapon_models[1]->asset == weapon_models[2]->asset,
               "NPC weapons share GPU resources while retaining independent scene instances");
         check(equipped->state.playback()->time > 0.27F, "configured action animation advances");

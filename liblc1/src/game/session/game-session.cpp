@@ -43,7 +43,6 @@ GameSession::GameSession(Device const &device, std::filesystem::path const &asse
     // image; the game is the scene that asks for it. Debug-panel edits persist across
     // reloads because the settings belong to the renderer, not to the session.
     clouds_->enabled = true;
-    simulation_->set_time_rate(world_presentation_.time_rate(), world_presentation_.time_of_day());
     snapshot_.simulation_seconds =
         0; // Include the ticks spent loading the scene on the first frame.
 
@@ -174,10 +173,8 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     if (ui_actions.start)
         ui_.start_game();
     quit_requested_ |= ui_actions.quit;
-    if (ui_actions.time_rate) {
+    if (ui_actions.time_rate)
         simulation_->set_time_rate(*ui_actions.time_rate);
-        world_presentation_.set_time_rate(*ui_actions.time_rate);
-    }
     if (ui_actions.grass_density)
         world_presentation_.set_grass_density(*ui_actions.grass_density);
     if (ui_actions.volume)

@@ -5,14 +5,14 @@
 
 namespace lc1 {
 AudioPresentation::AudioPresentation(EnvironmentDefinition const &environment,
-                                     std::filesystem::path const &asset_root)
+                                     std::filesystem::path const &asset_root, float rate)
     : soundscape_(environment)
 {
     for (auto const &emitter : soundscape_.emitters()) {
         auto &source = sources_.emplace_back(context_);
         source.set_looping(true);
         source.set_gain(emitter.gain);
-        source.set_pitch(environment.time_rate);
+        source.set_pitch(rate);
         source.set_reference_distance(emitter.reference_distance);
         source.set_position(emitter.position.x, emitter.position.y, emitter.position.z);
         source.play(audio::Sound::load_from_file(context_, asset_root / emitter.clip));

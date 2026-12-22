@@ -454,7 +454,7 @@ void prone_toggle()
     data.blocks.push_back({{1, 0.6F, -1}, {4, 0.8F, 1}});
     lc1::Continent world{std::move(data)};
     lc1::CharacterInit config{.keyid = 44};
-    config.model.motion_profile = lc1::MotionProfile::Remiel;
+    config.control_style = lc1::ControlStyle::Gestures;
     lc1::Character character{world, {.position = {0, 0, 0}}, config};
     lc1::InputState devices;
     lc1::GameInputRouter input{lc1::default_game_bindings(), lc1::GameInputContext::Gameplay};

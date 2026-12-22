@@ -25,7 +25,7 @@ void daylight_and_fog(std::filesystem::path const &path)
     lc1::Environment environment{config};
     lc1::scene::Scene scene;
     lc1::scene::SceneLight sun{};
-    environment.update(0, {3, 0, 5}, sun, scene);
+    environment.update(12, 0, {3, 0, 5}, sun, scene);
     check(sun.enabled && sun.parameters.intensity == 2 &&
               scene.diffuse_gi()->sky_radiance == glm::vec3{0, 1, 0},
           "zone daylight and sky radiance at noon");
@@ -33,10 +33,10 @@ void daylight_and_fog(std::filesystem::path const &path)
               scene.fog()->end == 20,
           "configured sky and fog work without village landmarks");
     check(config.lights.at(0).position == glm::vec3{2, 2, 4}, "light offset resolves from spawn");
-    environment.update(0, {5, 0, 5}, sun, scene);
+    environment.update(12, 0, {5, 0, 5}, sun, scene);
     check(sun.parameters.intensity == 5,
           "midway between the two radii blends both daylight values");
-    environment.update(0, {7, 0, 5}, sun, scene);
+    environment.update(12, 0, {7, 0, 5}, sun, scene);
     check(sun.parameters.intensity == 8, "outside the zone uses the base daylight");
 }
 
@@ -46,26 +46,19 @@ void clock_and_overrides(std::filesystem::path const &path)
     lc1::scene::Scene scene;
     lc1::scene::SceneLight sun{};
     environment.fog_settings().enabled = false;
-    environment.update(360, {3, 0, 5}, sun, scene);
-    check(environment.time_of_day() == 18 && scene.sky()->elapsed_seconds == 360,
-          "presentation consumes simulation time without multiplying the rate twice");
-    environment.update(360, {3, 0, 5}, sun, scene);
-    check(environment.time_of_day() == 0 && !sun.enabled && !scene.fog() &&
+    environment.update(0, 720, {3, 0, 5}, sun, scene);
+    check(scene.sky()->elapsed_seconds == 720 && !sun.enabled && !scene.fog() &&
               scene.diffuse_gi()->sky_radiance == glm::vec3{0},
-          "clock wraps at midnight and fog can be switched off");
-    environment.set_time_rate(1);
+          "midnight snapshot turns off daylight and supplies absolute sky time");
     sun.enabled = true;
-    environment.update(720, {3, 0, 5}, sun, scene);
-    check(sun.enabled && environment.time_of_day() == 12,
-          "changing the clock rate affects subsequent frames");
+    environment.update(12, 1440, {3, 0, 5}, sun, scene);
+    check(sun.enabled && scene.sky()->elapsed_seconds == 1440, "noon snapshot restores daylight");
     sun.enabled = false;
-    environment.update(0, {3, 0, 5}, sun, scene);
+    environment.update(12, 1440, {3, 0, 5}, sun, scene);
     check(!sun.enabled && scene.diffuse_gi()->sky_radiance == glm::vec3{0},
           "light filter disables indirect sky light");
     lc1::Environment reloaded{load_environment(path)};
-    check(reloaded.fog_settings().enabled && reloaded.time_rate() == 2 &&
-              reloaded.time_of_day() == 12,
-          "session overrides do not change the definition");
+    check(reloaded.fog_settings().enabled, "session overrides do not change the definition");
 }
 
 void zone_sound(std::filesystem::path const &path)

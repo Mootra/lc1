@@ -35,7 +35,7 @@
 
 ## 配置与时间
 
-`CharacterMotionSettings` 集中定义重力加速度、跳跃高度和运动计算的最大步长。
+[Server 配置](code-layout.md#simulation-配置) 中，`gameplay.yaml` 提供 `physics.gravity`，`simulation.yaml` 提供 `physics.max_step_seconds`。`CharacterMotionSettings` 集中定义重力加速度、跳跃高度和运动计算的最大步长。
 默认值在组件头文件中；构造 `Character` 时可在 `CharacterBody` 后传入该配置，按值保存。
 跳跃高度从角色配置的 `jump_height` 装配并保存到 checkpoint，格式见[存档](save-data.md#角色跳跃高度)；重力与最大步长暂不记录到存档。
 重力必须有限且大于零，跳跃高度必须有限且非负，最大步长必须有限、为正且可表示为非零 float。
@@ -48,7 +48,7 @@
 这是可变步长细分，没有跨帧累积器；长帧计算量随模拟时间增加。
 时间大到减去一步已无法表示进展时明确报错，避免无进展的死循环。
 玩家／AI 每帧生成一次意图，同一水平期望速度用于各运动步；跳跃请求只消费一次，零时间不消费。
-独立调用物理组件时，上述细分行为保持不变。游戏运行通过 `GameSimulation` 每秒执行 60 个完整世界 tick，
+独立调用物理组件时，上述细分行为保持不变。游戏运行通过 `GameSimulation` 默认每模拟秒执行 60 个完整世界 tick，
 控制器、物理和对话每 tick 更新一次，表现按渲染帧推进；时钟与线程契约见[代码边界](code-layout.md#固定步长模拟与线程交换)。
 
 ## 碰撞与重力

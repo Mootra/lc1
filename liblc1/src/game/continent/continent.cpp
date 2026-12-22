@@ -155,6 +155,7 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
         if (!finite(r.from) || !finite(r.to) || r.from == r.to || !std::isfinite(r.radius) ||
             !std::isfinite(r.depth) || r.radius <= 0 || r.depth <= 0 || !finite(r.elevations) ||
             r.elevations.x < r.elevations.y || !std::isfinite(r.spring_flow) || r.spring_flow < 0 ||
+            !std::isfinite(r.spring_radius) || r.spring_radius < 0 || r.spring_radius > r.radius ||
             glm::any(glm::lessThan(r.from, bounds().min)) ||
             glm::any(glm::greaterThanEqual(r.from, bounds().max)))
             throw Error("invalid river");

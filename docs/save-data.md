@@ -1,8 +1,8 @@
 # 存档与继续游戏
 
-角色、队伍、势力、装备和武器从 `runtime/saves/01/` 下的 YAML 读取。现世大陆的基础地形、地点和道路从 [地图资源](map/README.md) 读取。存档通过 `continent` 的稳定字符串 `id` 和内容 `version` 选择大陆，不重复保存完整地图。文件相对工作目录打开，和 `shaders/` 一致。
-构建目录的整个 `runtime/` 链接到源码树。同一个 checkout 的各个构建目录共用 `runtime/saves/`，
-其中 `01` 和 `blacksmith` 是随游戏提供的可编辑槽位。游戏保存时会直接写入源码树；覆盖这两个槽位会修改 Git 跟踪的文件。
+角色、队伍、势力、装备和武器从 `runtime/server/saves/01/` 下的 YAML 读取。现世大陆的基础地形、地点和道路从 [地图资源](map/README.md) 读取。存档通过 `continent` 的稳定字符串 `id` 和内容 `version` 选择大陆，不重复保存完整地图。文件相对工作目录打开，和 `shaders/` 一致。
+构建目录的整个 `runtime/` 链接到源码树。同一个 checkout 的各个构建目录共用 `runtime/server/saves/`，
+其中 `01` 是随游戏提供的可编辑槽位。游戏保存时会直接写入源码树，覆盖该槽位会修改 Git 跟踪的文件。
 
 按 F6 或调试面板里的 Save game 按钮打开命名保存窗口，输入名称后点击 Save；
 同名存档显示覆盖提示和 Overwrite save 按钮，保存成功后当前槽位切换到该名称。
@@ -11,8 +11,8 @@
 列表包含七个基础文件齐全的槽位，按名称排序，Refresh 重新扫描。
 不符合存档命名规则的目录通过普通条件过滤，不以异常控制列表扫描；显式提交非法名称时仍报告错误。
 七个文件齐全的槽位可在列表中选择，文件内容损坏时，读档会报告具体错误。
-启动配置中的 `game_config.save_root` 指定存档根目录，`game_config.default_save` 指定默认槽位名。
-默认配置下 `01` 加载 `runtime/saves/01/`，新建 `Trip` 将七个 YAML 和 `terrain.bin` 写入 `runtime/saves/Trip/`。
+[Server 配置](../runtime/server/config.yaml) 中的 `save_root` 指定存档根目录，`default_save` 指定默认槽位名。
+默认配置下 `01` 加载 `runtime/server/saves/01/`，新建 `Trip` 将七个 YAML 和 `terrain.bin` 写入 `runtime/server/saves/Trip/`。
 名称为 1–128 字节，不能包含路径分隔符、控制字符、跨平台保留标点，也不能以空格开头或以空格、句点结尾；
 不允许通过名称写到上级或嵌套目录。退出不会自动保存。
 
@@ -72,6 +72,7 @@ Save 负责 YAML 与 binary 记录、文件读写及引用校验；GameWorld 负
 | `keyid` | 资源编号，与 ResourceDefinition 共用 |
 | `action` | `MeleeAttack`、`RangedAttack`、`ToggleLight`、`Torch`、`ChopTree`，缺省为近战 |
 | `attack` | 攻击力 |
+| `attack_duration` | 武器攻击时长（秒），默认 0.55 |
 | `range` | 射程，米 |
 | `model` | 模型节点、动画、局部变换和材质，见下文 |
 
@@ -114,6 +115,8 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 | `level` | 整数等级，最小为 1；`CharacterLevel` 默认值为 1，读取或赋值小于 1 的值会报错 |
 | `equipment` | 装备槽位，每项为 `[装备类型, 装备编号]` 对 |
 | `main_hand` | 唯一主手的资源编号，`0` 表示空 |
+| `movement_profile` | 可选，Server 动作配置 ID。省略时使用普通角色移动逻辑 |
+| `control_style` | 默认 `Combat`，选择 `Gestures` 启用指向与趴下 |
 | `model` | 模型节点、动画、局部变换和材质，见下文 |
 
 玩家 ID 与角色编号独立。`session.yaml` 的每条绑定指定一个玩家及其受控角色，
@@ -127,7 +130,7 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 
 模型配置属于武器定义；多个角色可装备同一资源定义，外观资源共享，每个角色保持独立 scene::Model 和动画。
 资源、装备、武器的关联见 [装备与手持物品](design/equipment.md)。当前种子完整示例见
-[`characters.yaml`](../runtime/saves/01/characters.yaml) 和 [`weapons.yaml`](../runtime/saves/01/weapons.yaml)。
+[`characters.yaml`](../runtime/server/saves/01/characters.yaml) 和 [`weapons.yaml`](../runtime/server/saves/01/weapons.yaml)。
 
 | 字段 | 含义与默认值 |
 |---|---|
@@ -140,7 +143,7 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 | `first_person_hidden_nodes` | 第一人称隐藏的头部节点/骨骼及后代，默认 `[Head]`；空列表不隐藏模型部分，独立头盔仍隐藏 |
 | `eyes_offset` | 相对 `eyes` 节点的局部变换，格式同 `transform`，默认单位变换；`eyes` 为空时忽略 |
 | `weapon_mount` | 角色模型的主手挂点名称，默认 `RightHandGrip` |
-| `motion_profile` | 默认 `Standard`。使用 Remiel 骨架及其专属动作的角色设置为 `Remiel`，输入和动画共用该字段。旧存档中的此类角色需补上该字段。 |
+| `motion_profile` | 默认 `Standard`。使用 Remiel 骨架及其专属动作的角色设置为 `Remiel`，只影响表现。旧存档需另设角色的 `control_style: Gestures` 才能使用指向与趴下输入。 |
 | `animation_bindings` | 可选的角色动作到模型片段名映射，键使用 `CharacterAnimation` 的名称，例如 `{Idle: Stand, Attack: Slash}` |
 | `idle_animation` | 角色待机循环动画名称，默认不播放 |
 | `move_animation` | 位置移动时的循环动画名称，默认沿用待机 |
@@ -155,12 +158,12 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 `Death` 对应 `death_animation`，`Action` 对应 `action_animation`。
 武器仍使用 `action_animation` 配置自己的轨道。`animations` 用于定义片段数据。
 
-角色模型旁可放置同名 `.motion.yaml`，例如 `villager.glb` 对应 `villager.motion.yaml`。
-文件按共享动作枚举提供片段名和运动参数。存档显式填写的 `animation_bindings` 优先于同名动作的默认片段。
-`Idle`、`Walk`、`Sprint` 是状态机的循环入口，其余动作按模型可用片段配置。省略起停和过渡片段时直接切换循环。
+角色的 `movement_profile` 指向 `runtime/server/<id>.motion.yaml`，例如 [villager](../runtime/server/villager.motion.yaml)。
+旧村民存档需要补上 `movement_profile: villager` 和模型的 `animation_bindings`，参见 [seed](../runtime/server/saves/01/characters.yaml)。
+`Idle`、`Walk`、`Sprint` 是状态机的循环入口，其余动作可选。省略起停和过渡动作时直接切换循环。
 `speed_from` 和 `speed_to` 单位为米每秒，`turn` 单位为度，正数向左。
 `next` 指定过渡结束后的循环，`next_phase` 是该循环的归一化时间，取值 `[0, 1)`。
-`attack_window` 是从 0 到 1 的攻击命中时间区间。片段时长从模型读取，运动文件随模型资产发布。
+`attack_window` 是从 0 到 1 的攻击命中时间区间。每个动作的 `duration` 为正数，单位为秒。
 
 `transform` 包含 `translation`、`rotation_degrees`、`scale`，均为三元素数组，默认分别为
 `[0, 0, 0]`、`[0, 0, 0]`、`[1, 1, 1]`。旋转使用 XYZ Euler 角并转换为四元数。
@@ -327,7 +330,7 @@ example: 2
 `tests/fixtures/saves/01/` 保存固定的测试世界，不依赖可编辑的运行存档。
 `save_data` 校验这些夹具、语义错误、进度往返、连续替换、写入失败保留旧进度及损坏进度诊断；
 命名存档回归检查槽位枚举、排序、Unicode 路径、同名覆盖、槽位独立性、非法名称与损坏进度诊断。
-`runtime_save_data` 另行检查构建树中的 `runtime/saves/01/` 能否完整加载。
+`runtime_save_data` 另行检查构建树中的 `runtime/server/saves/01/` 能否完整加载。
 `character` 检查运行对象招募后的序列化结果。以上均为 CPU 测试，不能替代窗口内保存按钮和重启画面的实机验证。
 
 ## 地形编辑
@@ -337,11 +340,13 @@ example: 2
 旧存档缺少该标记时仍读取 YAML 中的 `terrain`，下次保存自动转为 binary。
 标记为 true 时，文件缺失、截断、版本不支持或同时存在非空 YAML 地形记录都会导致读档失败。
 
-所有整数采用 little-endian。文件头依次为 ASCII `LC1T`、uint32 格式版本 2、uint64 Brick 数量。开发期版本 1 的 binary 文件不再读取。
+所有整数采用 little-endian。文件头依次为 ASCII `LC1T`、uint32 格式版本 7、uint64 Brick 数量。读取版本 2 时按每步 0.25 秒恢复已推进时间。开发期版本 1 的 binary 文件不再读取。
 每个 Brick 依次存储三个 int32 全局坐标、uint16 采样数和交错排列的 int16 density、uint8 material。
 均匀 Brick 存 1 组，其他 Brick 存 512 组，X 变化最快，其次是 Y、Z。
-Brick 之后依次为 uint64 水文步数、float64 剩余秒数、float64 大气水量、uint64 流域数及各流域的 float64 径流体积，
-再写 uint64 水柱数，每列为三个 int32 格点坐标和 float32 水深。浮点值按原始位模式以 little-endian 保存。
+Brick 之后依次为 uint64 水文步数、uint64 已推进的水流纳秒数（版本 3 新增）、float64 天气累计世界秒数（版本 6 新增）、float64 水流剩余秒数、float64 大气水量、uint64 流域数及各流域的 float64 径流体积，
+版本 5 起依次写每个流域的地下水和积雪水当量（两个 float64，单位 m³）。版本 2 至 5 的天气时间从已推进的水流时间与剩余秒数之和恢复。
+版本 2 至 4 没有独立储量。装配旧世界时，从泉眼流域原有径流中划出不超过初始含水量的部分作为地下水，积雪从零开始。
+再写 uint64 水柱数，每列为三个 int32 格点坐标、float64 水深（版本 2 至 6 为 float32）和两个 float32 水平单位宽流量（X、Z，m²/s）。版本 2 和 3 的初始流量按零恢复。浮点值按原始位模式以 little-endian 保存。
 `GameWorld` 在装配角色前恢复地形、建筑坍塌记录和水循环状态。未修改区域由基础地图生成，Mesh 和 GPU 资源在运行时重建。
 
 ## 大陆选择与内容版本
@@ -356,7 +361,7 @@ version: 2
 保存进度时仍写入 `continent.yaml`。`id` 是内容标识，不是显示名称；
 内容版本不依赖存档文件布局。`prototype` 保留 version 1。`present` 支持两个版本。
 旧槽位继续使用 `present-v1.yaml` 和 `present-v1-land.yaml`，地图范围与流域网格保持不变。
-version 2 使用 `present.yaml` 和 `present-land.yaml`，配套的初始角色位置在 `runtime/saves/01/`。
+version 2 使用 `present.yaml` 和 `present-land.yaml`，配套的初始角色位置在 `runtime/server/saves/01/`。
 两个版本的角色坐标、地形修改和流域水量对应不同的地理布局，单改版本号不能迁移存档。
 未知标识、不支持的内容版本和缺失字段明确报错，不回退到默认地图。
 

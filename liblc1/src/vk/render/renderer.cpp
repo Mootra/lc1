@@ -323,7 +323,7 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     bool const clouds_enabled = cloud_settings_.enabled && settings_.clouds;
     std::vector<std::string> hdr_inputs{"frame.inputs", "frame.uniforms", "geometry.ready",
                                         "material.frame"};
-    if (water)
+    if (water || (settings_.shadows && settings_.water_steps > 0 && scene->water_field))
         hdr_inputs.emplace_back("ray.scene");
     if (settings_.shadows)
         hdr_inputs.emplace_back(settings_.shadow_filter ? "shadow.filtered_visibility"
@@ -536,6 +536,33 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
     });
     command_buffer.setScissorWithCount(vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
 
+    // A submerged view of the bed never intersects the water draw. Resolve
+    // the camera's containing layer once, including caves below another pool.
+    float camera_water_depth = 0;
+    if (scene.water_field && !scene.water_field->cells.empty()) {
+        auto const eye = scene.camera.position();
+        int const x = int(std::round(eye.x * 4)), z = int(std::round(eye.z * 4));
+        auto const &cells = scene.water_field->cells;
+        auto const mask = cells.size() - 1;
+        auto slot = ((unsigned(x) * 73856093U) ^ (unsigned(z) * 19349663U)) & mask;
+        while (cells[slot].position.w > 0) {
+            auto const &sample = cells[slot];
+            if (sample.position.x == x && sample.position.y == z && sample.motion.z > 0 &&
+                eye.y >= sample.motion.w && eye.y < sample.position.z) {
+                camera_water_depth = sample.motion.z;
+                break;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+    // All pages of the water field share one animation clock.
+    float wave_time = 0;
+    if (camera_water_depth > 0 && scene.graphics.water_caustics > 0)
+        for (auto const &item : scene.draws)
+            if (item.water.grid) {
+                wave_time = item.water.time;
+                break;
+            }
     // Keep draw IDs intact for the descriptor heap and visibility pass.
     // Composite water only after the opaque riverbed and submerged actors.
     for (bool water : {false, true}) {
@@ -562,12 +589,15 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
                                                         : *resources.resolved_visibility_index)
                         : 0xffffffffU,
                 .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
-                .scene = water ? resources.ray_scene.address() : 0,
+                .scene = water || (camera_water_depth > 0 && scene.graphics.shadows &&
+                                   scene.graphics.water_steps > 0)
+                             ? resources.ray_scene.address()
+                             : 0,
                 .geometry = water ? resources.ray_geometry->device_address() : 0,
                 .water_field = scene.water_field ? resources.field_buffer->device_address() : 0,
                 .water_optics = {scene.graphics.water_absorption, scene.graphics.water_scattering,
                                  scene.graphics.water_waves, scene.graphics.water_foam},
-                .water_detail = {scene.graphics.water_caustics, 0, 0, 0},
+                .water_detail = {scene.graphics.water_caustics, camera_water_depth, wave_time, 0},
                 .water_budget = {scene.graphics.water_bounces, scene.graphics.water_steps,
                                  scene.water_field
                                      ? static_cast<unsigned>(scene.water_field->cells.size() - 1)

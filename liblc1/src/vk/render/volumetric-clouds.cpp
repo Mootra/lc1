@@ -275,7 +275,10 @@ void VolumetricCloudRenderer::record_march(CommandBuffer &cmd, FrameResources &r
     // sky colour drives both the background and cloud illumination.
     glm::vec3 const ambient = settings.ambient_scale * scene.sky_color;
 
-    auto const inverse_view_projection = glm::inverse(scene.camera.view_projection_matrix());
+    // Reconstruct camera-relative vectors without cancelling the world translation.
+    auto const rotation = glm::mat3{scene.camera.view_matrix()};
+    auto const inverse_view_projection =
+        glm::mat4{glm::transpose(rotation)} * glm::inverse(scene.camera.projection_matrix());
     CloudData const data{
         .inverse_view_projection = {inverse_view_projection[0], inverse_view_projection[1],
                                     inverse_view_projection[2], inverse_view_projection[3]},
@@ -291,6 +294,7 @@ void VolumetricCloudRenderer::record_march(CommandBuffer &cmd, FrameResources &r
         .steps = {settings.view_steps, settings.light_steps,
                   static_cast<std::uint32_t>(settings.debug), 0U},
         .sky_color = {scene.sky_color, 0.0F},
+        .horizon = scene.fog ? glm::vec4{scene.fog->radiance, 1} : glm::vec4{0},
     };
     resources.cloud_buffer.upload(std::as_bytes(std::span{&data, 1}));
 

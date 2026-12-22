@@ -83,7 +83,9 @@ void daily_routine()
     data.parties.push_back(
         {.keyid = 40, .faction = 1, .leader = 200, .members = {}, .captives = {}});
     lc1::Save::write(slot.directory(), data);
-    lc1::GameWorld world{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
+    lc1::SimulationSettings settings;
+    settings.villager = {.meal_start = 4, .meal_end = 6.5, .market_start = 9, .return_home = 12};
+    lc1::GameWorld world{lc1::Save{slot.directory()}, dialog_catalog, fixtures, {}, settings};
     auto visit = [&](double hour, glm::vec2 destination) {
         world.set_local_hour(hour);
         auto const &resident = world.character(lc1::CharacterId{200});
@@ -96,10 +98,10 @@ void daily_routine()
         check(false, "resident reaches the scheduled stop on foot");
     };
     visit(9, routine.work);
-    visit(12, routine.rest);
+    visit(routine.start + 4.5, routine.rest);
     lc1::Save::write(slot.directory(), world.snapshot());
     world.load(lc1::Save{slot.directory()});
-    visit(17, routine.exchange);
+    visit(routine.start + 9.5, routine.exchange);
     visit(22, routine.home);
 }
 
@@ -150,49 +152,51 @@ void villager_activity(std::filesystem::path const &runtime,
             character.model = lc1::ModelConfig{};
     }
     lc1::Save::write(save.directory(), data);
-    lc1::GameWorld world{lc1::Save{save.directory()}, runtime / "dialogs/catalog.yaml",
-                         runtime / "assets"};
+    lc1::GameWorld world{lc1::Save{save.directory()}, runtime / "server/dialogs/catalog.yaml",
+                         runtime / "server"};
     auto &villager = world.character(villager_id);
     auto const spawn = villager.position();
-    auto const model =
-        lc1::load_configured_model(villager.model_config(), runtime / "assets", villager.body());
+    auto const model = lc1::load_configured_model(villager.model_config(),
+                                                  runtime / "client/assets", villager.body());
     auto const &profile = villager.animation_motion();
     check(profile.has_value(), "villager loads its motion profile");
     auto const motion = *profile;
-    // A second binding must reuse the clip table without inheriting the first actor's choice.
+    // A cosmetic swap must not change the profile, including after a save round trip.
     {
-        auto config = villager.model_config();
-        auto const source = runtime / "assets" / config.path.value();
-        auto const local = save.directory() / "actor.glb";
-        auto const sidecar = save.directory() / "actor.motion.yaml";
-        std::filesystem::copy_file(source, local);
-        std::filesystem::copy_file(std::filesystem::path{source}.replace_extension(".motion.yaml"),
-                                   sidecar);
-        config.path = "actor.glb";
-        lc1::AnimationMetadata metadata{save.directory()};
-        auto const original = metadata.motion(config).value();
-        std::filesystem::remove(local);
-        auto const &walk = original[CharacterAnimation::Walk];
-        config.animation_bindings.value()["Attack"] = walk.name;
-        auto const rebound = metadata.motion(config).value();
-        check(rebound[CharacterAnimation::Attack].name == walk.name &&
-                  rebound[CharacterAnimation::Attack].duration == walk.duration,
-              "another binding resolves against the same imported clips");
-        std::filesystem::remove(sidecar);
-        check(metadata.motion(config).has_value(),
-              "a repeated binding reuses its resolved profile");
-        metadata.clear();
-        check(!metadata.motion(config), "a new load observes removed motion data");
+        auto copy = world.snapshot();
+        auto &record = *std::ranges::find(copy.characters, villager_id.value,
+                                          &lc1::SerializedCharacter::keyid);
+        record.model = lc1::ModelConfig{};
+        record.model.value().path = "missing.glb";
+        record.model.value().animation_bindings.value()["Attack"] = "Other";
+        TestSaveSlot reskinned;
+        lc1::Save::write(reskinned.directory(), copy);
+        lc1::GameWorld other{lc1::Save{reskinned.directory()},
+                             runtime / "server/dialogs/catalog.yaml", runtime / "server"};
+        auto &actor = other.character(villager_id);
+        check(actor.animation_motion() && actor.animation_motion()->id == motion.id &&
+                  actor.model_config().animation_name(CharacterAnimation::Attack) == "Other",
+              "model bindings remain independent of the saved gameplay profile");
+        lc1::Character reference{
+            world.continent(), {.position = spawn}, copy_character_init(villager)};
+        actor.set_body_yaw(reference.body_yaw());
+        lc1::CharacterIntent walk{.move = {0, -1}};
+        for (int i = 0; i < 90; ++i) {
+            apply_character_intent(actor, 1.F / 60, other.continent(), walk);
+            apply_character_intent(reference, 1.F / 60, world.continent(), walk);
+        }
+        check(glm::distance(actor.position(), reference.position()) < .0001F &&
+                  glm::distance(actor.position(), spawn) > .01F,
+              "changing only the model leaves motion unchanged");
     }
-
     constexpr auto action_count = static_cast<std::size_t>(CharacterAnimation::Action);
     std::bitset<action_count> seen;
     for (std::size_t slot = 0; slot < seen.size(); ++slot) {
         auto const action = static_cast<CharacterAnimation>(slot);
-        auto const &name = motion[action].name;
+        auto const name = villager.model_config().animation_name(action);
         auto const index = model.definition().find_animation(name);
-        check(index &&
-                  model.definition().animations()[*index].duration() == (*profile)[action].duration,
+        check(index && model.definition().animations()[*index].duration() > 0 &&
+                  motion[action].duration > 0,
               name);
     }
     auto const record = [&](lc1::Character const &character) {
@@ -314,7 +318,11 @@ void villager_activity(std::filesystem::path const &runtime,
               "death keeps its last authored frame");
     });
     for (std::size_t index = 0; index < seen.size(); ++index)
-        check(seen.test(index), std::format("never selected {}", motion.clips[index].name));
+        check(seen.test(index),
+              std::format("never selected {}",
+                          world.character(villager_id)
+                              .model_config()
+                              .animation_name(static_cast<CharacterAnimation>(index))));
 }
 } // namespace tests
 

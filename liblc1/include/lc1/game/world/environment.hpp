@@ -52,8 +52,6 @@ struct EffectPlacement {
 };
 
 struct EnvironmentDefinition {
-    double initial_hour;
-    float time_rate;
     Daylight daylight;
 
     struct Sky {
@@ -78,23 +76,14 @@ class Environment {
 
     EnvironmentDefinition const &definition() const { return definition_; }
 
-    double time_of_day() const { return time_of_day_; }
-
-    float time_rate() const { return time_rate_; }
-
-    void set_time_rate(float rate) { time_rate_ = rate; }
-
     FogSettings &fog_settings() { return fog_; }
 
     // The caller applies the current light filter before each update.
-    void update(float delta_seconds, glm::vec3 position, scene::SceneLight &sun,
+    void update(double hour, double simulation_seconds, glm::vec3 position, scene::SceneLight &sun,
                 scene::Scene &scene);
 
   private:
     EnvironmentDefinition const definition_;
-    double time_of_day_;
-    double elapsed_seconds_ = 0;
-    float time_rate_;
     FogSettings fog_;
 };
 } // namespace lc1

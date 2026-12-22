@@ -64,3 +64,23 @@ void ground_finish(float2 masks, float3 tint, float3 n, inout float4 albedo, ino
     albedo.rgb *= weathering * lerp(0.86,1.10,mottling);
     mr.g = clamp(mr.g - (1.0-dry)*(1.0-turf)*0.18 + turf*0.1, 0.55, 1.0);
 }
+
+float3 submerged_ground(float3 base_color, float3 position, float3 normal, float2 masks,
+                        float grain, float water_depth, float distance)
+{
+    // Keep steep walls rocky. The bed grades from gravel to fine silt
+    // where the floor levels out. Use world coordinates so it stays put.
+    float cover = smoothstep(0.08, 0.75, water_depth) * smoothstep(0.46, 0.92, normal.y);
+    float silt = smoothstep(0.25, 0.8, masks.x + 0.35 * (normal.y - 0.8));
+    float3 sand = lerp(float3(0.39, 0.345, 0.25), float3(0.155, 0.15, 0.11), silt);
+    sand *= 0.65 + 0.7 * masks.y + 0.28 * (grain - 0.5);
+    float2 q = position.xz * float2(6.5, 8.5) + 0.22 * sin(position.zx * 3.0);
+    float3 seed = frac(floor(q).xyx * float3(0.1031, 0.1030, 0.0973));
+    seed += dot(seed, seed.yzx + 33.33);
+    float3 rnd = frac((seed.xxy + seed.yzz) * seed.zyx);
+    float2 offset = frac(q) - 0.5 + 0.26 * (rnd.xy - 0.5);
+    float stone = 1 - smoothstep(0.1, 0.36, length(offset) + 0.16 * rnd.z);
+    float3 gravel = lerp(float3(0.085, 0.082, 0.07), float3(0.37, 0.36, 0.31), rnd.z);
+    float detail = 1 - smoothstep(5.0, 14.0, distance);
+    return lerp(base_color, lerp(sand, gravel, stone * detail * (1 - silt)), cover);
+}

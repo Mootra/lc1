@@ -48,6 +48,7 @@ WorldSnapshot interpolate_world(WorldSnapshot const &previous, WorldSnapshot con
 {
     assert(alpha >= 0 && alpha <= 1);
     auto result = current;
+    result.world_hours = std::lerp(previous.world_hours, current.world_hours, double(alpha));
     result.simulation_seconds = std::lerp(previous.simulation_seconds, current.simulation_seconds,
                                           static_cast<double>(alpha));
     for (auto &tree : result.trees) {
@@ -81,19 +82,35 @@ WorldSnapshot interpolate_world(WorldSnapshot const &previous, WorldSnapshot con
         pose.body.eye_height = glm::mix(from.body.eye_height, to.body.eye_height, alpha);
         character.prone_amount = glm::mix(prior->prone_amount, character.prone_amount, alpha);
         character.crouch_amount = glm::mix(prior->crouch_amount, character.crouch_amount, alpha);
+        if (prior->attack_sequence == character.attack_sequence && prior->attack_progress < 1 &&
+            character.attack_progress < 1) {
+            character.attack_progress =
+                std::lerp(prior->attack_progress, character.attack_progress, alpha);
+            character.attack_phase = std::lerp(prior->attack_phase, character.attack_phase, alpha);
+        }
         auto const &previous_animation = prior->timed_animation;
         auto &animation = character.timed_animation;
-        if (animation && previous_animation && animation->clip == previous_animation->clip &&
-            animation->seconds >= previous_animation->seconds)
+        if (animation && animation->clip == CharacterAnimation::Attack)
+            animation->seconds = character.attack_progress * animation->duration;
+        else if (animation && previous_animation && animation->clip == previous_animation->clip &&
+                 animation->seconds >= previous_animation->seconds)
             animation->seconds = std::lerp(previous_animation->seconds, animation->seconds, alpha);
     }
     return result;
 }
 
-WorldSnapshot capture_world(GameWorld const &world)
+double WorldSnapshot::time_of_day() const
 {
-    WorldSnapshot snapshot{
-        .terrain = world.terrain(), .water = world.water(), .definitions = world.definitions()};
+    return std::fmod(world_hours, 24.);
+}
+
+WorldSnapshot capture_world(GameWorld const &world, float time_rate)
+{
+    WorldSnapshot snapshot{.terrain = world.terrain(),
+                           .water = world.water(),
+                           .world_hours = world.local_hour(),
+                           .time_rate = time_rate,
+                           .definitions = world.definitions()};
     snapshot.trees.assign(world.trees().begin(), world.trees().end());
     snapshot.ore_nodes.assign(world.ore_nodes().begin(), world.ore_nodes().end());
     snapshot.dropped_items.assign(world.dropped_items().begin(), world.dropped_items().end());

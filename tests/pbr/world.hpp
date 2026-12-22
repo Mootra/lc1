@@ -11,8 +11,8 @@ namespace tests::pbr {
 // The world and its snapshot must outlive the presentation.
 inline lc1::GameWorld load_world()
 {
-    return lc1::GameWorld{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml",
-                          "runtime/assets"};
+    return lc1::GameWorld{lc1::Save{"runtime/server/saves/01"},
+                          "runtime/server/dialogs/catalog.yaml", "runtime/server"};
 }
 
 inline lc1::WorldPresentation make_presentation(lc1::Device const &device,
@@ -20,9 +20,14 @@ inline lc1::WorldPresentation make_presentation(lc1::Device const &device,
                                                 lc1::WorldSnapshot const &state,
                                                 lc1::OutputSettings output, lc1::PlayerId observer)
 {
-    return lc1::WorldPresentation{
-        device, "runtime/assets", "runtime/presentation",   world.continent(), state,
-        output, observer,         world.dialogs().catalog()};
+    return lc1::WorldPresentation{device,
+                                  "runtime/client/assets",
+                                  "runtime/client/presentation",
+                                  world.continent(),
+                                  state,
+                                  output,
+                                  observer,
+                                  world.dialogs().catalog()};
 }
 
 inline void check_weapon_mount(lc1::scene::Model const &weapon, lc1::scene::Model const &character,

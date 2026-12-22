@@ -103,9 +103,11 @@ lc1_add_suite(world_map lc1_world_map_tests lc1_game
         identity_and_queries polyline_queries invalid_maps prototype_network
 )
 
+lc1_add_test_executable(lc1_swe_benchmark lc1_game EXCLUDE_FROM_ALL swe-benchmark.cpp)
+
 lc1_add_suite(terrain lc1_terrain_tests lc1_game
     SOURCES terrain.cpp
-    UNIT terrain_edits terrain_materials terrain_surface terrain_backfill tunnel_collision terrain_stability water_cycle dry_excavation spring_source mountain_stream divert_river foundation_failure
+    UNIT terrain_edits terrain_materials terrain_surface terrain_backfill tunnel_collision terrain_stability water_inertia water_cycle dry_excavation spring_source mountain_stream divert_river foundation_failure
     INTEGRATION terrain_save terrain_generated terrain_simulation cave_traversal ridge_traversal pit_rim landscape_save
 )
 
@@ -158,7 +160,7 @@ lc1_add_suite(combat lc1_combat_tests lc1_game
         axe_tree_hits fallen_tree_processing overhead_reaches_log_underfoot
         directional_attacks polymorphic_weapon_use damage_and_reactions
         preparation_allows_movement attack_blocks_locomotion
-        animation_controls_attack_duration attack_timing_and_deduplication
+        gameplay_controls_attack_duration attack_timing_and_deduplication
         frame_rates_and_multiple_targets geometry_and_occlusion
         visual_reactions
 )
@@ -176,7 +178,7 @@ lc1_add_suite(dialog lc1_dialog_tests lc1_game
 
 add_test(NAME runtime_dialog_data
     COMMAND lc1_dialog_tests
-        "${PROJECT_BINARY_DIR}/runtime/dialogs/catalog.yaml" --validate
+        "${PROJECT_BINARY_DIR}/runtime/server/dialogs/catalog.yaml" --validate
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 lc1_add_suite(save_data lc1_save_tests lc1_game
@@ -194,7 +196,7 @@ lc1_add_suite(save_data lc1_save_tests lc1_game
 )
 
 add_test(NAME runtime_save_data
-    COMMAND lc1_save_tests runtime/saves/01
+    COMMAND lc1_save_tests runtime/server/saves/01
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 lc1_add_suite(model_animation lc1_model_animation_tests lc1_game
@@ -238,7 +240,7 @@ lc1_add_suite(game_simulation lc1_game_simulation_tests lc1_game
     SOURCES game-simulation.cpp
     INTEGRATION
         presentation_interpolation control_transfer_requests_are_consumed_once
-        showcase_collision fixed_rate_and_messages one_shot_inputs independent_players
+        showcase_collision configured_gravity fixed_rate_and_messages one_shot_inputs independent_players
         equipment_and_tool_messages prepared_attack_input failure_and_shutdown
 )
 
@@ -263,7 +265,7 @@ lc1_add_suite(game_world lc1_game_world_tests lc1_game
 
 add_test(NAME villager_activity
     COMMAND lc1_game_world_tests "${PROJECT_BINARY_DIR}/runtime"
-        "${PROJECT_SOURCE_DIR}/runtime/saves/01"
+        "${PROJECT_SOURCE_DIR}/runtime/server/saves/01"
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 lc1_add_suite(player_view lc1_player_view_tests lc1_game
@@ -312,7 +314,7 @@ add_test(NAME soundscape
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
 add_test(NAME audio_playback
     COMMAND lc1_soundscape_tests --backend
-    "${PROJECT_BINARY_DIR}/runtime/assets"
+    "${PROJECT_BINARY_DIR}/runtime/client/assets"
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
 set_tests_properties(audio_playback PROPERTIES
     ENVIRONMENT "ALSOFT_DRIVERS=null"

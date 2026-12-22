@@ -1,4 +1,6 @@
 #pragma once
+#include "lc1/game/simulation-settings.hpp"
+
 #include "lc1/game/world/ore-node.hpp"
 
 #include "lc1/game/character/animation-motion.hpp"
@@ -59,10 +61,11 @@ struct CharacterInit {
     ModelConfig model{};
 
     std::optional<AnimationMotion> animation_motion{};
-    float attack_animation_duration = 0; // Resolved from CPU animation data during world assembly.
+    ControlStyle control_style = ControlStyle::Combat;
     float health_lost = 0;
     float base_walk_speed = 4.5F;
     float run_speed_bonus = 4.5F;
+    CharacterSettings settings{};
 };
 
 class Terrain;
@@ -71,6 +74,8 @@ class Terrain;
 // transform_ is the sole world pose; its origin is at the character's feet.
 class Character {
   public:
+    float companion_stop_distance() const { return settings_.companion_stop_distance; }
+
     Character(Continent const &continent, scene::Transform transform, CharacterInit config,
               CharacterBody body = {}, CharacterMotionSettings motion_settings = {},
               float crouch_amount = 0, CharacterProportions proportions = {},
@@ -94,7 +99,9 @@ class Character {
     std::shared_ptr<ModelConfig const> const &shared_model_config() const;
 
     std::optional<AnimationMotion> const &animation_motion() const;
-    float attack_animation_duration() const;
+
+    ControlStyle control_style() const { return control_style_; }
+
     float health_lost() const;
     float base_walk_speed() const;
     float run_speed_bonus() const;
@@ -274,8 +281,9 @@ class Character {
     Weapon *main_hand_;
     std::shared_ptr<ModelConfig const> model_;
     std::optional<AnimationMotion> animation_motion_;
-    float attack_animation_duration_;
+    ControlStyle control_style_;
     float health_lost_;
+    CharacterSettings settings_;
     float base_walk_speed_;
     float run_speed_bonus_;
     CharacterBody body_;

@@ -24,8 +24,7 @@ enum class WeaponKind : std::uint8_t { Melee, Ranged, Tool };
 struct WeaponProperty {
     float attack;
     float range;
-    float attack_duration =
-        combat::swing_duration; // CPU-resolved animation duration; default for unanimated weapons.
+    float attack_duration = combat::swing_duration;
 };
 
 // Copyable definition data for save/presentation snapshots; no runtime behavior.

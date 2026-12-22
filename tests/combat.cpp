@@ -398,7 +398,7 @@ void preparation_allows_movement()
             for (auto clip : {lc1::CharacterAnimation::Idle, lc1::CharacterAnimation::Walk,
                               lc1::CharacterAnimation::Sprint})
                 motion.clips[static_cast<std::size_t>(clip)] = {
-                    .name = {}, .duration = 1, .speed_from = 2, .speed_to = 2};
+                    .duration = 1, .speed_from = 2, .speed_to = 2};
             setup.animation_motion = motion;
         }
         lc1::Character actor{arena.world, {}, setup};
@@ -465,22 +465,30 @@ void attack_blocks_locomotion()
           "attack movement lock preserves gravity");
 }
 
-void animation_controls_attack_duration()
+void gameplay_controls_attack_duration()
 {
     Arena arena;
     for (float duration : {0.2F, 1.2F, 3.7F}) {
         auto setup = config(3, &arena.weapon);
-        setup.attack_animation_duration = duration;
+        lc1::AnimationMotion profile{.attack_start = lc1::combat::windup,
+                                     .attack_end = lc1::combat::active_end};
+        for (auto action : {lc1::CharacterAnimation::Idle, lc1::CharacterAnimation::Walk,
+                            lc1::CharacterAnimation::Sprint})
+            profile.clips[static_cast<std::size_t>(action)] = {
+                .duration = 1, .speed_from = 2, .speed_to = 2};
+        profile.clips[static_cast<std::size_t>(lc1::CharacterAnimation::Attack)].duration =
+            duration;
+        setup.animation_motion = profile;
         lc1::Character actor{arena.world, {}, setup};
         lc1::CharacterIntent intent{};
         intent.move = {1, 0};
         intent.swing_weapon = true;
         apply_character_intent(actor, 0, arena.world, intent);
-        // The equipped default weapon has a 0.55-second clip.
+        // The weapon sets the minimum swing duration.
         float const expected = std::max(duration, lc1::combat::swing_duration);
         apply_character_intent(actor, expected * 0.75F, arena.world, intent);
         check(actor.position().x == 0 && std::abs(actor.attack_progress() - 0.75F) < 0.0001F,
-              "movement lock and progress follow the longest attack animation");
+              "movement lock and progress follow the slower gameplay duration");
         check(actor.attack_sequence() == 1, "held attack cannot restart an unfinished animation");
         intent.swing_weapon = false;
         apply_character_intent(actor, expected * 0.25F + 0.001F, arena.world, intent);
@@ -492,7 +500,7 @@ void animation_controls_attack_duration()
     lc1::Character actor{arena.world, {}, config(4, &quick)};
     apply_character_intent(actor, 0.1F, arena.world, {.swing_weapon = true});
     check(std::abs(actor.attack_progress() - 0.5F) < 0.0001F,
-          "short weapon animations do not inherit a fixed minimum attack time");
+          "short weapon attacks do not inherit a fixed minimum attack time");
 }
 
 void attack_timing_and_deduplication()

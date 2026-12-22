@@ -81,12 +81,24 @@ void ParticleSystem::mist(std::span<glm::vec3 const> impacts, glm::vec3 observer
             auto const seed = samples(static_cast<unsigned>(int(p.x * 8)) + i,
                                       static_cast<unsigned>(int(p.z * 8)));
             float const t = glm::fract(flame_time_ * (.37F + .17F * seed.x) + seed.y);
+            // A short ballistic splash travels through the longer-lived mist.
+            float const phase = glm::fract(flame_time_ * (1.7F + seed.z) + seed.w);
+            float const angle = seed.y * glm::two_pi<float>();
+            float const radius = phase * (.25F + .65F * seed.x);
+            float const height = 4.F * phase * (1.F - phase) * (.22F + .48F * seed.w);
+            float const drop = .065F + .085F * seed.z;
+            visible_.push_back({.position = p + glm::vec3{radius * std::cos(angle), height,
+                                                          radius * std::sin(angle)},
+                                .size = {drop, drop * (1.F + std::abs(2.F * phase - 1.F))},
+                                .radiance = {.58F, .76F, .81F},
+                                .opacity = .52F * (1 - phase),
+                                .mist = true});
             float const width = .6F + t * (1.4F + seed.z);
             auto const wind = glm::vec3{.6F + seed.w, .85F + seed.z, seed.x - .5F};
             visible_.push_back({.position = p + t * wind,
                                 .size = {width, width * .82F},
                                 .radiance = {.4F, .57F, .61F},
-                                .opacity = .21F * glm::sin(t * glm::pi<float>()),
+                                .opacity = .08F * glm::sin(t * glm::pi<float>()),
                                 .rotation = seed.x + t,
                                 .mist = true});
         }
@@ -110,19 +122,28 @@ void ParticleSystem::spring(glm::vec3 position)
     }
 }
 
-void ParticleSystem::rain(glm::vec3 position, Continent const &continent)
+void ParticleSystem::precipitation(glm::vec3 position, Continent const &continent, bool snow)
 {
     // Stable world-space cells avoid moving the shower with the camera.
+    float const fall = flame_time_ * (snow ? .09F : 1.F);
     auto const center = glm::ivec2(glm::floor(glm::vec2(position.x, position.z)));
     for (int x = center.x - 12; x <= center.x + 12; ++x)
         for (int z = center.y - 12; z <= center.y + 12; ++z) {
             auto const random = samples(static_cast<unsigned>(x) * 7919U + static_cast<unsigned>(z),
                                         continent.seed());
-            glm::vec3 const p{x + random.x,
-                              position.y + 14.F * glm::fract(random.y - flame_time_) - 2.F,
+            glm::vec3 const p{x + random.x, position.y + 14.F * glm::fract(random.y - fall) - 2.F,
                               z + random.z};
             if (p.y < Terrain::relief(continent, {p.x, p.z}))
                 continue;
+            if (snow) {
+                float const drift = .32F * std::sin(flame_time_ + random.z * glm::two_pi<float>());
+                float const size = .04F + .05F * random.w;
+                visible_.push_back({.position = p + glm::vec3{drift, 0, 0},
+                                    .size = {size, size},
+                                    .radiance = {.81F, .88F, 1.F},
+                                    .opacity = .8F});
+                continue;
+            }
             visible_.push_back({.position = p,
                                 .size = {0.022F, 0.34F},
                                 .radiance = {0.42F, 0.53F, 0.62F},

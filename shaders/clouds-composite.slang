@@ -1,3 +1,4 @@
+import modules.sky_gradient;
 #include "cloud-data.slang"
 
 // Composite of the cloud radiance/transmittance image onto the HDR scene.
@@ -37,7 +38,7 @@ float4 fragMain(float4 position : SV_Position) : SV_Target
     scene_depth.GetDimensions(width, height, sample_count);
     float2 uv = position.xy / float2(width, height);
     float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    float3 ray_direction = normalize(clip_to_world(ndc, 1.0, data) - data.camera_position_time.xyz);
+    float3 ray_direction = world_ray(ndc, data);
     float depth = 1.0;
     for (uint i = 0; i < max(sample_count, 1u); ++i)
         depth = min(depth, scene_depth.Load(int2(position.xy), int(i)));
@@ -71,8 +72,9 @@ float4 fragMain(float4 position : SV_Position) : SV_Target
         // Zenith blue and horizon haze share the scene's day/night sky colour.
         // This is an analytic art approximation, not a full atmosphere simulation.
         float horizon = exp(-max(ray_direction.y, 0.0) * 4.0);
-        float3 sky = data.sky_color.rgb * lerp(float3(0.45, 0.65, 1.15),
-                                              float3(1.9, 1.5, 1.15), horizon);
+        float3 sky = sky_gradient(data.sky_color.rgb, horizon);
+        float haze = 1 - smoothstep(0.0, 0.18, ray_direction.y);
+        sky = lerp(sky, data.horizon.rgb, haze * data.horizon.w * smoothstep(0.1, 0.4, to_sun.y));
         float sunset = 1.0 - smoothstep(0.05, 0.40, to_sun.y);
         float facing_sun = exp(-sun_angle / 0.55);
         sky += data.sun_radiance_albedo.xyz * float3(2.5, 0.9, 0.25) *

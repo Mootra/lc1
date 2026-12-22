@@ -83,7 +83,7 @@ NPC 可以向有资格招募自己的角色请求加入，对方是玩家时由�
 
 ## 内容目录与入口规则
 
-入口文件为 `runtime/dialogs/catalog.yaml`。简化例子：
+入口文件为 `runtime/server/dialogs/catalog.yaml`。简化例子：
 
 ```yaml
 version: 1
@@ -225,10 +225,10 @@ NPC 每轮选择当前可用选项中 `npc_priority` 最高的一项；相同时
 
 ## 内容更新、存档与验证
 
-构建目录的 `runtime/` 链接到源码树。游戏从 `runtime/dialogs/` 读取脚本。对话、角色和世界的行为测试使用 `tests/fixtures/dialogs/`。
+构建目录的 `runtime/` 链接到源码树。游戏从 `runtime/server/dialogs/` 读取脚本。对话、角色和世界的行为测试使用 `tests/fixtures/dialogs/`。
 脚本加载时校验一次，开启对话时借用已校验的脚本。
 编辑脚本后重新启动游戏即可加载新内容，运行中的会话不热重载。
-目录由启动配置的 `game_config.dialog_root` 指定，相对路径以运行工作目录为基准。
+目录由[Server 配置](../runtime/server/config.yaml) 的 `dialog_root` 指定，相对路径以运行工作目录为基准。
 脚本未知字段、缺失字段、未知枚举、重复 ID、无效节点引用、目录中不存在的对话 ID 和错误配置
 都在开始游戏前报错，诊断包含文件路径。
 

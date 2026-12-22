@@ -30,16 +30,20 @@ struct ApplicationConfig {
     bool performance;
     PlayerId local_player;
 
-    struct GameConfig {
+    struct ClientConfig {
         std::filesystem::path asset_root;
         std::filesystem::path presentation_root;
+        std::filesystem::path ui_settings_file;
+    } client;
+
+    struct ServerConfig {
         bool debug_showcase;
+        std::filesystem::path server_root;
+        SimulationSettings simulation;
         std::filesystem::path dialog_root;
         std::filesystem::path initial_save_directory;
-        std::filesystem::path ui_settings_file;
-    };
+    } server;
 
-    GameConfig game_config;
     std::string device_filter;
 };
 

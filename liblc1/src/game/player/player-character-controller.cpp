@@ -126,17 +126,17 @@ CharacterIntent PlayerCharacterController::decide(float)
     }
     intent.sprint = input_->sprint;
     intent.crouch = input_->crouch;
-    bool const remiel = character.model_config().motion_profile.value() == MotionProfile::Remiel;
-    intent.toggle_prone = input_->toggle_prone && remiel;
+    bool const gestures = character.control_style() == ControlStyle::Gestures;
+    intent.toggle_prone = input_->toggle_prone && gestures;
     intent.toggle_debug_flight = input_->toggle_debug_flight;
     intent.debug_flight_speed = input_->debug_flight_speed;
     intent.flight_vertical = input_->flight_vertical;
     intent.jump = input_->jump;
     intent.fill_soil = input_->fill_soil && character.main_hand() &&
                        character.main_hand()->definition().action() == WeaponAction::DigTerrain;
-    intent.swing_weapon = (input_->swing_weapon || intent.fill_soil) && !remiel;
-    intent.hold_attack = input_->hold_attack && mouse_enabled && !view_changed && !remiel;
-    intent.release_attack = input_->release_attack && mouse_enabled && !remiel;
+    intent.swing_weapon = (input_->swing_weapon || intent.fill_soil) && !gestures;
+    intent.hold_attack = input_->hold_attack && mouse_enabled && !view_changed && !gestures;
+    intent.release_attack = input_->release_attack && mouse_enabled && !gestures;
     if (mouse_enabled && !view_changed &&
         (intent.swing_weapon || intent.hold_attack || intent.release_attack) &&
         std::max(std::abs(look_delta.x), std::abs(look_delta.y)) >= 2.0F) {
@@ -152,7 +152,7 @@ CharacterIntent PlayerCharacterController::decide(float)
         intent.face_movement = false;
         intent.look = glm::vec2{};
     }
-    intent.point = input_->point && remiel;
+    intent.point = input_->point && gestures;
     intent.point_direction = input_->point_direction;
     intent.nod = input_->nod;
     return intent;

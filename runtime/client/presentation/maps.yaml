@@ -1,8 +1,6 @@
 # Both maps use the same starter buildings. Positions are in metres, colors in linear HDR.
 - continents: [present, prototype]
   environment:
-    initial_hour: 9
-    time_rate: 1
     daylight:
       color: [1, 0.95, 0.9]
       intensity: 1.2

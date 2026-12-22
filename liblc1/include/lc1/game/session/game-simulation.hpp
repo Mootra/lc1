@@ -21,11 +21,9 @@ struct InputStamp {
 // except for the immutable continent and dialog catalog, which outlive the joined worker.
 class GameSimulation {
   public:
-    static constexpr std::uint32_t tick_rate = 60;
-    static constexpr float step_seconds = 1.0F / tick_rate;
-
     explicit GameSimulation(Save const &save, std::filesystem::path const &dialog_catalog,
-                            std::filesystem::path const &asset_root, bool debug_showcase = false);
+                            std::filesystem::path const &server_root, bool debug_showcase = false,
+                            SimulationSettings settings = {});
 
     GameSimulation(GameSimulation const &) = delete;
     GameSimulation &operator=(GameSimulation const &) = delete;
@@ -55,8 +53,7 @@ class GameSimulation {
     WorldSnapshot presentation_snapshot() const;
     std::future<SerializedWorld> save_data();
     void edit_terrain(TerrainEdit edit);
-    // The session supplies its configured clock origin once, then only rate changes.
-    void set_time_rate(float rate, std::optional<double> initial_hour = {});
+    void set_time_rate(float rate);
     Continent const &continent() const;
 
     bool debug_showcase() const { return debug_showcase_; }
@@ -76,6 +73,7 @@ class GameSimulation {
         std::uint64_t sequence = 0;
     };
 
+    WorldSettings const clock_;
     bool const debug_showcase_;
     GameWorld world_;
     mutable std::mutex mutex_;
@@ -85,7 +83,6 @@ class GameSimulation {
     std::multimap<PlayerId, DropRequest> drop_requests_;
     std::map<PlayerId, CharacterId> transfer_requests_;
     std::uint64_t tick_ = 0;
-    double initial_hour_ = 9;
     float time_rate_ = 1;
     std::vector<TerrainEdit> terrain_edits_;
     std::vector<std::promise<SerializedWorld>> save_requests_;

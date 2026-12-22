@@ -9,7 +9,7 @@ class AudioPresentation {
   public:
     // The immutable environment and its clip names outlive this presentation.
     AudioPresentation(EnvironmentDefinition const &environment,
-                      std::filesystem::path const &asset_root);
+                      std::filesystem::path const &asset_root, float rate);
     AudioPresentation(AudioPresentation const &) = delete;
     AudioPresentation &operator=(AudioPresentation const &) = delete;
     AudioPresentation(AudioPresentation &&) = delete;

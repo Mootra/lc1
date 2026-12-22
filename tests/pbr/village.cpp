@@ -53,11 +53,11 @@ void village_test(lc1::Device const &device)
         auto const clip = villager_pose.definition().find_animation(name);
         check(clip.has_value(), "configured villager animation exists in the asset");
         auto const seconds = villager_pose.definition().animations()[*clip].duration() * 0.5F;
-        villager->timed_animation = lc1::TimedCharacterAnimation{action, seconds};
+        villager->timed_animation = lc1::TimedCharacterAnimation{action, .25F, .5F};
         presentation.update(0.2F, {});
         auto const playback = *villager_pose.playback();
         check(playback.animation == *clip && std::abs(playback.time - seconds) < 0.001F,
-              "villager presentation samples the simulation's clip and time");
+              "villager presentation samples the gameplay phase at the model clip duration");
         if (action == lc1::CharacterAnimation::Attack) {
             auto const &body = presentation.character_model(villager->keyid);
             auto const grip =

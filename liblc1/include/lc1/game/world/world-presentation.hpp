@@ -73,7 +73,7 @@ class WorldPresentation {
     double time_of_day() const;
     float time_rate() const;
     // Finite multiplier in [0.01, 100], validated by the UI.
-    void set_time_rate(float rate);
+
     int grass_density() const;
     // UI-validated density level in [0, 8], where 4 is the default.
     void set_grass_density(int density);
@@ -111,6 +111,7 @@ class WorldPresentation {
     int grass_density_ = 4;
     std::vector<scene::Model *> terrain_models_;
     scene::SceneLight *sun_ = nullptr; // Scene-owned, valid until scene_ is destroyed.
+    float audio_rate_;
     AudioPresentation audio_;
 };
 

@@ -855,7 +855,10 @@ GameUiActions GameUi::update(GameUiContext const &info)
         if (ImGui::CollapsingHeader("Terrain")) {
             auto const &pose = info.world.player(info.player_id).pose;
             if (auto const &water = info.world.water)
-                ImGui::Text("Weather: %s   Water depth: %.2f m", water->raining ? "Rain" : "Clear",
+                ImGui::Text("Weather: %s   Water depth: %.2f m",
+                            water->snowing(pose.position().y) ? "Snow"
+                            : water->raining                  ? "Rain"
+                                                              : "Clear",
                             water->depth_at(pose.position()));
             ImGui::Text("Collapsed buildings: %zu", info.world.terrain.ruins().size());
             ImGui::SliderFloat("Ahead", &brush_distance_, 0, 5, "%.2f m",

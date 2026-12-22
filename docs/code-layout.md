@@ -66,7 +66,7 @@
 | 对象 | 职责与边界 |
 |---|---|
 | `GameWorld` | 按存档标识和内容版本加载并拥有大陆、Terrain、Hydrology、势力、装备、武器、队伍、角色、角色控制器和 `DialogSystem`；装配世界、推进规则、生成存档快照；不依赖 Window、ImGui、音频或 Vulkan |
-| `GameSimulation` | 独占 `GameWorld`，以 60 Hz 固定步长推进规则；接收输入消息、发布不可变快照并处理存档快照请求 |
+| `GameSimulation` | 独占 `GameWorld`，以固定步长（默认 60 Hz）推进规则；接收输入消息、发布不可变快照并处理存档快照请求 |
 | `WorldPresentation` | 读取主线程的 `WorldSnapshot` 和只读大陆和对话目录，拥有地形/角色/武器 GPU 资源、字体、持久 Scene，并拥有 AudioPresentation；更新场景实例、灯光并生成世界文字 |
 | `PlayerView` | 管理视角切换和输入交接，持有相机并分派给当前视角的控制器 |
 | `GameUi` | 菜单、调试面板、保存反馈及屏幕文字；返回命名保存、读档请求和音量变化，由会话执行 |
@@ -78,21 +78,21 @@
 `Character` 位于 `game/character/character.*`，内部唯一的 `scene::Transform` 保存脚底位置和身体朝向。
 它不保存 Scene 或模型实例借用；接受攻击后推进近战轨迹与伤害规则，并发布表现所需状态。`Party` 同样只处理成员、招募和命令，不负责绘制。
 
-`GameSession` 在启动和读档时把 `game_config.presentation_root` 传给 `WorldPresentation`。配置目录默认是 [runtime/presentation](../runtime/presentation)。每次创建会话时读取一次，运行时调整不会写回 YAML 或存档。
+`GameSession` 在启动和读档时把 `game_config.presentation_root` 传给 `WorldPresentation`。配置目录默认是 [runtime/client/presentation](../runtime/client/presentation)。每次创建会话时读取一次，运行时调整不会写回 YAML 或存档。
 
 | 配置 | 用途 |
 |---|---|
-| [maps.yaml](../runtime/presentation/maps.yaml) | `EnvironmentDefinition` 根据大陆 ID 选择[环境、区域、光源和特效位置](lighting.md#地图环境)，解析地标并保存音源定义 |
-| [effects.yaml](../runtime/presentation/effects.yaml) | `ParticleSystem` 持有火把、炉火和烟雾参数，合并角色与地图粒子后一次提交给 Scene |
-| [items.yaml](../runtime/presentation/items.yaml) | `ItemPresentation` 按资源编号装配[物品模型](resources.md#物品模型)，维护掉落物实例并生成预览 |
-| [buildings.yaml](../runtime/presentation/buildings.yaml) | `BuildingModels` 按地基放置[建筑模型](resources.md#建筑模型)，并装配水车 |
-| [trees.yaml](../runtime/presentation/trees.yaml) | [野外树木](resources.md#野外树木)与砍伐共用站立模型。`TreePresentation` 分别解析倒树、树桩和各段的动画与挂点 |
+| [maps.yaml](../runtime/client/presentation/maps.yaml) | `EnvironmentDefinition` 根据大陆 ID 选择[环境、区域、光源和特效位置](lighting.md#地图环境)，解析地标并保存音源定义 |
+| [effects.yaml](../runtime/client/presentation/effects.yaml) | `ParticleSystem` 持有火把、炉火和烟雾参数，合并角色与地图粒子后一次提交给 Scene |
+| [items.yaml](../runtime/client/presentation/items.yaml) | `ItemPresentation` 按资源编号装配[物品模型](resources.md#物品模型)，维护掉落物实例并生成预览 |
+| [buildings.yaml](../runtime/client/presentation/buildings.yaml) | `BuildingModels` 按地基放置[建筑模型](resources.md#建筑模型)，并装配水车 |
+| [trees.yaml](../runtime/client/presentation/trees.yaml) | [野外树木](resources.md#野外树木)与砍伐共用站立模型。`TreePresentation` 分别解析倒树、树桩和各段的动画与挂点 |
 
 `OrePresentation` 管理矿体和掉落实例。木段和矿体缩放使用 `ItemPresentation` 加载的实际模型尺寸。
 `WorldPresentation` 持有这些组件和 `CharacterPresentation`。所有组件都使用同一个持久 Scene。
 `ModelResources` 持有模型和纹理，生命周期覆盖 Scene 和借用它们的组件。角色同步完成后，
 `CharacterPresentation` 选择动画，Scene 统一推进一次，再由角色表现层应用姿态修正、更新装备挂点和手持光源。
-`Environment` 只在表现层推进光照时钟。它持有的只读 `EnvironmentDefinition` 比借用音源和区域的 `Soundscape` 长寿。
+`Environment` 根据 Snapshot 的时间计算日照，不维护时钟。它持有的只读 `EnvironmentDefinition` 比借用音源和区域的 `Soundscape` 长寿。
 
 WorldPresentation 作为世界表现的协调者持有 AudioPresentation，只转交最终相机和音量请求，不实现 OpenAL 操作或混音规则。
 声音的逻辑描述与播放资源分开：Soundscape 根据音源定义和 listener 位置生成 ambience，
@@ -119,7 +119,7 @@ CPU 侧的 `game/debug/world-setup.*` 装配示例内容。`game/world/world-set
 `GameWorld` 同时持有可编辑的 `Terrain`。只有 simulation 线程写入，`WorldSnapshot` 共享不可变的地形数据，主线程的相机与 `ContinentView` 使用同一版。
 
 `GameWorld` 直接拥有 `Continent`，按存档标识加载地图，接受可选的出生点相对碰撞体。示例及 ambient controller 由具体 factory 装配 route、arrival radius 和 resume position；不经过 `WorldSetup` / `PatrolSetup` 中间对象。角色与 ambient route 的绑定见[存档格式](save-data.md#会话-sessionyaml)。
-`game_config.debug_showcase` 由 Application 在启动和读档时传给 GameSimulation。仓库配置显式开启，省略时关闭。开启时 GameSimulation 提供展示台碰撞体，GameSession 根据同一个开关挂载 `demo::ShowcasePresentation`，后者负责展示模型、灯光、文字、区域名和动画。关闭时不创建这些资源。
+[Server 启动配置](../runtime/server/config.yaml) 的 `debug_showcase` 由 Application 在启动和读档时传给 GameSimulation。仓库配置显式开启，省略时关闭。开启时 GameSimulation 提供展示台碰撞体，GameSession 根据同一个开关挂载 `demo::ShowcasePresentation`，后者负责展示模型、灯光、文字、区域名和动画。关闭时不创建这些资源。
 `GameWorld` 的对话目录路径由外部调用方显式传入，构造函数不提供默认参数。
 展示绘制和碰撞共用 `showcase_blocks()`；原 `PbrShowcase::spawn_blocks()` 转发该 CPU 数据入口。
 
@@ -172,16 +172,34 @@ ImGuiLayer 不启用 ImGui 键盘导航，并显式保留 `io.ConfigNavCaptureKe
 该系数同时驱动调试面板、音乐浏览器、主菜单、设置、存读档以及人物/背包窗口的字体、
 按钮内边距、控件间距、圆角和窗口最小尺寸；样式每次从默认值重建，因此反复调整不会累积舍入误差。
 人物/背包中的固定行高、物品图标和装备槽尺寸随当前字号计算，放大后的标签仍完整落在控件内。
-缩放值在滑块编辑结束或点击重置后写入 `runtime/user-settings.yaml`，启动时读取一次；
+缩放值在滑块编辑结束或点击重置后写入 `runtime/client/user-settings.yaml`，启动时读取一次；
 它独立于窗口布局和世界存档，缺失时创建并写入默认值，非法值回退到有效范围。
+
+## Simulation 配置
+
+单机启动时 `Application` 分别读取 [Client 配置](../runtime/client/config.yaml) 和 [Server 配置](../runtime/server/config.yaml)。`--config-file` 只选择 Client 配置。路径相对于工作目录。
+Client 持有模型、音频、字体、表现配置、画质和本地偏好。Server 持有地图、对话、存档和 Gameplay 动作配置。
+[simulation.yaml](../runtime/server/simulation.yaml) 定义世界与水文的频率和倍率、物理积分上限、居民决策距离和间隔。
+[gameplay.yaml](../runtime/server/gameplay.yaml) 定义世界初始时间、昼夜长度、重力、角色与交互规则、居民日程、天气和水流参数。
+两份文件按子系统组装为 `SimulationSettings`。启动与读档共用本次启动的设置。修改文件后重启生效。
+
+| 分组 | 作用 |
+|---|---|
+| `world` | `tick_rate` 是每模拟秒的 tick 数。`time_scale` 是 Game speed 的初始倍率。居民作息和日光共用 `seconds_per_hour`。 |
+| `physics` | 角色重力（m/s²）和单次积分上限（秒）。跳跃高度跟随角色存档。 |
+| `character` | 转身、姿态过渡、移动倍率、同伴跟随距离和攻击冷却。走跑基础速度跟随角色存档。 |
+| `interaction` | 拾取距离（米）和水平朝向与目标方向的最小点积，后者也用于选取对话目标。 |
+| `villager` | 近距离范围（米）、远处决策间隔、抵达半径、相对每日开工时间的小时偏移和行为时长。 |
+| `weather`、`hydrology` | [天气与蒸发](continent.md#河流与积水)按世界时间推进。水流倍速为 Game speed 乘以 `hydrology.time_scale`。 |
 
 ## 固定步长模拟与线程交换
 
 `GameSimulation` 拥有一个 `std::jthread` 和世界，使用 `steady_clock` 的绝对截止时间，
-每个 tick 调用一次 `GameWorld::update(1/60, controls)`。角色控制器、物理、AI、冷却和对话
+每个 tick 调用一次 `GameWorld::update(1.F / tick_rate, controls)`。角色控制器、物理、AI、冷却和对话
 在同一个固定步长推进。远处居民可复用[作息决策](character.md#聚落居民)。角色名单按 keyid 排序，非跟随者先更新、跟随者后更新。所有角色移动完成后结算近战命中，再推进交互与对话；战斗规则见[角色文档](character.md#近战命中受击与死亡)。
-`Game speed` 改变两次 tick 之间的现实时间，目标间隔为 `1 / (60 × rate)` 秒。切换倍率时唤醒线程，保留正在等待的步内进度。若旧倍率下已过期，下一步立即执行，从切换时刻重新排期，避免退出快进后继续追赶旧进度。
-`WorldSnapshot::simulation_seconds` 按已完成的 tick 计算，表现快照和角色位姿用同一个插值系数。居民作息以地图起始小时和模拟时间为准，每 60 个游戏秒推进一小时。
+`Game speed` 改变两次 tick 之间的现实时间，目标间隔为 `1 / (tick_rate × rate)` 秒。切换倍率时唤醒线程，保留正在等待的步内进度。若旧倍率下已过期，下一步立即执行，从切换时刻重新排期，避免退出快进后继续追赶旧进度。
+`WorldSnapshot::simulation_seconds` 按已完成的 tick 计算，表现快照和角色位姿用同一个插值系数。居民作息与日照共用 Simulation 发布的时间，每 `world.seconds_per_hour` 个游戏秒推进一小时。
+`GameSimulation` 从 `world.initial_hour` 起按 tick 计算连续的 `world_hours`，先更新居民作息，再发布 Snapshot。插值后按 24 小时取余，跨午夜时保持连续。
 倍率不变时，工作线程延误按原有截止时间补步，主线程卡顿不会暂停世界；
 若持续算不过来，模拟会落后于现实时间，不承诺跨机器浮点确定性。
 
@@ -204,11 +222,12 @@ reload 创建新的 definitions；旧 snapshot 保留旧 definitions，直到最
 人物面板从同一帧快照读取角色资料、装备值、背包与队员命令，不借用模拟中的角色、装备或队伍对象。
 队伍关系与其他离散状态一样采用最新 tick，不插值。
 大陆在会话内不变，允许两线程共享只读访问。模拟同时保留相邻两个已完成 tick 的不可变快照及最新 tick 的计划时间。
-会话按 `steady_clock` 的渲染采样时间生成延后一 tick（约 16.7 ms）的表现快照：
+会话按 `steady_clock` 的渲染采样时间生成延后一 tick（默认约 16.7 ms）的表现快照：
 位置线性插值、身体 yaw 按最短弧插值、相对观察角线性插值；比例限制在 [0, 1]，
 尚无新 tick 时最多到达最新姿态，不外推。启动时两端均为初始快照；读档创建新模拟，自然重置两端。
 快照的角色名单按 keyid 排序。插值按 keyid 配对，只插值连续两帧都存在的角色，
 新角色使用最新姿态，离开的角色从表现快照移除。
+同一攻击序号的连续出招帧对进度和阶段插值，身体、武器动画和程序轨迹共用同一份表现快照。
 模型、武器挂点、世界文字、光照和相机读取同一份表现姿态；背包、对话、攻击序号及输入确认取最新 tick，
 插值结果不写回模拟或存档。尚无客户端预测或回滚。
 
@@ -315,7 +334,7 @@ Equip / Unequip 通过会话向模拟线程提交值请求，规则与失败语�
 面板打开时 `gameplay_enabled()` 返回 false，暂停玩法输入并释放第一人称鼠标捕获。
 B 的关闭操作不受 ImGui 普通键盘捕获影响，但文本输入、保存／读档窗口期间不会切换面板。
 
-攻击时序由模拟拥有：`GameWorld` 装配时使用应用传入的资产根目录读取 CPU 动画时长，
+`GameWorld` 从 Server 目录读取角色动作配置，从武器定义取得攻击时长。
 `Character` 推进攻击进度并控制移动锁与命中窗口；快照携带归一化攻击进度，表现层按该进度采样身体和武器动画。
 模拟不等待渲染播放完成回调，不创建 Vulkan 资源；详见[角色战斗规则](character.md#近战命中受击与死亡)。
 
@@ -364,4 +383,4 @@ GameSession replacement and do not enter gameplay saves. See [RenderGraph](rende
 
 接口参数中，资源路径、GPU 配置和每次调用的行为选择应由调用方显式提供。
 默认值可以用于可选输入缺省、单位变换、标准配置以及调用位置捕获；成员初始化继续保证对象具有确定的初始状态。
-`GameWorld` 和 `GameSimulation` 必须接收 asset root，不隐式依赖工作目录下的 `runtime/assets`。
+`GameWorld` 和 `GameSimulation` 接收 Server 根目录来加载动作配置。模型和纹理由 Client 的 asset root 提供。

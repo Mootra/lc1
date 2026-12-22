@@ -99,6 +99,10 @@ struct WorldSnapshot {
     std::uint64_t ab = 0;
     std::uint64_t tick = 0;
     double simulation_seconds = 0;
+    // Unwrapped so interpolation across midnight stays continuous.
+    double world_hours = 0;
+    float time_rate = 1;
+    double time_of_day() const;
     std::vector<CharacterSnapshot> characters{};
     std::vector<Party> parties{};
     std::vector<Tree> trees{};
@@ -118,5 +122,5 @@ struct WorldSnapshot {
 WorldSnapshot interpolate_world(WorldSnapshot const &previous, WorldSnapshot const &current,
                                 float alpha);
 
-WorldSnapshot capture_world(GameWorld const &world);
+WorldSnapshot capture_world(GameWorld const &world, float time_rate = 1);
 } // namespace lc1

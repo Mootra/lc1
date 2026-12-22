@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 
-folder = Path(__file__).resolve().parents[2] / "runtime/assets/models/vegetation/oak"
+folder = Path(__file__).resolve().parents[2] / "runtime/client/assets/models/vegetation/oak"
 source = (folder / "oak.glb").read_bytes()
 size = struct.unpack_from("<I", source, 12)[0]
 doc = json.loads(source[20:20 + size])

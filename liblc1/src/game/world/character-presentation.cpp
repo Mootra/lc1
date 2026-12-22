@@ -60,9 +60,10 @@ void CharacterPresentation::sync(scene::Scene &scene, ModelResources &resources,
             animations[static_cast<std::size_t>(CharacterAnimation::Death)];
         if (auto const animation = character.timed_animation;
             animation && animations[static_cast<std::size_t>(animation->clip)]) {
-            model->state.play_animation(*animations[static_cast<std::size_t>(animation->clip)],
-                                        false);
-            model->state.update_animation(animation->seconds);
+            auto const index = *animations[static_cast<std::size_t>(animation->clip)];
+            model->state.play_animation(index, false);
+            model->state.update_animation(
+                animation->sample_time(definition.animations()[index].duration()));
         }
         else if (idle_animation) {
             model->state.play_animation(*idle_animation, true);
@@ -277,7 +278,8 @@ void CharacterPresentation::finish_animation(float delta_seconds)
             if (auto const index = models.animation(animation->clip)) {
                 auto &pose = models.character->state;
                 pose.play_animation(*index, false);
-                pose.update_animation(animation->seconds);
+                pose.update_animation(
+                    animation->sample_time(pose.definition().animations()[*index].duration()));
                 sampled_timed_animation = true;
             }
         }

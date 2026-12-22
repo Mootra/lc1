@@ -26,20 +26,21 @@ void terrain_benchmark(Device const &device, GpuTexture const &white)
     constexpr auto format = vk::Format::eR8G8B8A8Srgb;
     Renderer renderer{device, {format}, vk::SampleCountFlagBits::e1};
     renderer.cloud_settings().enabled = true;
-    ModelResources resources{device, "runtime/assets", {}};
-    auto const forest = TreeModels::load("runtime/presentation/trees.yaml").forest(resources);
+    ModelResources resources{device, "runtime/client/assets", {}};
+    auto const forest =
+        TreeModels::load("runtime/client/presentation/trees.yaml").forest(resources);
     for (auto version : {1U, present_continent_version}) {
         auto const start = Clock::now();
         auto const continent = Continent::load({"present", version});
         auto const map_ms = ms(start);
         auto const initial = Clock::now();
-        ContinentView view{
-            device,
-            white,
-            continent,
-            continent.spawn(),
-            forest,
-            BuildingModels::load("runtime/presentation/buildings.yaml", continent, resources)};
+        ContinentView view{device,
+                           white,
+                           continent,
+                           continent.spawn(),
+                           forest,
+                           BuildingModels::load("runtime/client/presentation/buildings.yaml",
+                                                continent, resources)};
         scene::Scene scene;
         std::vector<scene::Model *> placements;
         for (auto const &draw : view.draw_items())
@@ -50,7 +51,7 @@ void terrain_benchmark(Device const &device, GpuTexture const &white)
         Hydrology water;
         water.load(continent, terrain, {});
         Environment environment{
-            EnvironmentDefinition::load("runtime/presentation/maps.yaml", continent)};
+            EnvironmentDefinition::load("runtime/client/presentation/maps.yaml", continent)};
         auto &sun = *scene.add_light(scene::to_light(scene::DirectionalLight{}));
         std::cout << std::format("v{} {}x{} m map_ms={:.2f} initial_stream_ms={:.2f}", version,
                                  continent.columns() * continent.tile_size(),
@@ -65,8 +66,8 @@ void terrain_benchmark(Device const &device, GpuTexture const &white)
             }
             view.sync_water(scene, water.surface());
             auto const stream_ms = ms(begin);
-            environment.update(0, observer, sun, scene);
-            view.animate_wildlife(placements, observer, 0, environment.time_of_day());
+            environment.update(9, 0, observer, sun, scene);
+            view.animate_wildlife(placements, observer, 0, 9);
             scene::FpsCamera camera;
             camera.set_position(eye);
             camera.set_zfar(128000);

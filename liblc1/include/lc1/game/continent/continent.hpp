@@ -129,6 +129,7 @@ struct River {
     float depth;
     float spring_flow = 0;   // m³/s at the upstream endpoint. Zero for ordinary reaches.
     glm::vec2 elevations{0}; // Bank elevations along the centreline, upstream to downstream.
+    float spring_radius = 0; // m. A zero radius denotes a single outlet cell.
 
     float valley_radius() const { return radius + std::min(elevations.x * .28F, 26.F); }
 

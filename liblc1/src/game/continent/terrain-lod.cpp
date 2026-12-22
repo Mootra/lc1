@@ -50,7 +50,7 @@ std::vector<TerrainNode> terrain_lod(glm::ivec2 extent, glm::ivec2 focus)
 TerrainGrid terrain_grid(TerrainNode node, GroundBounds bounds, float chunk_size)
 {
     TerrainGrid grid;
-    float const spacing = node.span * chunk_size / 32.F;
+    float const spacing = node.span * chunk_size / 64.F;
     auto const count = glm::ivec2(glm::ceil((bounds.max - bounds.min) / spacing));
     auto const pitch = static_cast<std::uint32_t>(count.x + 1);
     grid.points.reserve((count.y + 1) * pitch);

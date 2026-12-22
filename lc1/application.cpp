@@ -23,7 +23,7 @@ namespace {
 
 ApplicationConfig read_config(int argc, char const *const *argv)
 {
-    std::filesystem::path path = "runtime/config.yaml";
+    std::filesystem::path path = "runtime/client/config.yaml";
     if (argc > 1) {
         if (std::string_view{argv[1]} != "--config-file")
             throw Error("unknown argument: {}; expected --config-file PATH", argv[1]);
@@ -44,21 +44,29 @@ ApplicationConfig read_config(int argc, char const *const *argv)
         struct GameConfig {
             std::string asset_root;
             std::string presentation_root;
-            rfl::DefaultVal<bool> debug_showcase{false};
-            std::string dialog_root;
-            std::string save_root;
-            std::string default_save;
             std::string ui_settings_file;
         } game_config;
     };
 
-    std::ifstream stream{path};
-    if (!stream.is_open())
-        throw Error("cannot open config file {}", path.string());
-    auto const loaded = rfl::yaml::read<ConfigFile, rfl::NoOptionals, rfl::NoExtraFields>(stream);
-    if (!loaded)
-        throw Error("cannot read config file {}: {}", path.string(), loaded.error().what());
-    auto const &config = *loaded;
+    struct ServerFile {
+        rfl::DefaultVal<bool> debug_showcase{false};
+        std::string dialog_root;
+        std::string save_root;
+        std::string default_save;
+    };
+
+    auto const read = []<typename T>(std::filesystem::path const &file) {
+        std::ifstream stream{file};
+        if (!stream)
+            throw Error("cannot open config file {}", file.string());
+        auto result = rfl::yaml::read<T, rfl::NoOptionals, rfl::NoExtraFields>(stream);
+        if (!result)
+            throw Error("cannot read config file {}: {}", file.string(), result.error().what());
+        return std::move(*result);
+    };
+    auto const config = read.operator()<ConfigFile>(path);
+    std::filesystem::path const server_root = "runtime/server";
+    auto const server = read.operator()<ServerFile>(server_root / "config.yaml");
     if (config.local_player <= 0 || !std::in_range<std::uint32_t>(config.local_player))
         throw Error("config file {}: local_player must be a nonzero 32-bit unsigned ID",
                     path.string());
@@ -79,26 +87,32 @@ ApplicationConfig read_config(int argc, char const *const *argv)
     }
 
     auto const &game = config.game_config;
-    if (game.asset_root.empty() || game.presentation_root.empty() || game.dialog_root.empty() ||
-        game.save_root.empty() || game.ui_settings_file.empty())
+    if (game.asset_root.empty() || game.presentation_root.empty() || game.ui_settings_file.empty())
         throw Error("config file {}: game_config paths must not be empty", path.string());
 
+    if (server.dialog_root.empty() || server.save_root.empty())
+        throw Error("runtime/server/config.yaml: dialog_root and save_root must not be empty");
     configure_logging(config.logging);
     spdlog::info("[app] config={} validation={} local_player={} save={}", path.string(),
-                 enable_validation, config.local_player, game.default_save);
+                 enable_validation, config.local_player, server.default_save);
     return {
         .enable_validation = enable_validation,
         .performance = config.logging.performance,
         .local_player = PlayerId{static_cast<std::uint32_t>(config.local_player)},
-        .game_config =
+        .client =
             {
                 .asset_root = path_from_utf8(game.asset_root),
                 .presentation_root = path_from_utf8(game.presentation_root),
-                .debug_showcase = game.debug_showcase.value(),
-                .dialog_root = path_from_utf8(game.dialog_root),
-                .initial_save_directory =
-                    Save::slot_directory(path_from_utf8(game.save_root), game.default_save),
                 .ui_settings_file = path_from_utf8(game.ui_settings_file),
+            },
+        .server =
+            {
+                .debug_showcase = server.debug_showcase.value(),
+                .server_root = server_root,
+                .simulation = SimulationSettings::load(server_root),
+                .dialog_root = path_from_utf8(server.dialog_root),
+                .initial_save_directory =
+                    Save::slot_directory(path_from_utf8(server.save_root), server.default_save),
             },
         .device_filter = config.device_filter,
     };
@@ -261,9 +275,9 @@ OutputSettings output_settings(vk::Format format)
 
 Application::Application(int argc, char const *const *argv)
     : config_(read_config(argc, argv)),
-      graphics_settings_file_(config_.game_config.ui_settings_file.parent_path() /
+      graphics_settings_file_(config_.client.ui_settings_file.parent_path() /
                               "graphics-settings.yaml"),
-      graphics_presets_(read_graphics_presets("runtime/graphics-presets.yaml")),
+      graphics_presets_(read_graphics_presets("runtime/client/graphics-presets.yaml")),
       graphics_settings_(read_graphics_settings(graphics_settings_file_,
                                                 graphics_presets_.at(default_graphics_preset))),
       graphics_draft_(graphics_settings_), window_{1280, 720, "lc1"},
@@ -278,17 +292,17 @@ Application::Application(int argc, char const *const *argv)
                 std::min(device_.max_sample_count(), vk::SampleCountFlagBits::e4)},
       preview_renderer_{device_, output_settings(surface_format_.format).encoding},
       simulation_{
-          std::make_unique<GameSimulation>(Save{config_.game_config.initial_save_directory},
-                                           config_.game_config.dialog_root / "catalog.yaml",
-                                           config_.game_config.asset_root,
-                                           config_.game_config.debug_showcase),
+          std::make_unique<GameSimulation>(
+              Save{config_.server.initial_save_directory},
+              config_.server.dialog_root / "catalog.yaml", config_.server.server_root,
+              config_.server.debug_showcase, config_.server.simulation),
       },
       game_{
           std::make_unique<GameSession>(
-              device_, config_.game_config.asset_root, config_.game_config.presentation_root,
-              *simulation_, config_.game_config.initial_save_directory,
-              output_settings(surface_format_.format), &window_, config_.local_player,
-              renderer_.cloud_settings(), config_.game_config.ui_settings_file),
+              device_, config_.client.asset_root, config_.client.presentation_root, *simulation_,
+              config_.server.initial_save_directory, output_settings(surface_format_.format),
+              &window_, config_.local_player, renderer_.cloud_settings(),
+              config_.client.ui_settings_file),
       },
       frame_object_capacity_(game_->world_presentation().object_capacity()),
       frame_loop_(std::make_unique<FrameLoop<ApplicationFrame>>(
@@ -296,7 +310,7 @@ Application::Application(int argc, char const *const *argv)
           [this] {
               return ApplicationFrame{renderer_.make_frame_resources(frame_object_capacity_), {}};
           })),
-      imgui_(window_, loader_, instance_, device_, config_.game_config.asset_root)
+      imgui_(window_, loader_, instance_, device_, config_.client.asset_root)
 {
     renderer_.apply_settings(graphics_settings_);
     spdlog::info("[graphics] gpu={} settings_file={} render_scale={} msaa={} shadows={} ddgi={} "
@@ -369,12 +383,12 @@ void Application::load_game(std::filesystem::path const &directory)
     device_.wait_idle();
     try {
         auto simulation = std::make_unique<GameSimulation>(
-            Save{directory}, config_.game_config.dialog_root / "catalog.yaml",
-            config_.game_config.asset_root, config_.game_config.debug_showcase);
+            Save{directory}, config_.server.dialog_root / "catalog.yaml",
+            config_.server.server_root, config_.server.debug_showcase, config_.server.simulation);
         auto next = std::make_unique<GameSession>(
-            device_, config_.game_config.asset_root, config_.game_config.presentation_root,
-            *simulation, directory, game_->world_presentation().output(), &window_,
-            config_.local_player, renderer_.cloud_settings(), config_.game_config.ui_settings_file);
+            device_, config_.client.asset_root, config_.client.presentation_root, *simulation,
+            directory, game_->world_presentation().output(), &window_, config_.local_player,
+            renderer_.cloud_settings(), config_.client.ui_settings_file);
         auto const capacity = next->world_presentation().object_capacity();
         auto frames =
             std::make_unique<FrameLoop<ApplicationFrame>>(device_, config_.performance, [&] {

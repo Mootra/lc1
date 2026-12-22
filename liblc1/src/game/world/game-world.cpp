@@ -19,31 +19,19 @@
 #include <utility>
 
 namespace lc1 {
-namespace {
-void resolve_character_motion(CharacterInit &config, AnimationMetadata &metadata)
-{
-    config.animation_motion = metadata.motion(config.model);
-    config.attack_animation_duration =
-        config.animation_motion &&
-                (*config.animation_motion)[CharacterAnimation::Attack].duration > 0
-            ? (*config.animation_motion)[CharacterAnimation::Attack].duration
-            : metadata.duration(config.model,
-                                config.model.animation_name(CharacterAnimation::Attack));
-}
-
-} // namespace
 
 GameWorld::GameWorld(Save const &save, std::filesystem::path const &dialog_catalog,
-                     std::filesystem::path const &asset_root,
-                     std::span<ContinentBlock const> spawn_blocks)
-    : animation_metadata_(asset_root), continent_(Continent::load(save.continent(), spawn_blocks)),
-      dialogs_(dialog_catalog)
+                     std::filesystem::path const &server_root,
+                     std::span<ContinentBlock const> spawn_blocks, SimulationSettings settings)
+    : motion_profiles_(server_root), continent_(Continent::load(save.continent(), spawn_blocks)),
+      settings_(settings), dialogs_(dialog_catalog)
 {
     load(save);
 }
 
 void GameWorld::load(Save const &save)
 {
+    local_hour_ = settings_.world.initial_hour;
     auto const started = std::chrono::steady_clock::now();
     spdlog::info("[world] loading continent={} save={}", save.continent().id,
                  save.directory().string());
@@ -55,20 +43,23 @@ void GameWorld::load(Save const &save)
     // Resolve live bindings so a control transfer also moves the high-frequency area.
     auto near_player = [this](glm::vec3 point) {
         return std::ranges::any_of(players_, [&](auto const &entry) {
-            return glm::distance(entry.second.character->position(), point) <= 320.F;
+            return glm::distance(entry.second.character->position(), point) <=
+                   settings_.villager.near_distance;
         });
     };
     for (auto const &binding : save.ambient_patrols()) {
         auto const &record = save.characters().at(binding.character);
         patrol_controllers.emplace(
-            binding.character, demo::make_ambient_controller(continent_, binding.route, dialogs_,
-                                                             lookup, {record.x, record.y, record.z},
-                                                             local_hour_, near_player));
+            binding.character,
+            demo::make_ambient_controller(continent_, binding.route, dialogs_, lookup,
+                                          {record.x, record.y, record.z}, local_hour_, near_player,
+                                          settings_.villager));
         patrols.emplace(binding.character, binding.route);
     }
     terrain_ = save.terrain();
     terrain_.restore_ruins(continent_, save.ruins());
-    hydrology_.load(continent_, terrain_, save.water());
+    hydrology_.load(continent_, terrain_, save.water(), settings_.hydrology, settings_.weather,
+                    settings_.world);
     ambient_patrols_ = std::move(patrols);
     // Release participant and roster borrows before destroying their owners.
     dialogs_.reset();
@@ -78,7 +69,7 @@ void GameWorld::load(Save const &save)
     character_roster_.clear();
     retired_character_ids_.clear();
     characters_.clear();
-    animation_metadata_.clear();
+    motion_profiles_.clear();
     parties_.clear();
     weapons_.clear();
     equipments_.clear();
@@ -163,12 +154,9 @@ void GameWorld::build_world(Save const &save)
     for (auto const &entry : save.weapons()) {
         auto const &record = entry.second;
         std::unique_ptr<Weapon> weapon;
-        auto const duration = animation_metadata_.duration(
-            record.model.value(), record.model.value().action_animation.value());
         WeaponProperty const property{.attack = record.attack,
                                       .range = record.range,
-                                      .attack_duration =
-                                          duration > 0 ? duration : combat::swing_duration};
+                                      .attack_duration = record.attack_duration.value()};
         // Decode the saved discriminator once; use() dispatches through the definition.
         switch (record.action.value()) {
         case WeaponAction::MeleeAttack:
@@ -218,7 +206,10 @@ void GameWorld::build_world(Save const &save)
         };
         config.base_walk_speed = record.base_walk_speed.value();
         config.run_speed_bonus = record.run_speed_bonus.value();
-        resolve_character_motion(config, animation_metadata_);
+        config.settings = settings_.character;
+        config.control_style = record.control_style.value();
+        if (!record.movement_profile.value().empty())
+            config.animation_motion = motion_profiles_.load(record.movement_profile.value());
         for (auto const &slot : record.equipment)
             config.equipment[slot.first] = equipments_.at(slot.second).get();
         if (record.main_hand)
@@ -228,7 +219,8 @@ void GameWorld::build_world(Save const &save)
         config.health_lost = record.health_lost.value();
         auto character = std::make_unique<Character>(
             continent_, pose, std::move(config), record.body.value(),
-            CharacterMotionSettings{.jump_height = record.jump_height.value()},
+            CharacterMotionSettings{settings_.physics.gravity, record.jump_height.value(),
+                                    settings_.physics.max_step_seconds},
             record.crouch_amount.value(), record.proportions.value(), &terrain_);
         character->set_look_angles(record.look_yaw, record.look_pitch);
         character->set_flashlight_on(record.flashlight_on.value());
@@ -261,10 +253,12 @@ Character &GameWorld::spawn_npc(std::uint32_t party_id, CharacterInit config, sc
     if (retired_character_ids_.contains(config.keyid))
         throw Error("character keyid {} was already removed from this world", config.keyid);
     config.party = &party;
-    resolve_character_motion(config, animation_metadata_);
-    auto character = std::make_unique<Character>(continent_, pose, std::move(config),
-                                                 CharacterBody{}, CharacterMotionSettings{}, 0,
-                                                 CharacterProportions{}, &terrain_);
+    config.settings = settings_.character;
+    auto character = std::make_unique<Character>(
+        continent_, pose, std::move(config), CharacterBody{},
+        CharacterMotionSettings{.gravity = settings_.physics.gravity,
+                                .max_step_seconds = settings_.physics.max_step_seconds},
+        0, CharacterProportions{}, &terrain_);
     auto &npc = *character;
     auto controller = std::make_unique<IdleAiCharacterController>(
         dialogs_, [this](CharacterId id) -> Character & { return this->character(id); });
@@ -342,7 +336,7 @@ Character *GameWorld::character_by_id(std::uint32_t keyid, std::string_view what
 Character *GameWorld::find_interaction_target(Character &actor,
                                               std::span<Character *const> nearby) const
 {
-    constexpr float min_alignment = 0.70710678F;
+    auto const min_alignment = settings_.interaction.min_alignment;
 
     Character *best = nullptr;
     float best_alignment = -1.0F;
@@ -567,7 +561,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
             float best_distance =
                 player.interaction_target
                     ? glm::length(player.interaction_target->position() - actor.position())
-                    : 2.0F;
+                    : settings_.interaction.pickup_distance;
             for (auto const &tree : trees_) {
                 if (!tree.fallen())
                     continue;
@@ -579,9 +573,10 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
                     auto const offset = point - (actor.position() + glm::vec3{0, 0.7F, 0});
                     auto const distance = glm::length(offset);
                     auto const horizontal = glm::vec3{offset.x, 0, offset.z};
-                    if (distance > std::min(2.0F, best_distance) ||
+                    if (distance > std::min(settings_.interaction.pickup_distance, best_distance) ||
                         glm::length(horizontal) < 0.001F ||
-                        glm::dot(glm::normalize(horizontal), actor.body_heading()) < 0.70710678F ||
+                        glm::dot(glm::normalize(horizontal), actor.body_heading()) <
+                            settings_.interaction.min_alignment ||
                         collision.segment_blocked(actor.position() + glm::vec3{0, 0.7F, 0}, point,
                                                   0, tree.keyid))
                         continue;
@@ -598,7 +593,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
         auto pickup = dropped_items_.end();
         if (!actor.dead() && !actor.reacting_to_hit() && !actor.debug_flying() &&
             !dialogs_.find(actor)) {
-            float best = 2;
+            float best = settings_.interaction.pickup_distance;
             if (player.interaction_target)
                 best = std::min(
                     best, glm::length(player.interaction_target->position() - actor.position()));
@@ -616,7 +611,8 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
                     auto horizontal = glm::vec3{offset.x, 0, offset.z};
                     auto distance = glm::length(offset);
                     if (distance > best || glm::length(horizontal) < 0.001F ||
-                        glm::dot(glm::normalize(horizontal), actor.body_heading()) < 0.70710678F ||
+                        glm::dot(glm::normalize(horizontal), actor.body_heading()) <
+                            settings_.interaction.min_alignment ||
                         collision.segment_blocked(actor.position() + glm::vec3{0, 0.7F, 0}, point,
                                                   0))
                         continue;
@@ -631,7 +627,8 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
                 auto const distance = glm::length(offset);
                 if (distance > best || (pickup != dropped_items_.end() && distance == best) ||
                     (glm::length(horizontal) > actor.half_width() &&
-                     glm::dot(glm::normalize(horizontal), actor.body_heading()) < 0.70710678F) ||
+                     glm::dot(glm::normalize(horizontal), actor.body_heading()) <
+                         settings_.interaction.min_alignment) ||
                     collision.segment_blocked(actor.position() + glm::vec3{0, 0.7F, 0}, point, 0))
                     continue;
                 best = distance;

@@ -229,7 +229,10 @@ struct GroundPaint {
                 ? glm::mix(glm::vec3{0.43F, 0.10F, 0.025F}, glm::vec3{0.86F, 0.36F, 0.09F},
                            0.5F + 0.5F * std::sin(height * 0.89F + meadow * 2.F))
                 : glm::mix(glm::vec3{0.105F, 0.15F, 0.21F}, glm::vec3{0.36F, 0.39F, 0.41F}, flecks);
-        color = glm::mix(color, stone, rock);
+        // Sediment follows the contour of the slope, broken by local erosion.
+        float const strata =
+            std::sin(height * 1.25F + point.x * .15F + point.y * .08F + flecks * 4.F);
+        color = glm::mix(color, stone * (1.F + .14F * strata * (1.F - up)), rock);
         // Tilted, discontinuous sediment bands on the gorge walls, moss
         // pockets on the shoulder and a narrow wet margin at the stream.
         float margin = 6.F;
@@ -250,17 +253,36 @@ struct GroundPaint {
             color *= .65F + .35F * glm::smoothstep(-1.6F, 1.F, margin);
         }
         float const snowline = northern ? 62.F : 115.F;
-        color =
-            glm::mix(color, glm::vec3{0.82F, 1.04F, 1.38F},
-                     glm::smoothstep(snowline, snowline + 30.F, height + 24.F * (meadow - 0.5F)) *
-                         glm::smoothstep(0.27F, 0.73F, up + 0.19F * (flecks - 0.5F)));
+        // High above the snowline, drifted snow reaches steeper shoulders
+        // while vertical faces stay bare.
+        float const elevation = height - snowline + 24.F * (meadow - 0.5F);
+        float const alpine = glm::smoothstep(40.F, 180.F, elevation);
+        float const cover = glm::smoothstep(
+            glm::mix(.27F, .08F, alpine), glm::mix(.73F, .26F, alpine), up + .19F * (flecks - .5F));
+        auto const snow =
+            glm::mix(glm::vec3{.82F, 1.04F, 1.38F}, glm::vec3{1.4F, 1.6F, 1.85F}, alpine);
+        color = glm::mix(color, snow, glm::smoothstep(0.F, 30.F, elevation) * cover);
         float const noise = (ground_noise(point / 2.7F, 4096) - 0.5F) * 0.8F +
                             (ground_noise(point / 0.65F, 4096) - 0.5F) * 0.25F;
         auto paving_color = color;
+        float const wander = ground_noise(point / 6.F, 4096) - .5F;
         for (auto const &patch : patches) {
             float const coverage =
-                1.0F - glm::smoothstep(-0.65F, 0.35F, patch_distance(patch, point) + noise);
-            auto const patch_color = glm::mix(color_of(patch.surface), stone, rock);
+                1.0F - glm::smoothstep(
+                           -0.65F, 0.35F,
+                           patch_distance(patch, point) + noise +
+                               (patch.surface == ContinentSurface::Road ? .85F * wander : 0.F));
+            auto patch_color = glm::mix(color_of(patch.surface), stone, rock);
+            if (patch.surface == ContinentSurface::Road) {
+                auto const span = patch.bounds.max - patch.bounds.min;
+                int const axis = span.x < span.y ? 0 : 1;
+                float const lateral =
+                    point[axis] - (patch.bounds.max[axis] + patch.bounds.min[axis]) * .5F;
+                float const track =
+                    std::abs(std::abs(lateral + .46F * wander + noise * .16F) - .85F);
+                float const rut = (1 - glm::smoothstep(.06F, .47F, track)) * (1 - rock);
+                patch_color *= 1 - rut * (.5F - .3F * flecks);
+            }
             paving_color = glm::mix(paving_color, patch_color, coverage);
         }
         float coverage = 0.0F;
@@ -369,7 +391,9 @@ void ground(Geometry &geometry, Continent const &continent, GroundBounds chunk,
                                (size > 1 && std::abs(distance - r->width * 0.5F) < reach);
                     });
                     if (road_edge || std::ranges::any_of(paint.patches, [&](auto const &patch) {
-                            return std::abs(patch_distance(patch, middle)) < reach;
+                            float const distance = patch_distance(patch, middle);
+                            return std::abs(distance) < reach ||
+                                   (patch.surface == ContinentSurface::Road && distance < 0);
                         })) {
                         self(lo, middle);
                         self({middle.x, lo.y}, {hi.x, middle.y});
@@ -587,6 +611,24 @@ void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds
             if (sample->normal.y < 0.8F)
                 continue;
             if (!dry) {
+                // Ground the understory at its own root, not the nearby trunk.
+                auto const shrub = p + glm::vec2{a - .5F, b - .5F} * 2.F;
+                if (wooded && !alpine && !distant && seed < .22F && !continent.road_at(shrub)) {
+                    if (auto const ground = continent.exterior(shrub)) {
+                        auto const root = glm::vec3{shrub.x, ground->height - .03F, shrub.y};
+                        auto const tint =
+                            glm::mix(glm::vec3{.09F, .25F, .055F}, glm::vec3{.33F, .48F, .11F}, b);
+                        for (int stem = 0; stem < 6; ++stem) {
+                            float const theta = 2.F * std::numbers::pi_v<float> * (a + stem / 6.F);
+                            glm::vec3 const radial{std::cos(theta), 0, std::sin(theta)};
+                            auto const side = glm::cross(up, radial) * .19F;
+                            auto const leaf = root + up * (.4F + b * .4F) + radial * .38F;
+                            auto const tip = leaf + radial * (.32F + .35F * a) - up * .14F;
+                            geometry.triangle(root, leaf - side, leaf + side, tint * .7F, true);
+                            geometry.triangle(leaf + side, leaf - side, tip, tint, true);
+                        }
+                    }
+                }
                 float const scale = alpine ? .48F + .32F * b : (island ? .69F : .85F) + .37F * b;
                 trees.push_back(
                     {base - up * (.1F * scale), a * 2.F * std::numbers::pi_v<float>, scale});
@@ -1199,7 +1241,7 @@ struct ContinentView::Stream {
         for (auto &[node, chunk] : resident)
             for (auto &tree : chunk.trees) {
                 float const range = forest.back().distance * tree.scale;
-                if (glm::distance(observer, tree.root) > range) {
+                if (glm::distance(observer, tree.root) > range * (tree.placement ? 1.05F : 1.F)) {
                     if (tree.placement) {
                         scene.remove_model(tree.placement);
                         tree.placement = nullptr;
@@ -1207,8 +1249,19 @@ struct ContinentView::Stream {
                     continue;
                 }
                 float const distance = glm::distance(eye, tree.root) / tree.scale;
+                // Retain the current mesh within a narrow band on either side
+                // of each transition when the camera rocks back and forth.
                 auto const lod = std::ranges::lower_bound(
                     forest, std::min(distance, forest.back().distance), {}, &ForestLod::distance);
+                if (tree.placement) {
+                    if (lod != forest.begin() && tree.placement->asset == (lod - 1)->model.asset &&
+                        distance < (lod - 1)->distance * 1.08F)
+                        continue;
+                    if (lod + 1 != forest.end() &&
+                        tree.placement->asset == (lod + 1)->model.asset &&
+                        distance > lod->distance * .92F)
+                        continue;
+                }
                 if (tree.placement && tree.placement->asset == lod->model.asset)
                     continue;
                 if (tree.placement)
@@ -2021,8 +2074,10 @@ void ContinentView::sync_water(scene::Scene &scene,
                                std::shared_ptr<WaterSurface const> const &water,
                                float delta_seconds)
 {
+    auto const settings = water ? water->settings : HydrologySettings{};
+    delta_seconds *= float(settings.time_scale);
     water_time_ += delta_seconds;
-    water_blend_ = std::min(1.F, water_blend_ + delta_seconds / float(WaterSurface::step_seconds));
+    water_blend_ = std::min(1.F, water_blend_ + delta_seconds * settings.tick_rate);
     if (water != water_ || (stream_ && stream_->water_focus != stream_->focus)) {
         constexpr int side = WaterGrid::side;
         constexpr int pitch = WaterGrid::pitch;
@@ -2073,7 +2128,7 @@ void ContinentView::sync_water(scene::Scene &scene,
             for (auto i : visible) {
                 auto const &c = water->columns[i];
                 auto v = water->velocity.empty() ? glm::vec2{} : water->velocity[i];
-                put(c.x, c.z, c.y * g + c.depth, 1, {v, c.depth, c.y * g});
+                put(c.x, c.z, float(c.y * g + c.depth), 1, {v, float(c.depth), c.y * g});
             }
             for (auto const &w : damp)
                 put(int(w.x / g), int(w.z / g), w.y, w.w, {});
@@ -2107,7 +2162,7 @@ void ContinentView::sync_water(scene::Scene &scene,
                         // Integral part identifies the bed for temporal interpolation.
                         // The half step tags outdoor columns across steep rapids.
                         float const bed = float(c.y) + (water->exposed[i] ? 0.5F : 0.F);
-                        samples[cell + layer * stride] = {top, top, c.depth, bed};
+                        samples[cell + layer * stride] = {top, top, float(c.depth), bed};
                         if (x == x0 && z == z0)
                             page.layers = std::max(page.layers, layer + 1);
                         page.low = std::min(page.low, top);

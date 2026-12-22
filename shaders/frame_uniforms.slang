@@ -23,7 +23,7 @@ struct ObjectData {
 
 // Return water depth and proximity to a dry bank.
 float2 water_vertex(float4 *samples, uint pitch, uint layer, uint layers, float blend,
-                  float2 corner, inout float3 position, inout float3 color, inout float3 normal)
+                  float2 corner, inout float3 position, inout float3 normal)
 {
     uint2 cell = uint2(position.xz) + 1;
     float spacing = position.y;
@@ -68,8 +68,6 @@ float2 water_vertex(float4 *samples, uint pitch, uint layer, uint layers, float 
     position = float3(xz.x, level / count, xz.y);
     gradient = (gradient + edge * (level / count)) * (4.0 / (count * spacing));
     normal = normalize(float3(-gradient.x, 1, -gradient.y));
-    color = lerp(float3(0.055, 0.28, 0.255), float3(0.012, 0.115, 0.16),
-                 smoothstep(0.0, 1.0, depth / count));
     return float2(depth / count, saturate((4.0 - count) * 0.5));
 };
 

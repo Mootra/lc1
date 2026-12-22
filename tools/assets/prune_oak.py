@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import struct
 
-folder = Path(__file__).resolve().parents[2] / 'runtime/assets/models/vegetation/oak'
+folder = Path(__file__).resolve().parents[2] / 'runtime/client/assets/models/vegetation/oak'
 raw = (folder / 'oak-felling.glb').read_bytes()
 length = struct.unpack_from('<I', raw, 12)[0]
 source = json.loads(raw[20:20 + length])

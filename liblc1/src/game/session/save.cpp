@@ -125,7 +125,7 @@ void write_terrain(std::filesystem::path const &path, std::span<TerrainRecord co
             out.put(std::bit_cast<char>(static_cast<std::uint8_t>(bits >> (8 * i))));
     };
     out.write("LC1T", 4);
-    put(std::uint32_t{2});
+    put(std::uint32_t{7});
     put(static_cast<std::uint64_t>(records.size()));
     for (auto const &brick : records) {
         for (auto coordinate : {brick.x, brick.y, brick.z})
@@ -137,16 +137,27 @@ void write_terrain(std::filesystem::path const &path, std::span<TerrainRecord co
         }
     }
     put(water.step);
+    put(water.elapsed_ns);
+    put(std::bit_cast<std::uint64_t>(water.weather_seconds));
     put(std::bit_cast<std::uint64_t>(water.remainder));
     put(std::bit_cast<std::uint64_t>(water.vapor));
     put(static_cast<std::uint64_t>(water.runoff.size()));
     for (auto v : water.runoff)
         put(std::bit_cast<std::uint64_t>(v));
+    // A legacy slot can be re-saved before GameWorld migrates its runoff.
+    // Keep the original volume in runoff and emit a full set of empty reserves.
+    for (std::size_t i = 0; i < water.runoff.size(); ++i) {
+        auto const reserve = water.reserves.empty() ? BasinWater{} : water.reserves.at(i);
+        put(std::bit_cast<std::uint64_t>(reserve.groundwater));
+        put(std::bit_cast<std::uint64_t>(reserve.snow));
+    }
     put(static_cast<std::uint64_t>(water.columns.size()));
     for (auto c : water.columns) {
         for (auto v : {c.x, c.y, c.z})
             put(static_cast<std::int32_t>(v));
-        put(std::bit_cast<std::uint32_t>(c.depth));
+        put(std::bit_cast<std::uint64_t>(c.depth));
+        put(std::bit_cast<std::uint32_t>(c.discharge_x));
+        put(std::bit_cast<std::uint32_t>(c.discharge_z));
     }
     out.close();
     if (!out)
@@ -170,7 +181,8 @@ std::pair<std::vector<TerrainRecord>, WaterState> read_terrain(std::filesystem::
     };
     std::array<char, 4> magic{};
     in.read(magic.data(), 4);
-    if (std::string_view{magic.data(), 4} != "LC1T" || get(std::uint32_t{}) != 2)
+    auto const version = get(std::uint32_t{});
+    if (std::string_view{magic.data(), 4} != "LC1T" || (version < 2 || version > 7))
         throw Error("unsupported terrain file {}", path_utf8(path));
     auto const count = get(std::uint64_t{});
     std::vector<TerrainRecord> records;
@@ -190,13 +202,29 @@ std::pair<std::vector<TerrainRecord>, WaterState> read_terrain(std::filesystem::
     }
     WaterState water;
     water.step = get(std::uint64_t{});
+    water.elapsed_ns = version == 2 ? water.step * 250'000'000 : get(std::uint64_t{});
+    water.weather_seconds =
+        version >= 6 ? std::bit_cast<double>(get(std::uint64_t{})) : double(water.elapsed_ns) / 1e9;
     water.remainder = std::bit_cast<double>(get(std::uint64_t{}));
+    if (version < 6)
+        water.weather_seconds += water.remainder;
     water.vapor = std::bit_cast<double>(get(std::uint64_t{}));
     for (auto n = get(std::uint64_t{}); n > 0; --n)
         water.runoff.push_back(std::bit_cast<double>(get(std::uint64_t{})));
-    for (auto n = get(std::uint64_t{}); n > 0; --n)
-        water.columns.push_back({get(std::int32_t{}), get(std::int32_t{}), get(std::int32_t{}),
-                                 std::bit_cast<float>(get(std::uint32_t{}))});
+    if (version >= 5)
+        for (std::size_t i = 0; i < water.runoff.size(); ++i)
+            water.reserves.push_back({std::bit_cast<double>(get(std::uint64_t{})),
+                                      std::bit_cast<double>(get(std::uint64_t{}))});
+    for (auto n = get(std::uint64_t{}); n > 0; --n) {
+        WaterColumn c{get(std::int32_t{}), get(std::int32_t{}), get(std::int32_t{}),
+                      version >= 7 ? std::bit_cast<double>(get(std::uint64_t{}))
+                                   : std::bit_cast<float>(get(std::uint32_t{}))};
+        if (version >= 4) {
+            c.discharge_x = std::bit_cast<float>(get(std::uint32_t{}));
+            c.discharge_z = std::bit_cast<float>(get(std::uint32_t{}));
+        }
+        water.columns.push_back(c);
+    }
     if (in.peek() != std::char_traits<char>::eof() || in.bad())
         throw Error("invalid terrain file length {}", path_utf8(path));
     return {std::move(records), std::move(water)};

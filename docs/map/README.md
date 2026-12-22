@@ -1,12 +1,13 @@
 # 博宇大陆 · 现世形势图
 
-现世 version 2 的地图参数保存在 [present.yaml](../../runtime/maps/present.yaml)。修改后重新载入大陆即可生效。
+现世 version 2 的地图参数保存在 [present.yaml](../../runtime/server/maps/present.yaml)。修改后重新载入大陆即可生效。
 `origin`、地点范围、道路折线和山脊端点使用 XZ，出生点和隧道端点使用 XYZ，单位为米。
 山脊的 `crest` 是平顶半宽，`radius` 是从中心线到坡脚的距离。可选的 `ruggedness` 取值 0 到 1，默认 0 保持平顶，增大后逐渐削出尖脊和沟壑，`peak` 为高度上限。可选的 `erosion_scale` 以米为单位，控制大山脉的山脊偏移和沟壑尺度。缺省或为 0 时沿用原有的局部山崖形状。
 `rivers` 的 `from`、`to` 是河段中心线的 XZ 端点，`radius` 是半宽，`depth` 是河床基准深度，单位均为米。
 可选的 `elevations` 为上游和下游的岸高，单位为米，默认值为 `[0, 0]`。下游不得高于上游。
 相连河段的端点和岸高应首尾相接，中心河床高度由插值后的岸高减去 `depth` 再叠加细节得到。
 每段的 `spring_flow` 表示在 `from` 处设置的泉眼最大流量，单位为 m³/s。普通河段设为 0，河段连接点不会自动补水。
+可选的 `spring_radius` 指泉眼覆盖的水平半径（m），不超过河段半宽。省略或为 0 时只使用中心格。扩大半径会把同一额定流量分摊到更多出水格，减缓局部水位抬升。修改后重新加载地图。地下水储量和反压见[河流与积水](../continent.md#河流与积水)。
 `pilgrim_path` 给出从磨坊西侧到钟楼的 XYZ 折返点，首尾连接山脚和湖畔。参见[断钟古道](../continent.md#断钟古道)。
 `seed` 固定河床细节和降雨图案。`minimum_support` 是建筑保留所需的最低地基支撑比例，取值大于 0 且不超过 1。
 建筑和巡逻房屋由 C++ 布置，调整地点范围时需同时核对建筑和存档中的角色坐标。
@@ -15,7 +16,7 @@
 `routines` 每条按 `name` 对应角色存档中的 `patrol_route`。`home`、`work`、`exchange`、`rest` 都是世界 XZ 定位点。角色从 `start` 小时开始在作业点和交接点之间往返，5 小时后午休 1.5 小时，开工 10.5 小时后到集市，13 小时后回到住处。路线使用角色移动和碰撞，点之间需要直线通行。对话、队伍命令仍优先。
 `Gather` 和 `Trade` 分别表现采集和交谈动作，不自动增减库存或触发攻击。`Patrol` 在执勤时段内往返巡逻，在端点停步观察。`start` 支持跨午夜的夜班。
 
-当前游戏轮廓采用 `continent-present.svg`，对应 `runtime/assets/unused/textures/continent-present.png`。
+当前游戏轮廓采用 `continent-present.svg`，对应 `runtime/client/assets/unused/textures/continent-present.png`。
 运行 `python3 docs/map/export_continent.py` 导出海岸线与地貌分区，`--check` 检查生成数据是否过期；
 完整流程见 [现世大陆轮廓接入](../continent-outline.md)。
 下文介绍的是较早的 `world-map.svg` 设定图，其地名和区域布局与当前现世图不完全相同。

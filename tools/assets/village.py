@@ -7,7 +7,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-runtime = Path(__file__).resolve().parents[2] / "runtime"
+runtime = Path(__file__).resolve().parents[2] / "runtime/client"
 folder = runtime / "assets/models/buildings"
 output = folder / "village"
 output.mkdir(exist_ok=True)

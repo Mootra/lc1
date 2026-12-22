@@ -82,7 +82,7 @@ class ParticleSystem {
     void mist(std::span<glm::vec3 const> impacts, glm::vec3 observer);
     void spring(glm::vec3 position);
     void rapids(std::span<glm::vec3 const> points, glm::vec3 observer);
-    void rain(glm::vec3 position, Continent const &continent);
+    void precipitation(glm::vec3 position, Continent const &continent, bool snow);
     scene::Light emit_torch(TorchEmitter &emitter, std::uint32_t keyid, glm::mat4 const &transform);
     void submit(scene::Scene &scene, std::span<EffectPlacement const> placements);
 

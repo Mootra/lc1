@@ -1,4 +1,6 @@
+import ray_shadows;
 import modules.water_field;
+import modules.water_detail;
 import modules.triplanar;
 import frame_uniforms;
 import lights;
@@ -29,10 +31,11 @@ struct FrameBufferObject {
     uint64_t geometry;
     WaterSample *water_field;
     float4 water_optics; // absorption, scattering, wave strength, foam
-    float4 water_detail; // caustic strength
+    float4 water_detail; // caustic strength, water column depth at camera, wave time
     uint4 water_budget; // interfaces, volume samples, table mask, wet banks
 };
 
+#include "modules/water_volume.slang"
 #ifdef LC1_WATER
 #include "modules/water_path.slang"
 #endif
@@ -69,7 +72,7 @@ VSOutput vertMain(VSInput input)
     output.water_profile = water_vertex(object_data.water, object_data.water_pitch,
                                       object_data.water_layer, object_data.water_layers,
                                       object_data.water_blend, input.uv,
-                                      input.position, input.color, input.normal);
+                                      input.position, input.normal);
 #endif
     // Read GLM's stored columns explicitly: whole-matrix loads through heap
     // (untyped Uniform) pointers are mishandled here; see docs/external-defects.md.
@@ -160,21 +163,49 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
     }
 #ifdef LC1_WATER
     ConstantBuffer<ObjectData> surface = ResourceDescriptorHeap[frame_buffer.object_data_index];
+    float3 glints = 0;
     float foam_coverage = 0;
+    float bubble_density = 0;
     float2 flow = current_at(frame_buffer.water_field, frame_buffer.water_budget.z, input.world_position);
     {
         float2 p = input.world_position.xz;
         float t = surface.water_time;
-        float3 wave = moving_water(p, flow, t);
         float rapid = 1.0 - smoothstep(0.64, 0.995, surface_normal.y);
+        // XZ alone collapses a vertical fall to a line. Move foam downhill
+        // in a second coordinate that follows the height of the water sheet.
+        float3 wave = moving_water(p, flow, t);
+        float2 fall = float2(dot(p, float2(0.81, -0.59)), input.world_position.y);
+        wave = lerp(wave, moving_water(fall, float2(0, -2.6), t), rapid);
+        float footprint = max(length(ddx(input.world_position)), length(ddy(input.world_position)));
+        float resolved = 1 - smoothstep(0.05, 0.38, footprint);
+        wave = lerp(float3(0, 0, 0.5), wave, resolved);
         float bank = input.water_profile.y * (1.0 - smoothstep(0.04, 0.5, input.water_profile.x));
         float crest = smoothstep(0.42, 0.86, wave.z);
-        foam_coverage = saturate(frame_buffer.water_optics.w * (rapid * (0.08 + 0.78 * crest) + bank * crest * 0.44));
-        input.color = lerp(input.color, float3(0.58, 0.78, 0.82), foam_coverage);
-        normal = normalize(normal + float3(wave.x, 0, wave.y) * (0.016 + 0.12 * rapid) * frame_buffer.water_optics.z);
+        // Estimate entrained air from downhill transport. A standing slope or a
+        // level pool alone cannot sustain a trail of bubbles.
+        float descent = dot(flow, surface_normal.xz);
+        bubble_density = frame_buffer.water_optics.w * smoothstep(0.015, 0.16, descent)
+                       * (2.0 + 4.0 * crest);
+        foam_coverage = saturate(frame_buffer.water_optics.w * (rapid * (0.24 + 0.72 * crest) + bank * crest * 0.44));
+        // Diffuse lighting on the interface is used only for foam and entrained air.
+        input.color = float3(0.68);
+        normal = normalize(normal + float3(wave.x, 0, wave.y) * lerp(ripple_slope, 0.135, rapid) * frame_buffer.water_optics.z);
     }
 #endif
     float3 base_color = saturate(albedo.rgb * material.base_color_factor.rgb * input.color);
+#ifndef LC1_WATER
+    float3 bed_motion = 0;
+    float column_depth = frame_buffer.water_detail.y;
+    if (column_depth > 0 && has_masks) {
+        WaterSample bed = water_at(frame_buffer.water_field, frame_buffer.water_budget.z,
+                                   int2(round(input.world_position.xz * 4)), input.world_position.y, false);
+        if (abs(input.world_position.y - bed.motion.w) < 0.5) {
+            bed_motion = bed.motion.xyz;
+            base_color = submerged_ground(base_color, input.world_position, surface_normal, masks,
+                                          mr.r, bed.motion.z, distance(camera.position.xyz, input.world_position));
+        }
+    }
+#endif
     float metallic = saturate(material.metallic_factor * mr.b);
     float roughness = saturate(material.roughtness_factor * mr.g);
     float3 to_view = camera.position.xyz - input.world_position;
@@ -215,9 +246,21 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
             dot(surface_normal, view_direction) <= 0.0)
             continue;
 
+#ifdef LC1_WATER
+        // Direct highlights belong at the interface, outside the absorbing path.
+        float3 brdf = evaluate_pbr(float3(0.02037), 1, roughness, normal, view_direction, sample.direction);
+        glints += unpack_visibility(visibility, i) * sample.radiance * brdf * n_dot_l;
+        color += unpack_visibility(visibility, i) * sample.radiance * base_color * (n_dot_l / pi);
+#else
         float3 brdf =
             evaluate_pbr(base_color, metallic, roughness, normal, view_direction, sample.direction);
-        color += unpack_visibility(visibility, i) * sample.radiance * brdf * n_dot_l;
+        float direct = unpack_visibility(visibility, i) * n_dot_l;
+        if (bed_motion.z > 0 && light.type == 0 && direct > 0)
+            direct *= bed_focus(input.world_position, sample.direction, bed_motion.z,
+                                frame_buffer.water_detail.z, bed_motion.xy, frame_buffer.water_optics.z,
+                                frame_buffer.water_detail.x);
+        color += direct * sample.radiance * brdf;
+#endif
     }
 
 #ifdef LC1_WATER
@@ -235,16 +278,28 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
     if (internal)
         fresnel = 1;
     float4 caustic = float4(surface.water_time, frame_buffer.water_detail.x, flow);
-    float3 scatter_tint = color;
-    float3 mirror = water_path(input.world_position, reflected, underwater, color,
+    float3 mirror = water_path(input.world_position, reflected, underwater,
                                input.water_profile.x, caustic);
     float3 through = 0;
     if (!internal)
-        through = water_path(input.world_position, transmitted, !underwater, color,
+        through = water_path(input.world_position, transmitted, !underwater,
                              input.water_profile.x, caustic);
-    color = lerp(lerp(through, mirror, fresnel), color, foam_coverage);
+    float3 foam = color + frame_buffer.sky_radiance.rgb * 0.45;
+    // Bubbles scatter the transmitted light in the top 40 cm of the rapid.
+    // Keep the reflected branch and the surface foam separate.
+    if (!underwater) {
+        float layer = min(input.water_profile.x, 0.4);
+        float path = layer / max(0.23, -transmitted.y);
+        through = lerp(foam, through, exp(-bubble_density * path));
+    }
+    color = lerp(lerp(through, mirror, fresnel) + glints, foam, foam_coverage);
     if (underwater)
-        color = in_water(camera.position.xyz, incident, length(to_view), color, scatter_tint);
+        color = in_water(camera.position.xyz, incident, length(to_view), color);
+#else
+    // The nearer water interface, if any, replaces this opaque fragment
+    // and integrates its own camera segment in the water pass.
+    if (column_depth > 0)
+        color = in_water(camera.position.xyz, -view_direction, length(to_view), color);
 #endif
     if (camera.fog_radiance.w > 0) {
         float distance = length(to_view);

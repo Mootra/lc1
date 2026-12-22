@@ -10,15 +10,17 @@
 
 namespace lc1 {
 
-struct ModelConfig;
+enum class ControlStyle { Combat, Gestures };
 
 struct TimedCharacterAnimation {
     CharacterAnimation clip = CharacterAnimation::Idle;
     float seconds = 0;
+    float duration = 1;
+
+    float sample_time(float clip_duration) const { return seconds / duration * clip_duration; }
 };
 
 struct AnimationMotionClip {
-    std::string name;
     float duration = 0;
     float speed_from = 0;
     float speed_to = 0;
@@ -28,6 +30,7 @@ struct AnimationMotionClip {
 };
 
 struct AnimationMotion {
+    std::string id{};
     std::array<AnimationMotionClip, character_animation_count> clips{};
     float attack_start;
     float attack_end;
@@ -38,26 +41,17 @@ struct AnimationMotion {
     }
 };
 
-// One cache per world load. Characters copy resolved values and own their playback clocks.
-class AnimationMetadata {
+// Server motion profiles contain gameplay timing, independent of model bindings.
+class MotionProfiles {
   public:
-    explicit AnimationMetadata(std::filesystem::path const &root) : root_(root) {}
+    explicit MotionProfiles(std::filesystem::path const &root) : root_(root) {}
 
-    void clear()
-    {
-        durations_.clear();
-        profiles_.clear();
-    }
+    void clear() { profiles_.clear(); }
 
-    float duration(ModelConfig const &config, std::string const &name);
-    std::optional<AnimationMotion> motion(ModelConfig const &config);
+    AnimationMotion const &load(std::string const &id);
 
   private:
-    std::optional<AnimationMotion> read_motion(ModelConfig const &config);
     std::filesystem::path root_;
-    std::map<std::string, std::map<std::string, float>> durations_;
-    using ProfileKey = std::pair<std::string, std::map<std::string, std::string>>;
-    std::map<ProfileKey, std::optional<AnimationMotion>> profiles_;
+    std::map<std::string, AnimationMotion> profiles_;
 };
-
 } // namespace lc1

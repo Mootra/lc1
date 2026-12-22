@@ -31,8 +31,8 @@ void showcase_test(lc1::Device const &device)
     lc1::ContinentView terrain{device, white, continent};
     lc1::demo::PbrShowcase scene{device, continent.spawn()};
     // Panel lettering is world text; the same view is captured with and without it.
-    lc1::GpuFont font{device,
-                      lc1::text::GlyphAtlas{"runtime/assets/fonts/LiberationSans-Regular.ttf"}};
+    lc1::GpuFont font{
+        device, lc1::text::GlyphAtlas{"runtime/client/assets/fonts/LiberationSans-Regular.ttf"}};
     lc1::TextFrameInput const text{
         .font = &font, .world = {scene.labels().begin(), scene.labels().end()}, .screen = {}};
     std::vector<lc1::scene::Model> draws{terrain.draw_items().begin(), terrain.draw_items().end()};

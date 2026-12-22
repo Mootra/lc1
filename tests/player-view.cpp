@@ -313,9 +313,10 @@ void first_person_pitch_axes()
 void villager_eye_forward()
 {
     auto const world = make_world();
-    auto const save = lc1::Save{"runtime/saves/01"};
+    auto const save = lc1::Save{"runtime/server/saves/01"};
     auto const &config = save.characters().at(12).model.value();
-    auto const model = lc1::load_configured_model(config, "runtime/assets", lc1::CharacterBody{});
+    auto const model =
+        lc1::load_configured_model(config, "runtime/client/assets", lc1::CharacterBody{});
     lc1::scene::ModelState pose{model.definition()};
     auto const eyes = *model.definition().find_node(config.eyes.value());
     lc1::Character player{world, {.position = world.spawn()}, {}};

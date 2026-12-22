@@ -4,7 +4,8 @@ namespace lc1::scene {
 
 glm::mat4 FpsCamera::view_matrix() const
 {
-    return glm::lookAt(position_, position_ + forward(), world_up);
+    // Adding a unit direction to a large map coordinate quantizes the orientation.
+    return glm::translate(glm::lookAt(glm::vec3{0}, forward(), world_up), -position_);
 }
 
 glm::mat4 FpsCamera::projection_matrix() const

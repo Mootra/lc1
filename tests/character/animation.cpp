@@ -19,36 +19,30 @@ void villager_activity()
     lc1::MeleeWeapon weapon{1001, {.attack = 10, .range = 1.5F}};
     lc1::AnimationMotion motion{.attack_start = 0.25F, .attack_end = 0.5F};
     auto &clips = motion.clips;
-    clips[static_cast<std::size_t>(CharacterAnimation::Idle)] = {.name = {}, .duration = 1};
+    clips[static_cast<std::size_t>(CharacterAnimation::Idle)] = {.duration = 1};
     clips[static_cast<std::size_t>(CharacterAnimation::Walk)] = {
-        .name = {}, .duration = 1, .speed_from = 2, .speed_to = 2};
+        .duration = 1, .speed_from = 2, .speed_to = 2};
     clips[static_cast<std::size_t>(CharacterAnimation::Sprint)] = {
-        .name = {}, .duration = 1, .speed_from = 4, .speed_to = 4};
-    clips[static_cast<std::size_t>(CharacterAnimation::WalkStart)] = {.name = {},
-                                                                      .duration = 0.5F,
-                                                                      .speed_to = 2,
-                                                                      .next =
-                                                                          CharacterAnimation::Walk,
-                                                                      .next_phase = 0.5F};
+        .duration = 1, .speed_from = 4, .speed_to = 4};
+    clips[static_cast<std::size_t>(CharacterAnimation::WalkStart)] = {
+        .duration = 0.5F, .speed_to = 2, .next = CharacterAnimation::Walk, .next_phase = 0.5F};
     clips[static_cast<std::size_t>(CharacterAnimation::WalkToSprint)] = {
-        .name = {},
-        .duration = 0.5F,
-        .speed_from = 2,
-        .speed_to = 4,
-        .next = CharacterAnimation::Sprint};
-    clips[static_cast<std::size_t>(CharacterAnimation::TurnLeft90)] = {
-        .name = {}, .duration = 0.5F, .turn = 90};
-    clips[static_cast<std::size_t>(CharacterAnimation::Attack)] = {.name = {}, .duration = 1};
-    clips[static_cast<std::size_t>(CharacterAnimation::HitReact)] = {.name = {}, .duration = 1};
-    clips[static_cast<std::size_t>(CharacterAnimation::Death)] = {.name = {}, .duration = 2};
+
+        .duration = 0.5F, .speed_from = 2, .speed_to = 4, .next = CharacterAnimation::Sprint};
+    clips[static_cast<std::size_t>(CharacterAnimation::TurnLeft90)] = {.duration = 0.5F,
+                                                                       .turn = 90};
+    clips[static_cast<std::size_t>(CharacterAnimation::Attack)] = {.duration = 1};
+    clips[static_cast<std::size_t>(CharacterAnimation::HitReact)] = {.duration = 1};
+    clips[static_cast<std::size_t>(CharacterAnimation::Death)] = {.duration = 2};
     lc1::CharacterInit config{};
     config.main_hand = &weapon;
     config.animation_motion = motion;
-    config.attack_animation_duration = motion[CharacterAnimation::Attack].duration;
     lc1::Character villager{world, {.position = world.spawn()}, config};
     auto const expect_clip = [&](CharacterAnimation clip, float seconds, std::string_view message) {
         auto const animation = villager.timed_animation();
         check(animation && animation->clip == clip && near(animation->seconds, seconds), message);
+        check(near(animation->sample_time(3.F), seconds / motion[clip].duration * 3.F),
+              "unrelated client clip duration follows gameplay phase");
     };
 
     auto const spawn = villager.position();
@@ -136,7 +130,7 @@ void remiel_point_input()
 {
     auto const world = make_world();
     lc1::CharacterInit config{.keyid = 44};
-    config.model.motion_profile = lc1::MotionProfile::Remiel;
+    config.control_style = lc1::ControlStyle::Gestures;
     lc1::Character character{world, {.position = {0, 0, 0}}, config};
     lc1::InputState devices;
     lc1::GameInputRouter input{lc1::default_game_bindings(), lc1::GameInputContext::Gameplay};

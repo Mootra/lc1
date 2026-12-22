@@ -11,28 +11,30 @@
 
 namespace lc1 {
 GameSimulation::GameSimulation(Save const &save, std::filesystem::path const &dialog_catalog,
-                               std::filesystem::path const &asset_root, bool debug_showcase)
-    : debug_showcase_(debug_showcase),
-      world_(save, dialog_catalog, asset_root,
+                               std::filesystem::path const &server_root, bool debug_showcase,
+                               SimulationSettings settings)
+    : clock_(settings.world), debug_showcase_(debug_showcase),
+      world_(save, dialog_catalog, server_root,
              debug_showcase ? demo::showcase_blocks(save.continent())
-                            : std::vector<ContinentBlock>{}),
-      snapshot_(std::make_shared<WorldSnapshot const>(capture_world(world_))),
+                            : std::vector<ContinentBlock>{},
+             settings),
+      time_rate_(clock_.time_scale),
+      snapshot_(std::make_shared<WorldSnapshot const>(capture_world(world_, time_rate_))),
       previous_snapshot_(snapshot_)
 {
     for (auto const &[id, _] : world_.players())
         inputs_.emplace(id, PlayerInput{});
-    next_tick_ = std::chrono::steady_clock::now() + std::chrono::duration<double>{1.0 / tick_rate};
+    next_tick_ = std::chrono::steady_clock::now() +
+                 std::chrono::duration<double>{1.0 / (clock_.tick_rate * time_rate_)};
     thread_ = std::jthread([this](std::stop_token stop) { run(stop); });
-    spdlog::info("[simulation] started tick_rate={} players={}", tick_rate,
+    spdlog::info("[simulation] started tick_rate={} players={}", clock_.tick_rate,
                  world_.players().size());
 }
 
-void GameSimulation::set_time_rate(float rate, std::optional<double> initial_hour)
+void GameSimulation::set_time_rate(float rate)
 {
     {
         std::scoped_lock lock{mutex_};
-        if (initial_hour)
-            initial_hour_ = *initial_hour;
         // Keep a partially elapsed step. An overloaded fast-forward must not keep
         // running at full speed after the user returns to normal speed.
         Deadline const now = std::chrono::steady_clock::now();
@@ -150,18 +152,23 @@ WorldSnapshot GameSimulation::presentation_snapshot() const
     std::shared_ptr<WorldSnapshot const> previous;
     std::shared_ptr<WorldSnapshot const> current;
     float alpha;
+    float rate;
     {
         std::lock_guard lock{mutex_};
         if (failure_)
             std::rethrow_exception(failure_);
         previous = previous_snapshot_;
+        rate = time_rate_;
         current = snapshot_;
         std::chrono::duration<double> const remaining =
             next_tick_ - std::chrono::steady_clock::now();
         alpha = static_cast<float>(
-            std::clamp(1.0 - remaining.count() * tick_rate * time_rate_, 0.0, 1.0));
+            std::clamp(1.0 - remaining.count() * clock_.tick_rate * time_rate_, 0.0, 1.0));
     }
-    return interpolate_world(*previous, *current, alpha);
+    auto frame = interpolate_world(*previous, *current, alpha);
+    // A rate change applies to the pending interval, even before the next tick.
+    frame.time_rate = rate;
+    return frame;
 }
 
 std::future<SerializedWorld> GameSimulation::save_data()
@@ -197,6 +204,7 @@ void GameSimulation::run(std::stop_token stop)
         std::optional<Deadline> last_warning;
         while (!stop.stop_requested()) {
             std::uint64_t tick;
+            float rate;
             {
                 std::unique_lock lock{mutex_};
                 while (!stop.stop_requested() && std::chrono::steady_clock::now() < next_tick_) {
@@ -206,8 +214,7 @@ void GameSimulation::run(std::stop_token stop)
                 if (stop.stop_requested())
                     break;
                 tick = ++tick_;
-                world_.set_local_hour(
-                    std::fmod(initial_hour_ + double(tick) / (tick_rate * 60.), 24.));
+                rate = time_rate_;
                 controls.clear();
                 for (auto &[id, slot] : inputs_) {
                     if (slot.pending) {
@@ -229,12 +236,14 @@ void GameSimulation::run(std::stop_token stop)
                 world_.transfer_control(id, target);
             for (auto const &edit : edits)
                 world_.edit_terrain(edit);
-            world_.update(step_seconds, controls, equipment, drops);
+            auto const seconds = double(tick) / clock_.tick_rate;
+            world_.set_local_hour(clock_.initial_hour + seconds / clock_.seconds_per_hour);
+            world_.update(1.F / clock_.tick_rate, controls, equipment, drops);
             equipment.clear();
             drops.clear();
-            auto state = capture_world(world_);
+            auto state = capture_world(world_, rate);
             state.tick = tick;
-            state.simulation_seconds = static_cast<double>(tick) / tick_rate;
+            state.simulation_seconds = seconds;
             for (auto const &[id, slot] : inputs_) {
                 auto &player = state.players.at(id);
                 player.input_sequence = slot.applied.sequence;
@@ -248,7 +257,7 @@ void GameSimulation::run(std::stop_token stop)
                 previous_snapshot_ = std::move(snapshot_);
                 snapshot_ = std::move(published);
                 // Advance from the planned deadline, never from completion time.
-                interval = std::chrono::duration<double>{1.0 / (tick_rate * time_rate_)};
+                interval = std::chrono::duration<double>{1.0 / (clock_.tick_rate * time_rate_)};
                 next_tick_ += interval;
                 deadline = next_tick_;
             }

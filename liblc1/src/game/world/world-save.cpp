@@ -21,6 +21,9 @@ SerializedCharacter serialize_character(Character const &character)
         .equipment = {},
         .main_hand = character.main_hand() ? character.main_hand()->definition().keyid() : 0,
         .model = character.model_config(),
+        .movement_profile =
+            character.animation_motion() ? character.animation_motion()->id : std::string{},
+        .control_style = character.control_style(),
         .body = character.body(),
         .proportions = character.proportions(),
         .base_walk_speed = character.base_walk_speed(),
@@ -89,6 +92,7 @@ SerializedWorld GameWorld::snapshot() const
         world.weapons.push_back({.keyid = id,
                                  .attack = weapon->definition().property().attack,
                                  .range = weapon->definition().property().range,
+                                 .attack_duration = weapon->definition().property().attack_duration,
                                  .model = weapon->definition().model_config(),
                                  .action = weapon->definition().action()});
     for (auto const &[_, party] : parties_)

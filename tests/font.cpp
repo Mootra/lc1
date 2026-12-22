@@ -20,8 +20,8 @@ namespace tests {
 // A Latin face exercises the atlas and the layout paths, including the "codepoint outside
 // the set is absent" case; the game itself loads the Chinese-capable face below, because
 // save data can hold names in Chinese. Both faces are versioned through Git LFS.
-constexpr char const *font_path = "runtime/assets/fonts/LiberationSans-Regular.ttf";
-constexpr char const *chinese_font_path = "runtime/assets/fonts/SourceHanSansCN-Regular.otf";
+constexpr char const *font_path = "runtime/client/assets/fonts/LiberationSans-Regular.ttf";
+constexpr char const *chinese_font_path = "runtime/client/assets/fonts/SourceHanSansCN-Regular.otf";
 
 void utf8_decoding()
 {

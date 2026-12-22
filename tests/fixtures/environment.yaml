@@ -1,7 +1,5 @@
 - continents: [custom]
   environment:
-    initial_hour: 12
-    time_rate: 2
     daylight: {color: [1, 1, 1], intensity: 8, sky_radiance: [1, 1, 1]}
     sky: {day: [0.5, 0.25, 0], twilight: [0, 0, 0], night: [0, 0, 0.125]}
     fog: {enabled: true, start: 4, end: 20, radiance: [0, 0, 0.5]}

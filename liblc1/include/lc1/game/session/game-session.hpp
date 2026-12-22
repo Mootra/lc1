@@ -88,7 +88,7 @@ class GameSession {
     std::optional<std::filesystem::path> load_request_;
     std::optional<std::filesystem::path> save_request_;
 
-    float debug_flight_speed_ = 1;
+    float debug_flight_speed_ = 8;
     bool crouch_toggled_ = false;
     bool quit_requested_ = false;
 };

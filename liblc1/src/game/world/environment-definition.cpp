@@ -43,8 +43,6 @@ struct Map {
     std::vector<std::string> continents;
 
     struct Defaults {
-        double initial_hour;
-        float time_rate;
         Daylight daylight;
         EnvironmentDefinition::Sky sky;
         FogSettings fog;
@@ -73,12 +71,9 @@ EnvironmentDefinition EnvironmentDefinition::load(std::filesystem::path const &p
     if (!found)
         throw Error("{}: no environment for continent {}", path.string(), id);
     auto const &base = found->environment;
-    if (!(base.initial_hour >= 0 && base.initial_hour < 24 && base.time_rate >= 0.01F &&
-          base.time_rate <= 100 && base.fog.start >= 0 && base.fog.end > base.fog.start &&
-          std::isfinite(base.fog.end)))
-        throw Error("{}: invalid clock or fog range for {}", path.string(), id);
-    EnvironmentDefinition result{
-        base.initial_hour, base.time_rate, base.daylight, base.sky, base.fog, {}, {}, {}, {}};
+    if (!(base.fog.start >= 0 && base.fog.end > base.fog.start && std::isfinite(base.fog.end)))
+        throw Error("{}: invalid fog range for {}", path.string(), id);
+    EnvironmentDefinition result{base.daylight, base.sky, base.fog, {}, {}, {}, {}};
     auto anchors = continent.anchors();
     anchors.emplace("World", glm::vec3{0});
     anchors.emplace("Spawn", continent.spawn());

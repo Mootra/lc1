@@ -24,7 +24,7 @@ struct SettingsFile {
 
 void graphics_presets()
 {
-    auto const presets = read_graphics_presets("runtime/graphics-presets.yaml");
+    auto const presets = read_graphics_presets("runtime/client/graphics-presets.yaml");
     SettingsFile const file;
     auto const &defaults = presets.at(default_graphics_preset);
     check(read_graphics_settings(file.path, defaults) == defaults && defaults.render_scale == 1.0F,

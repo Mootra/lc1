@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "docs/map/continent-present.svg"
-OUTPUT = ROOT / "runtime/maps/present-land.yaml"
+OUTPUT = ROOT / "runtime/server/maps/present-land.yaml"
 COLUMNS, ROWS = 2250, 1500
 TILE_SIZE = 16
 CELL = 2400 / COLUMNS

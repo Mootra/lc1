@@ -315,6 +315,13 @@ void ddgi_tests(lc1::Device const &device)
         near(value.r, 0.04F, "DDGI cascades keep far receivers lit at x=" + std::to_string(x),
              0.01F);
     }
+    receiver_model->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{2300, 0, 0});
+    camera.set_position({2300, 0, 4});
+    camera.look_at({2300, 0, 0});
+    near(render().r, 0.02F, "outside the last cascade a vertical surface sees half the sky",
+         0.002F);
+    receiver_model->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{800, 0, 0});
+    camera.set_position({800, 0, 4});
     // Crossing a grid-cell boundary must retain coarse coverage while fresh near
     // cells fill; this also catches histories accidentally copied across cascades.
     scene.set_diffuse_gi(

@@ -11,10 +11,10 @@ void audio_playback(std::filesystem::path const &assets)
 {
     auto const continent = lc1::Continent::make_present();
     auto const environment =
-        lc1::EnvironmentDefinition::load("runtime/presentation/maps.yaml", continent);
+        lc1::EnvironmentDefinition::load("runtime/client/presentation/maps.yaml", continent);
     // CTest selects OpenAL Soft's null backend; this never needs a speaker or GPU.
     for (int reload = 0; reload < 2; ++reload) {
-        lc1::AudioPresentation presentation{environment, assets};
+        lc1::AudioPresentation presentation{environment, assets, 1.F};
         presentation.update({0, 2, 130}, {0, 0, -1}, {0, 1, 0});
         presentation.set_volume(0);
         presentation.update({1000, 2, 1000}, {1, 0, 0}, {0, 1, 0});

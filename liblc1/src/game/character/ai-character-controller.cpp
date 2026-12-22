@@ -68,7 +68,8 @@ CharacterIntent AiCharacterController::companion_update(float delta_seconds,
     auto direction = leader->position() - character.position();
     direction.y = 0.0F;
     float const distance = glm::length(direction);
-    float const stop_distance = std::max(2.0F, character.half_width() + leader->half_width());
+    float const stop_distance = std::max(character.companion_stop_distance(),
+                                         character.half_width() + leader->half_width());
     if (distance <= stop_distance || character.walk_speed() <= 0.0F)
         return intent;
 

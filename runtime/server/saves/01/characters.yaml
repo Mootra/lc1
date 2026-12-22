@@ -143,8 +143,32 @@
   level: 1
   equipment: []
   main_hand: 1007
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: &villager_bindings
+      Idle: Idle
+      Walk: Walk
+      Sprint: Sprint
+      Attack: Slash
+      HitReact: HitReact
+      Death: Death
+      WalkStart: WalkStart
+      SprintStart: SprintStart
+      WalkStopLeft: WalkStopLeft
+      WalkStopRight: WalkStopRight
+      SprintStopLeft: SprintStopLeft
+      SprintStopRight: SprintStopRight
+      WalkToSprint: WalkToSprint
+      SprintToWalk: SprintToWalk
+      TurnLeft90: TurnLeft90
+      TurnRight90: TurnRight90
+      TurnLeft180: TurnLeft180
+      TurnRight180: TurnRight180
+      WalkTurnLeft: WalkTurnLeft
+      WalkTurnRight: WalkTurnRight
+      SprintTurnLeft: SprintTurnLeft
+      SprintTurnRight: SprintTurnRight
     eyes_offset:
       rotation_degrees: [0, 180, 0]
     first_person_hidden_nodes: [head]
@@ -248,8 +272,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset:
       rotation_degrees: [0, 180, 0]
     first_person_hidden_nodes: [head]
@@ -391,8 +417,10 @@
   level: 1
   equipment: []
   main_hand: 1009
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -3807
@@ -415,8 +443,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -3791
@@ -439,8 +469,10 @@
   level: 1
   equipment: []
   main_hand: 1009
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 2381
@@ -463,8 +495,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 2397
@@ -487,8 +521,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -57
@@ -511,8 +547,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -41
@@ -535,8 +573,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 6974
@@ -559,8 +599,10 @@
   level: 1
   equipment: []
   main_hand: 1007
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 6990
@@ -583,8 +625,10 @@
   level: 1
   equipment: []
   main_hand: 1007
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -8494
@@ -607,8 +651,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -8478
@@ -631,8 +677,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 7162
@@ -655,8 +703,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 7178
@@ -679,8 +729,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -11682
@@ -703,8 +755,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -11666
@@ -727,8 +781,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -10088
@@ -751,8 +807,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -10072
@@ -775,8 +833,10 @@
   level: 1
   equipment: []
   main_hand: 1008
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 6787
@@ -799,8 +859,10 @@
   level: 1
   equipment: []
   main_hand: 1008
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 6803
@@ -823,8 +885,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -244
@@ -847,8 +911,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -228
@@ -871,8 +937,10 @@
   level: 1
   equipment: []
   main_hand: 1007
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -5776
@@ -895,8 +963,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -5760
@@ -919,8 +989,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 12824
@@ -943,8 +1015,10 @@
   level: 1
   equipment: []
   main_hand: 1007
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 12840
@@ -967,8 +1041,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 12536
@@ -991,8 +1067,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 12552
@@ -1015,8 +1093,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -3
@@ -1039,8 +1119,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 5
@@ -1063,8 +1145,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -11
@@ -1087,8 +1171,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: 10
@@ -1111,8 +1197,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -25
@@ -1135,8 +1223,10 @@
   level: 1
   equipment: []
   main_hand: 0
+  movement_profile: villager
   model:
     path: models/characters/runtime/villager.glb
+    animation_bindings: *villager_bindings
     eyes_offset: {rotation_degrees: [0, 180, 0]}
     first_person_hidden_nodes: [head]
   x: -7

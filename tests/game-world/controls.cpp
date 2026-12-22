@@ -192,10 +192,17 @@ void attack_animation_timing()
     model.animations.value().push_back(clip);
     model.attack_animation.value() = "Attack";
     record.model.value() = model;
+    auto &weapon = *std::ranges::find(data.weapons, 1001U, &lc1::SerializedWeapon::keyid);
+    weapon.attack_duration = .8F;
+    weapon.model.value().path = "missing.glb";
+    weapon.model.value().action_animation = "Swing";
     lc1::Save::write(save.directory(), data);
     lc1::GameWorld world{lc1::Save{save.directory()}, dialog_catalog, fixtures};
-    check(world.player(lc1::PlayerId{1}).attack_animation_duration() == 3,
-          "world resolves the configured attack clip duration without graphics");
+    auto const saved = world.snapshot();
+    auto const saved_weapon =
+        std::ranges::find(saved.weapons, 1001U, &lc1::SerializedWeapon::keyid);
+    check(saved_weapon != saved.weapons.end() && saved_weapon->attack_duration.value() == .8F,
+          "weapon gameplay duration survives a snapshot without loading the model");
     lc1::PlayerControls controls;
     controls.view.keyboard_enabled = true;
     controls.swing_weapon = true;
@@ -203,11 +210,11 @@ void attack_animation_timing()
     auto const before = world.player(lc1::PlayerId{1}).position();
     world.update(0, {{lc1::PlayerId{1}, controls}});
     controls.swing_weapon = false;
-    world.update(1.5F, {{lc1::PlayerId{1}, controls}});
+    world.update(.4F, {{lc1::PlayerId{1}, controls}});
     auto const state = lc1::capture_world(world);
     check(std::abs(state.player(lc1::PlayerId{1}).attack_progress - 0.5F) < 0.0001F &&
               world.player(lc1::PlayerId{1}).position().x == before.x,
-          "snapshot animation progress and movement lock share the resolved three-second timeline");
+          "three-second body animation follows the 0.8-second weapon timeline");
 }
 
 void player_movement_and_save()

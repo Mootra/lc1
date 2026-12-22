@@ -205,7 +205,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
 
     // A ground plane below the horizon: rays that hit it must never march the layer.
     lc1::GpuTexture texture{
-        device, lc1::Image::load_from_file("runtime/assets/textures/prototype-white.png"),
+        device, lc1::Image::load_from_file("runtime/client/assets/textures/prototype-white.png"),
         lc1::TextureColorSpace::Srgb};
     auto material =
         lc1::MaterialInfo{.parameters = {.metallic_factor = 0.0F, .roughness_factor = 0.8F},
@@ -398,6 +398,38 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         clouds = lc1::CloudSettings{};
         clouds.enabled = true;
         clouds.wind_velocity = glm::vec3{0};
+        // Moving the far plane must not move the clouds when looking down from
+        // an overview at large world coordinates, with wind and scene depth absent.
+        auto overview = camera;
+        overview.set_position({13200, 1200, -9300});
+        overview.add_pitch(-52.F);
+        clouds.debug = lc1::CloudSettings::Debug::Density;
+        overview.set_zfar(4000);
+        auto const nearby = capture(device, renderer, frame, overview, unlit, true, {160, 90});
+        overview.set_zfar(128000);
+        auto const distant = capture(device, renderer, frame, overview, unlit, true, {160, 90});
+        double change = 0, total = 0;
+        for (std::size_t i = 0; i < nearby.hdr.size(); ++i) {
+            change += std::abs(nearby.hdr[i].r - distant.hdr[i].r);
+            total += nearby.hdr[i].r;
+        }
+        check(total > 0 && change < total * .001, "far plane must not displace clouds");
+        std::cout << "overview density change " << change / total << std::endl;
+        // Track the same air mass across consecutive frames at map scale.
+        auto const origin = overview.position();
+        clouds.wind_velocity = {5, 0, 2};
+        for (int step = 1; step <= 8; ++step) {
+            float const time = step / 60.F;
+            overview.set_position(origin + clouds.wind_velocity * time);
+            unlit.set_sky(lc1::scene::Sky{.color = {}, .elapsed_seconds = time});
+            auto const tracked = capture(device, renderer, frame, overview, unlit, true, {160, 90});
+            change = 0;
+            for (std::size_t i = 0; i < tracked.hdr.size(); ++i)
+                change += std::abs(tracked.hdr[i].r - distant.hdr[i].r);
+            check(change < total * .001, "tracking the wind must keep cloud silhouettes stable");
+        }
+        clouds.wind_velocity = glm::vec3{0};
+        clouds.debug = lc1::CloudSettings::Debug::Off;
         auto underside_camera = camera;
         underside_camera.set_position({385.0F, 2.8F, 280.0F});
         underside_camera.add_pitch(20.0F);
@@ -511,7 +543,8 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         // A character-name style world label over the layer: the outline has to keep it
         // readable over sky, cloud and terrain alike.
         lc1::GpuFont const font{
-            device, lc1::text::GlyphAtlas{"runtime/assets/fonts/SourceHanSansCN-Regular.otf", {}}};
+            device,
+            lc1::text::GlyphAtlas{"runtime/client/assets/fonts/SourceHanSansCN-Regular.otf", {}}};
         // Inside the camera's far plane: a label beyond it is clipped, not dimmed.
         auto const label_center =
             showcase_camera.position() + showcase_camera.forward() * 260.0F + glm::vec3{0, 45, 0};

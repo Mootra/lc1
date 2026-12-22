@@ -8,7 +8,7 @@ import sys
 import wave
 
 RATE = 22050
-OUTPUT = Path(__file__).resolve().parents[1] / 'runtime/assets/audio/village'
+OUTPUT = Path(__file__).resolve().parents[1] / 'runtime/client/assets/audio/village'
 OUTPUT.mkdir(parents=True, exist_ok=True)
 
 

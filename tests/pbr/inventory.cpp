@@ -123,7 +123,7 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
 
     glfwSetWindowSize(window.handle(), 1280, 900);
     glfwPollEvents();
-    lc1::app::ImGuiLayer imgui{window, loader, instance, device, "runtime/assets"};
+    lc1::app::ImGuiLayer imgui{window, loader, instance, device, "runtime/client/assets"};
     check(imgui.prepare_swapchain(vk::Format::eR8G8B8A8Unorm, 2, 2),
           "initial backend creation requires texture registration");
     auto texture = imgui.register_texture(*portrait_renderer.image().view());

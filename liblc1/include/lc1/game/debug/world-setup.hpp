@@ -1,4 +1,5 @@
 #pragma once
+#include "lc1/game/simulation-settings.hpp"
 
 #include "lc1/game/character/ai-character-controller.hpp"
 #include "lc1/game/character/waypoint.hpp"
@@ -23,5 +24,6 @@ std::vector<Waypoint> ambient_route(Continent const &continent, std::string_view
 std::unique_ptr<AiCharacterController>
 make_ambient_controller(Continent const &continent, std::string_view route,
                         DialogSystem const &dialogs, CharacterLookup characters, glm::vec3 position,
-                        double const &local_hour, std::function<bool(glm::vec3)> near_player);
+                        double const &local_hour, std::function<bool(glm::vec3)> near_player,
+                        VillagerSettings settings = {});
 } // namespace lc1::demo

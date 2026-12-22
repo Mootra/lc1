@@ -149,7 +149,7 @@ Application 在世界图之前按需调用独立 Renderer 的 `record()`，将�
 ## Graphics settings
 
 `Application` owns the active and editable `GraphicsSettings`. Presets are complete records in
-`runtime/graphics-presets.yaml`; selecting one replaces the editable record. A modified record
+`runtime/client/graphics-presets.yaml`; selecting one replaces the editable record. A modified record
 is shown as Custom. The Graphics window appears with the Settings menu. Apply saves the record
 beside the configured UI settings file as `graphics-settings.yaml`, waits for outstanding GPU work,
 and passes it to `Renderer::apply_settings()`. Loading a world leaves the active settings intact.
