@@ -1,5 +1,6 @@
 #include "capture.hpp"
 #include "lc1/game/character/combat.hpp"
+#include "lc1/game/physics/world-collision.hpp"
 #include "tests.hpp"
 #include "world.hpp"
 #include <algorithm>
@@ -9,6 +10,51 @@
 #include <memory>
 
 namespace tests::pbr {
+void shovel_test(lc1::Device const &device)
+{
+    auto world = load_world();
+    auto state = lc1::capture_world(world);
+    auto presentation = make_presentation(device, world, state, {}, lc1::PlayerId{1});
+    lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e1};
+    auto frame = renderer.make_frame_resources(presentation.object_capacity());
+    lc1::scene::FpsCamera camera;
+    camera.set_position({0, 1.6F, 49.55F});
+    camera.look_at({0, -0.12F, 48});
+    camera.set_aspect_ratio(1.5F);
+    auto output = presentation.output();
+    output.exposure = 24;
+    output.encoding = lc1::OutputEncoding::Srgb;
+    auto overview = camera;
+    overview.set_zfar(12800);
+    overview.set_position({-4, 5, 46});
+    overview.look_at({-1, 0, 38});
+    save_capture(
+        capture(device, renderer, frame, overview, presentation.scene(), {1080, 720}, output),
+        "artifacts/ground-road.ppm");
+    overview.set_position({-15, 3, 52});
+    overview.look_at({-12, 0, 46});
+    save_capture(
+        capture(device, renderer, frame, overview, presentation.scene(), {1080, 720}, output),
+        "artifacts/ground-meadow.ppm");
+    std::vector<std::uint8_t> previous;
+    for (int i = 0; i < 3; ++i) {
+        if (i) {
+            lc1::WorldCollision collision{world.continent(), {}, {}, &state.terrain};
+            auto stroke = collision.shovel_stroke({i == 1 ? -0.18F : 0.2F, 1.65F, 49},
+                                                  {0, -2, -1.21F}, false);
+            check(stroke.has_value() && !state.terrain.edit(world.continent(), *stroke).empty(),
+                  "shovel hits terrain");
+        }
+        presentation.update(0, {});
+        auto image =
+            capture(device, renderer, frame, camera, presentation.scene(), {900, 600}, output);
+        if (i)
+            check(image.output != previous, "each scoop changes the rendered surface");
+        save_capture(image, std::format("artifacts/shovel-{}.ppm", i));
+        previous = std::move(image.output);
+    }
+}
+
 void tree_test(lc1::Device const &device)
 {
     auto world = load_world();
@@ -16,7 +62,7 @@ void tree_test(lc1::Device const &device)
     state.ore_nodes = {
         lc1::OreNode{.keyid = 1, .definition = {}, .instance = {.position = {5, 0, 36}}}};
     auto const player_id = state.players.at(lc1::PlayerId{1}).character_id.value;
-    // Exercise the complete roster and eight trees: hidden cut stages also reserve draw slots.
+    // Eight trees share assets while changing cut stages independently.
     state.trees.clear();
     for (std::uint32_t i = 0; i < 8; ++i)
         state.trees.push_back(

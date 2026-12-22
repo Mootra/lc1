@@ -18,6 +18,10 @@ enum class RegionType : std::uint8_t {
     Forest,
     Mountain,
     Wasteland,
+    Highlands,
+    Tundra,
+    Taiga,
+    Archipelago,
     Sea,
 };
 
@@ -63,6 +67,7 @@ struct ContinentBlock {
     bool walkable_top = false;
     // Shape axes are explicit; bounds remain the conservative collision volume.
     BlockShape shape = BlockShape::Box;
+    std::uint32_t building = 0;
 };
 
 // A point on a terrain or walkable surface. `normal` is the surface normal used for
@@ -72,7 +77,7 @@ struct GroundSample {
     glm::vec3 normal{0.0F, 1.0F, 0.0F};
 };
 
-enum class LocationType : std::uint8_t { City, Village, Fortress, Port, Ruins, Wilderness };
+enum class LocationType : std::uint8_t { City, Village, Fortress, Port, Ruins, Camp, Wilderness };
 
 // Spatial layout only. A location may span tiles/regions; region identifies its entrance.
 // Ownership, resources and garrison belong to persistent game state, keyed by id.
@@ -103,6 +108,45 @@ struct LandmarkLabel {
     std::string text;
     glm::vec3 position;
     float line_height;
+    std::uint32_t building = 0;
+    float reading_distance = 0; // Zero keeps location labels visible at all distances.
+};
+
+struct River {
+    glm::vec2 from, to;
+    float radius;
+    float depth;
+    float spring_flow = 0;   // m³/s at the upstream endpoint. Zero for ordinary reaches.
+    glm::vec2 elevations{0}; // Bank elevations along the centreline, upstream to downstream.
+
+    float elevation(float t) const { return glm::mix(elevations.x, elevations.y, t); }
+};
+
+struct Foundation {
+    GroundBounds bounds;
+    float bottom;
+};
+
+struct TerrainTunnel {
+    glm::vec3 from, to;
+    float radius;
+};
+
+struct TerrainHill {
+    glm::vec2 center;
+    float radius;
+    float peak;
+    std::optional<glm::vec2> end{};
+    float crest = 0; // Flat half-width along a ridge, in metres.
+    float ruggedness = 0;
+};
+
+enum class DailyTask { Gather, Trade, Patrol };
+
+struct DailyRoutine {
+    glm::vec2 home, work, exchange, rest;
+    float start;
+    DailyTask task;
 };
 
 struct ContinentData {
@@ -115,12 +159,17 @@ struct ContinentData {
     std::vector<Region> regions = {{RegionId{1}, "Plain", RegionType::Plain}};
     std::vector<Location> locations;
     std::vector<Road> roads;
-    // Terrain heights at tile corners, indexed [z][x]. Expected dimensions are
-    // (rows + 1) x (columns + 1). Empty means a flat world at Y=0.
-    std::vector<std::vector<float>> height_samples;
+    std::vector<TerrainHill> hills{};
+    std::vector<TerrainTunnel> tunnels{};
     ContinentIdentity identity{.id = "custom", .version = 1};
     std::map<std::string, glm::vec3> anchors{};
     std::vector<LandmarkLabel> labels{};
+    std::vector<Foundation> foundations{};
+    std::vector<River> rivers{};
+    std::vector<glm::vec3> pilgrim_path{};
+    std::uint32_t seed = 0;
+    float minimum_support = 0.5F;
+    std::map<std::string, DailyRoutine, std::less<>> routines{};
 };
 
 class Continent {
@@ -150,6 +199,24 @@ class Continent {
 
     glm::vec3 spawn() const;
 
+    auto const &foundations() const { return data_.foundations; }
+
+    auto const &rivers() const { return data_.rivers; }
+
+    auto const &routines() const { return data_.routines; }
+
+    auto seed() const { return data_.seed; }
+
+    float minimum_support() const { return data_.minimum_support; }
+
+    bool touches_river(GroundBounds bounds) const;
+
+    auto const &pilgrim_path() const { return data_.pilgrim_path; }
+
+    bool touches_trail(GroundBounds area) const;
+    // Nearest point on the graded trail, XZ distance in w.
+    glm::vec4 trail_sample(glm::vec2 point) const;
+
     auto const &anchors() const { return data_.anchors; }
 
     std::span<LandmarkLabel const> labels() const { return data_.labels; }
@@ -157,6 +224,8 @@ class Continent {
     std::span<GroundPatch const> patches() const;
 
     std::span<ContinentBlock const> blocks() const;
+    // Indices into blocks(), in authored order, covering the square around center.
+    std::span<std::size_t const> collision_candidates(glm::vec2 center, float radius) const;
 
     std::span<Region const> regions() const;
 
@@ -173,9 +242,12 @@ class Continent {
     Road const *road_at(glm::vec2 position) const;
     std::vector<RoadId> roads_from(LocationId id) const;
 
-    // Terrain surface at any XZ inside the continent, including non-walkable sea and
-    // mountain cells. The normal follows the interpolated height field.
-    std::optional<GroundSample> terrain_sample(glm::vec2 position) const;
+    // Static exterior for map layout, vegetation and distant tessellation only.
+    std::span<TerrainTunnel const> tunnels() const { return data_.tunnels; }
+
+    std::span<TerrainHill const> hills() const { return data_.hills; }
+
+    std::optional<GroundSample> exterior(glm::vec2 position) const;
 
     // Geographic ground height in walkable regions; does not consider platforms.
     std::optional<float> ground_height(glm::vec2 position) const;
@@ -185,8 +257,11 @@ class Continent {
 
   private:
     ContinentData data_;
+    GroundBounds trail_bounds_{};
     // Geographic walkability in row-major order, independent of query algorithms.
     std::vector<std::uint8_t> walkable_tiles_;
+    std::vector<std::size_t> collision_blocks_;
+    std::map<std::size_t, std::vector<std::size_t>> blocks_by_tile_;
 };
 
 } // namespace lc1

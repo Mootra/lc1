@@ -28,7 +28,8 @@ glm::vec3 ThirdPersonCameraController::heading() const
 
 void ThirdPersonCameraController::update(scene::FpsCamera &camera, CharacterPose const &player,
                                          Continent const &continent, std::span<Tree const> trees,
-                                         std::span<OreNode const> ores) const
+                                         std::span<OreNode const> ores,
+                                         Terrain const *terrain) const
 {
     auto const target = player.position() + glm::vec3{0, player.body.height * 0.5F, 0};
     auto const pitch = glm::radians(std::clamp(25.0F - angles_.y, -35.0F, 85.0F));
@@ -36,7 +37,7 @@ void ThirdPersonCameraController::update(scene::FpsCamera &camera, CharacterPose
         -heading() * (10.0F * std::cos(pitch)) + glm::vec3{0, 10.0F * std::sin(pitch), 0};
     auto const fraction = player.debug_flying
                               ? 1.0F
-                              : WorldCollision{continent, trees, ores}.camera_fraction(
+                              : WorldCollision{continent, trees, ores, terrain}.camera_fraction(
                                     target, target + offset, 0.25F);
     camera.set_position(target + offset * fraction);
     camera.look_at(target);

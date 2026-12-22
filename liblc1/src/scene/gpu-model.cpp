@@ -3,6 +3,7 @@
 #include "lc1/error.hpp"
 
 #include <array>
+#include <optional>
 #include <utility>
 
 namespace lc1::scene {
@@ -22,6 +23,33 @@ GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
     : meshes_(upload_meshes(device, model)), definition_(std::move(model).definition()),
       skins_(model.skins().begin(), model.skins().end())
 {
+    // The joint-local box encloses every bind vertex with nonzero weight for
+    // that joint. All instances can reuse it, including across animation clips.
+    using Bounds = std::array<glm::vec3, 2>;
+    std::vector<std::optional<Bounds>> bounds(definition_.nodes().size());
+    for (auto const &mesh : skins_) {
+        for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
+            auto const &influence = mesh.influences[i];
+            for (int j = 0; j < 4; ++j) {
+                if (influence.weights[j] == 0)
+                    continue;
+                auto const joint = influence.joints[j];
+                auto const point = glm::vec3(mesh.skin.inverse_bind_matrices[joint] *
+                                             glm::vec4{mesh.vertices[i].position, 1});
+                auto &box = bounds[mesh.skin.joints[joint]];
+                if (!box)
+                    box = Bounds{point, point};
+                else {
+                    (*box)[0] = glm::min((*box)[0], point);
+                    (*box)[1] = glm::max((*box)[1], point);
+                }
+            }
+        }
+    }
+    for (std::size_t node = 0; node < bounds.size(); ++node)
+        if (bounds[node])
+            joint_bounds_.push_back({node, *bounds[node]});
+
     auto source = std::move(model).embedded_materials();
     mesh_materials_ = std::move(source.mesh_materials);
     std::vector<std::array<GpuTexture const *, 2>> uploaded(source.images.size());

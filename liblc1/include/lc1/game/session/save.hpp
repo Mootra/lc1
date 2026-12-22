@@ -1,5 +1,7 @@
 #pragma once
 
+#include "lc1/game/terrain/hydrology.hpp"
+
 #include "lc1/game/world/dropped-item.hpp"
 #include "lc1/game/world/ore-node.hpp"
 #include "lc1/game/world/tree.hpp"
@@ -86,6 +88,9 @@ struct SerializedSession {
     rfl::DefaultVal<std::vector<Tree>> trees{};
     rfl::DefaultVal<std::vector<OreNode>> ore_nodes{};
     rfl::DefaultVal<std::vector<DroppedItem>> dropped_items{};
+    rfl::DefaultVal<std::vector<TerrainRecord>> terrain{};
+    rfl::DefaultVal<std::vector<std::uint32_t>> ruins{};
+    rfl::DefaultVal<WaterState> water{};
 };
 
 using SerializedResourceStack = game::ResourceStack;
@@ -158,6 +163,12 @@ class Save {
 
     std::filesystem::path const &directory() const;
 
+    auto const &water() const { return session_.water.value(); }
+
+    auto const &ruins() const { return session_.ruins.value(); }
+
+    Terrain const &terrain() const { return terrain_; }
+
     ContinentIdentity const &continent() const;
 
     std::uint32_t player(PlayerId id) const;
@@ -198,6 +209,7 @@ class Save {
 
     std::filesystem::path directory_;
     SerializedSession session_;
+    Terrain terrain_;
     ContinentIdentity continent_{"present", 1};
     std::unordered_map<std::uint32_t, SerializedFaction> factions_;
     std::unordered_map<std::uint32_t, SerializedEquipment> equipments_;

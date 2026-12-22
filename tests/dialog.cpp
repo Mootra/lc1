@@ -42,16 +42,17 @@ template <typename Function> void rejects(Function function, std::string_view me
 
 lc1::Continent make_world()
 {
-    return lc1::Continent{{.origin = {-16.0F, -16.0F},
-                           .tile_size = 16.0F,
-                           .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
-                           .spawn = {0.0F, 0.0F, 0.0F},
-                           .patches = {},
-                           .blocks = {},
-                           .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
-                           .locations = {},
-                           .roads = {},
-                           .height_samples = {}}};
+    return lc1::Continent{{
+        .origin = {-16.0F, -16.0F},
+        .tile_size = 16.0F,
+        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
+        .spawn = {0.0F, 0.0F, 0.0F},
+        .patches = {},
+        .blocks = {},
+        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
+        .locations = {},
+        .roads = {},
+    }};
 }
 
 lc1::CharacterInit config(std::uint32_t id, std::string name, lc1::Party &party)
@@ -499,17 +500,17 @@ nodes:
 
 void benchmark(std::filesystem::path const &path)
 {
-    auto continent =
-        lc1::Continent{{.origin = {-4096.0F, -4096.0F},
-                        .tile_size = 4096.0F,
-                        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
-                        .spawn = {0.0F, 0.0F, 0.0F},
-                        .patches = {},
-                        .blocks = {},
-                        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
-                        .locations = {},
-                        .roads = {},
-                        .height_samples = {}}};
+    auto continent = lc1::Continent{{
+        .origin = {-4096.0F, -4096.0F},
+        .tile_size = 4096.0F,
+        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
+        .spawn = {0.0F, 0.0F, 0.0F},
+        .patches = {},
+        .blocks = {},
+        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
+        .locations = {},
+        .roads = {},
+    }};
     lc1::Faction faction{1, "Faction"};
     lc1::DialogSystem system{path};
     lc1::Party party{1, faction.keyid()};

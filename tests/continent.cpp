@@ -6,6 +6,7 @@
 #include "lc1/game/physics/world-collision.hpp"
 #include "lc1/scene/camera.hpp"
 #include "support/check.hpp"
+#include <format>
 
 #include <algorithm>
 #include <array>
@@ -26,17 +27,18 @@ bool near(float a, float b)
 
 lc1::ContinentData flat_world()
 {
-    return {.origin = {-32.0F, -32.0F},
-            .tile_size = 16.0F,
-            .tiles = std::vector(4, std::vector<lc1::TileData>(4)),
-            .spawn = {0.0F, 0.0F, 0.0F},
-            .patches = {},
-            .blocks = {},
-            .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain},
-                        {lc1::RegionId{2}, "Sea", lc1::RegionType::Sea}},
-            .locations = {},
-            .roads = {},
-            .height_samples = {}};
+    return {
+        .origin = {-32.0F, -32.0F},
+        .tile_size = 16.0F,
+        .tiles = std::vector(4, std::vector<lc1::TileData>(4)),
+        .spawn = {0.0F, 0.0F, 0.0F},
+        .patches = {},
+        .blocks = {},
+        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain},
+                    {lc1::RegionId{2}, "Sea", lc1::RegionType::Sea}},
+        .locations = {},
+        .roads = {},
+    };
 }
 
 void grid_and_terrain()
@@ -186,15 +188,85 @@ void player_and_city()
     }
 }
 
+void bell_ascent()
+{
+    using namespace lc1;
+    auto const land = Continent::make_present();
+    auto const &route = land.pilgrim_path();
+    check(!route.empty(), "a marked route connects the mill with the mountain shrine");
+    WorldCollision collision{land};
+    CharacterBody body;
+    auto p = route.front();
+    CharacterMotion motion{collision, body, p};
+    for (int direction : {1, -1}) {
+        for (std::size_t i = 1; i < route.size(); ++i) {
+            auto const goal = route[direction > 0 ? i : route.size() - 1 - i];
+            glm::vec3 delta{goal.x - p.x, 0, goal.z - p.z};
+            int const steps = int(std::ceil(glm::length(delta) * 6));
+            for (int k = 0; k < steps; ++k)
+                motion.update(1.F / 60, collision, body, p, delta * (60.F / steps));
+            check(glm::distance(p, goal) < .3F,
+                  std::format("bell trail blocked near ({}, {}, {}), reached ({}, {}, {})", goal.x,
+                              goal.y, goal.z, p.x, p.y, p.z));
+        }
+    }
+}
+
+void mill_walk()
+{
+    using namespace lc1;
+    auto const land = Continent::make_present();
+    WorldCollision collision{land};
+    CharacterBody body;
+    for (int direction : {1, -1}) {
+        glm::vec3 p = direction == 1 ? glm::vec3(0, 0, 0) : glm::vec3(0, 0, 112);
+        CharacterMotion motion{collision, body, p};
+        for (int i = 0; i < 3; ++i) {
+            auto const *path =
+                land.road(RoadId{static_cast<std::uint32_t>(direction == 1 ? 40 + i : 42 - i)});
+            check(path != nullptr, "the falls walk connects the gate, pavilion, mill and village");
+            for (std::size_t j = 1; j < path->points.size(); ++j) {
+                auto goal = path->points[direction == 1 ? j : path->points.size() - 1 - j];
+                glm::vec2 delta = goal - glm::vec2{p.x, p.z};
+                int steps = static_cast<int>(std::ceil(glm::length(delta) * 10));
+                auto v = glm::vec3{delta.x, 0, delta.y} * (60.F / steps);
+                for (int k = 0; k < steps; k++) {
+                    motion.update(1.F / 60, collision, body, p, v);
+                    check(motion.on_ground() && p.y >= -.01F,
+                          "the bridge and approaches support the walker above the channel");
+                }
+                check(glm::distance(goal, glm::vec2{p.x, p.z}) < .01F,
+                      "both directions of the riverside route are unobstructed");
+            }
+        }
+    }
+}
+
 void present_relief()
 {
     lc1::Continent const world = lc1::Continent::make_present();
-    auto const hill = world.terrain_sample({96.0F, 32.0F});
+    using enum lc1::RegionType;
+    check(world.region_at({0, 32})->type == Plain && world.region_at({900, -900})->type == Forest &&
+              world.region_at({-1950, -890})->type == Wasteland &&
+              world.region_at({-500, -1900})->type == Highlands &&
+              world.region_at({-880, -2080})->type == Taiga &&
+              world.region_at({0, -2200})->type == Tundra &&
+              world.region_at({2240, -690})->type == Archipelago,
+          "present map preserves the terrain washes and islands");
+    check(world.region_at({-500, -1900})->walkable() && world.exterior({-500, -1900})->height > 180,
+          "the northern range has a physical summit rather than a blocked tile");
+    auto const plateau = world.exterior({-340, 204});
+    auto const valley = world.exterior({-340, 117});
+    auto const ridge = world.exterior({-340, 10});
+    check(plateau && valley && ridge && plateau->height > valley->height &&
+              ridge->height > valley->height && near(plateau->normal.y, 1.F),
+          "a flat western shelf and the opposite ridge enclose a lower valley");
+    auto const hill = world.exterior({96.0F, 32.0F});
     check(hill && hill->height > 9.5F, "present scene contains a substantial terrain hill");
     check(hill->normal.y < 0.999F, "terrain hill has a non-flat surface normal");
     auto const spawn_height = world.ground_height({world.spawn().x, world.spawn().z});
     check(spawn_height && near(*spawn_height, 0.0F), "spawn remains on flat traversable ground");
-    auto const showcase_edge = world.terrain_sample({22.0F, 32.0F});
+    auto const showcase_edge = world.exterior({22.0F, 32.0F});
     check(showcase_edge && near(showcase_edge->height, 0.0F),
           "terrain relief does not intrude into the PBR showcase footprint");
 
@@ -248,7 +320,12 @@ void showcase_platform_jump()
                                                     1.8F),
           "showcase collision moves with the exhibit");
     auto const blocks = lc1::demo::showcase_blocks();
-    lc1::Continent const world = lc1::Continent::make_present(blocks);
+    // The unshifted plinths overlap the riverside path on the present map.
+    // Exercise the two ledge heights on the same flat ground.
+    auto floor = flat_world();
+    floor.origin.y = 0;
+    floor.spawn.z = 32;
+    lc1::Continent const world{floor, blocks};
 
     // The east front plinth is x in [6, 21], z in [14, 18], top at y=0.8.
     lc1::Character character{world, {.position = {13.5F, 0.0F, 18.8F}}, {}};
@@ -273,7 +350,7 @@ void showcase_platform_jump()
         if (block.min.x == 6.0F && block.min.z == -18.0F && block.max.y == 0.8F)
             block.max.y = 0.4F;
     }
-    lc1::Continent const low_world = lc1::Continent::make_present(low_blocks);
+    lc1::Continent const low_world{floor, low_blocks};
     lc1::Character low_jumper{low_world, {.position = {13.5F, 0.0F, 18.8F}}, {}};
     low_jumper.request_jump();
     bool reached_low_plinth = false;

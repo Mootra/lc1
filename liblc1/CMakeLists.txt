@@ -160,6 +160,7 @@ add_library(lc1_game STATIC
 
     src/game/character/model-config.cpp
     src/game/character/character-model.cpp
+    src/game/character/resident-model.cpp
     src/game/character/character-pose.cpp
     src/game/character/character.cpp
     src/game/character/animation-motion.cpp
@@ -181,11 +182,15 @@ add_library(lc1_game STATIC
     src/game/camera/oblique-camera-controller.cpp
     src/game/camera/third-person-camera-controller.cpp
 
+    src/game/terrain/terrain.cpp
+    src/game/terrain/hydrology.cpp
+    src/game/terrain/surface.cpp
     src/game/continent/continent.cpp
     src/game/continent/prototype.cpp
     src/game/continent/present.cpp
     src/game/continent/patrol-house.cpp
     src/game/continent/layout.cpp
+    src/game/continent/mill-walk.cpp
     src/game/continent/view.cpp
 
     src/game/party/party.cpp

@@ -230,17 +230,34 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         light.shadow_sample_count = std::min(light.shadow_sample_count, settings_.shadow_samples);
     bool const ray_queries =
         settings_.shadows || (settings_.ddgi && input.diffuse_gi().has_value());
-    auto draws = input.draws(camera.view_projection_matrix());
+    auto draws = input.draws(camera.view_projection_matrix(), ray_queries);
     validate_draws(resources, target.extent, draws);
-    resources.skinned_geometry.resize(draws.size());
+    // Streaming can shift every draw index at once. Keep matches in place and
+    // redistribute displaced allocations by bind mesh within this idle frame slot.
+    std::unordered_map<GpuMesh const *, std::vector<std::unique_ptr<GpuMesh>>> displaced;
+    auto &slots = resources.skinned_geometry;
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        auto &slot = slots[i];
+        if (!slot.mesh || (i < draws.size() && slot.source == draws[i].mesh))
+            continue;
+        displaced[slot.source].push_back(std::move(slot.mesh));
+        slot.source = nullptr;
+    }
+    slots.resize(draws.size());
     for (std::size_t i = 0; i < draws.size(); ++i) {
         auto &draw = draws[i];
         if (!draw.skinned_vertices)
             continue;
-        auto &geometry = resources.skinned_geometry[i];
-        if (geometry.source != draw.mesh) {
-            geometry.mesh = std::make_unique<GpuMesh>(*device_, draw.skinned_vertices->size(),
-                                                      draw.skin_indices);
+        auto &geometry = slots[i];
+        if (!geometry.mesh) {
+            auto found = displaced.find(draw.mesh);
+            if (found != displaced.end() && !found->second.empty()) {
+                geometry.mesh = std::move(found->second.back());
+                found->second.pop_back();
+            }
+            else
+                geometry.mesh = std::make_unique<GpuMesh>(*device_, draw.skinned_vertices->size(),
+                                                          draw.skin_indices);
             geometry.source = draw.mesh;
         }
         draw.source_mesh = draw.mesh;
@@ -264,14 +281,18 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         .lights = std::move(lights),
         .draws = std::move(draws),
         .diffuse_gi = settings_.ddgi ? input.diffuse_gi() : std::nullopt,
+        .sky_radiance = input.diffuse_gi() ? input.diffuse_gi()->sky_radiance : glm::vec3{0},
         .sky_color = input.sky() ? input.sky()->color : scene::Sky{}.color,
+        .sky_seconds = input.sky() ? input.sky()->elapsed_seconds : 0.F,
         .fog = input.fog(),
         .particles =
             std::vector<scene::Particle>{input.particles().begin(), input.particles().end()},
         .graphics = settings_,
     });
     graph.add_pass("Frame uniforms", {"frame.inputs"}, {"frame.uniforms"},
-                   [&resources, scene](CommandBuffer &) { resources.upload_uniforms(*scene); });
+                   [this, &resources, scene](CommandBuffer &) {
+                       resources.upload_uniforms(*device_, *scene);
+                   });
     graph.add_pass("Skinned geometry", {"frame.inputs"}, {"geometry.ready"},
                    [this, &resources, scene, ray_queries](CommandBuffer &cmd) {
                        std::vector<MeshDeformation> updates;
@@ -403,6 +424,7 @@ void Renderer::prepare_materials(FrameResources &resources, std::span<DrawItem c
             .emissive_texture_index = images[4],
             .emissive_texture_sampler_index = samplers[4],
             .flags = info.normal.texture ? 1U : 0U,
+            .triplanar_scale = info.triplanar_scale,
         };
         resources.material_buffers[i].upload(std::as_bytes(std::span{&material_bo, 1}));
     }
@@ -504,40 +526,51 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
     });
     command_buffer.setScissorWithCount(vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
 
-    for (std::size_t i = 0; i < scene.draws.size(); ++i) {
-        if (scene.draws[i].outside_view || scene.draws[i].view_index_count == 0)
-            continue;
-        FrameResources::FrameBufferObject const frame_bo{
-            .clear_color = {},
-            .camera_index = resources.camera_index,
-            .lights_index = resources.lights_index,
-            .object_data_index = resources.object_indices[i],
-            .material_index = resources.material_indices[i],
-            .shadow_visibility_index =
-                scene.graphics.shadows
-                    ? (scene.graphics.shadow_filter ? *resources.shadow_visibility_index
-                                                    : *resources.resolved_visibility_index)
-                    : 0xffffffffU,
-            .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
-        };
-        resources.frame_buffers[i].upload(std::as_bytes(std::span{&frame_bo, 1}));
-        FrameResources::PushData const push_data{.frame_buffer_index = resources.frame_indices[i]};
-        cmd.push_data(std::span{&push_data, 1});
+    // Keep draw IDs intact for the descriptor heap and visibility pass.
+    // Composite water only after the opaque riverbed and submerged actors.
+    for (bool water : {false, true}) {
+        if (water) {
+            auto state = main_state_;
+            state.blend = true;
+            state.depth_write = false;
+            set_graphics_state(command_buffer, state);
+        }
+        for (std::size_t i = 0; i < scene.draws.size(); ++i) {
+            auto const &item = scene.draws[i];
+            if (item.outside_view || item.view_index_count == 0 || bool(item.water.grid) != water)
+                continue;
+            FrameResources::FrameBufferObject const frame_bo{
+                .sky_radiance = {scene.sky_radiance, 0},
+                .camera_index = resources.camera_index,
+                .lights_index = resources.lights_index,
+                .object_data_index = resources.object_indices[i],
+                .material_index = resources.material_indices[i],
+                .shadow_visibility_index =
+                    scene.graphics.shadows
+                        ? (scene.graphics.shadow_filter ? *resources.shadow_visibility_index
+                                                        : *resources.resolved_visibility_index)
+                        : 0xffffffffU,
+                .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
+            };
+            resources.frame_buffers[i].upload(std::as_bytes(std::span{&frame_bo, 1}));
+            FrameResources::PushData const push_data{.frame_buffer_index =
+                                                         resources.frame_indices[i]};
+            cmd.push_data(std::span{&push_data, 1});
 
-        DrawItem const &item = scene.draws[i];
-        // Roads are separate decal draws. Negative constant/slope bias wins the depth
-        // test against the terrain at distance, where a centimetre of geometric lift is
-        // below the available depth resolution.
-        command_buffer.setDepthBiasEnable(item.depth_bias ? vk::True : vk::False);
-        if (item.depth_bias)
-            command_buffer.setDepthBias(-1.25F, 0.0F, -1.75F);
-        else
-            command_buffer.setDepthBias(0.0F, 0.0F, 0.0F);
-        // A reflected model reverses winding; callers never need to flip cull mode.
-        command_buffer.setFrontFace(glm::determinant(glm::mat3{item.model_matrix}) < 0.0F
-                                        ? vk::FrontFace::eClockwise
-                                        : vk::FrontFace::eCounterClockwise);
-        item.mesh->draw(command_buffer, item.view_index_count);
+            // Roads are separate decal draws. Negative constant/slope bias wins the depth
+            // test against the terrain at distance, where a centimetre of geometric lift is
+            // below the available depth resolution.
+            command_buffer.setDepthBiasEnable(item.depth_bias ? vk::True : vk::False);
+            if (item.depth_bias)
+                command_buffer.setDepthBias(-1.25F, 0.0F, -1.75F);
+            else
+                command_buffer.setDepthBias(0.0F, 0.0F, 0.0F);
+            // A reflected model reverses winding; callers never need to flip cull mode.
+            command_buffer.setFrontFace(glm::determinant(glm::mat3{item.model_matrix}) < 0.0F
+                                            ? vk::FrontFace::eClockwise
+                                            : vk::FrontFace::eCounterClockwise);
+            item.mesh->draw(command_buffer, item.view_index_count);
+        }
     }
 
     // World text shares this scope's colour and depth

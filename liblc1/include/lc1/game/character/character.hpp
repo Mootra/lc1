@@ -65,13 +65,16 @@ struct CharacterInit {
     float run_speed_bonus = 4.5F;
 };
 
+class Terrain;
+
 // One upright, ground-level character, independent of input devices and cameras.
 // transform_ is the sole world pose; its origin is at the character's feet.
 class Character {
   public:
     Character(Continent const &continent, scene::Transform transform, CharacterInit config,
               CharacterBody body = {}, CharacterMotionSettings motion_settings = {},
-              float crouch_amount = 0, CharacterProportions proportions = {});
+              float crouch_amount = 0, CharacterProportions proportions = {},
+              Terrain const *terrain = nullptr);
 
     Character(Character const &) = delete;
     Character &operator=(Character const &) = delete;
@@ -219,6 +222,7 @@ class Character {
     void resolve_attack(std::span<Character *const> targets, Continent const &continent,
                         std::span<Tree> trees = {}, std::span<OreNode> ore_nodes = {});
     std::optional<glm::vec2> attack_x_bounds() const;
+    std::optional<bool> take_shovel_stroke();
 
   private:
     // Resolves the requested actions before physics. Called only by update().
@@ -245,6 +249,7 @@ class Character {
     friend class MeleeWeapon;
     friend class Axe;
     friend class Pickaxe;
+    friend class Shovel;
     friend class Flashlight;
     void begin_melee_attack(WeaponProperty property);
     void toggle_flashlight();
@@ -256,6 +261,7 @@ class Character {
     AttackDirection attack_direction_ = AttackDirection::Overhead;
     bool attack_direction_locked_ = false;
     bool preparing_attack_ = false;
+    std::optional<bool> shovel_fill_;
     std::uint64_t nod_sequence_ = 0;
 
     std::uint32_t keyid_;
@@ -283,6 +289,7 @@ class Character {
     float look_yaw_ = 0.0F;
     float look_pitch_ = 0.0F;
     scene::Transform transform_;
+    Terrain const *terrain_; // Optional; the world owns it and outlives the character.
     CharacterMotion motion_;
     CharacterController *controller_ = nullptr;
     std::unique_ptr<Interactable> interactable_;

@@ -300,6 +300,45 @@ void CharacterPresentation::finish_animation(float delta_seconds)
     for (std::size_t i = 0; i < character_models_.size(); ++i) {
         auto &models = character_models_[i];
         auto const &state = world_->characters[i];
+        // The villager rig supplies locomotion but no work or crouch clips.
+        // Rotate relative to model axes after sampling, keeping both feet planted.
+        if (!state.dead && !state.moving && state.attack_progress >= 1 &&
+            (state.crouch_amount > 0 || state.pointing) &&
+            state.model->path.value() == "models/characters/runtime/villager.glb") {
+            auto &pose = models.character->state;
+            auto pitch = [&](std::string_view name, float angle, float drop = 0.F) {
+                auto const node = pose.definition().find_node(name);
+                if (!node)
+                    return;
+                auto local = pose.local_transforms()[*node];
+                models.proportion_pose.emplace_back(*node, local);
+                auto const parent = pose.definition().nodes()[*node].parent_index;
+                auto const basis =
+                    parent ? glm::inverse(pose.node_rotation(*parent)) : glm::quat{1, 0, 0, 0};
+                local.rotation = glm::angleAxis(angle, basis * glm::vec3{1, 0, 0}) * local.rotation;
+                local.translation += basis * glm::vec3{0, -drop, 0};
+                pose.set_local_transform(*node, local);
+            };
+            float const bend = state.crouch_amount;
+            if (bend > 0) {
+                float const flex = 0.91F * bend;
+                pitch("pelvis", 0, 0.86F * (1.F - std::cos(flex)));
+                pitch("thigh_l", flex);
+                pitch("thigh_r", flex);
+                pitch("calf_l", -2 * flex);
+                pitch("calf_r", -2 * flex);
+                pitch("foot_l", flex);
+                pitch("foot_r", flex);
+                pitch("spine_01", -0.66F * bend);
+                pitch("neck_01", 0.24F * bend);
+                pitch("upperarm_l", 0.95F * bend);
+                pitch("upperarm_r", 1.08F * bend);
+            }
+            else {
+                pitch("upperarm_r", 1.03F);
+                pitch("lowerarm_r", 0.29F);
+            }
+        }
         if (models.remiel_motion)
             models.remiel_motion->update(models.character->state,
                                          state.pose.transform().model_matrix(), delta_seconds,
@@ -323,6 +362,7 @@ void CharacterPresentation::finish_animation(float delta_seconds)
 
 void CharacterPresentation::update_instances(bool first_person)
 {
+    auto const &local = world_->player(observer_);
     for (std::size_t i = 0; i < character_models_.size(); ++i) {
         auto const &state = world_->characters[i];
         auto &models = character_models_[i];
@@ -335,7 +375,12 @@ void CharacterPresentation::update_instances(bool first_person)
         models.character->state.world_transform =
             glm::scale(body, state.pose.transform().scale) * reaction *
             glm::scale(glm::mat4{1}, glm::vec3{state.proportions.scale});
-        auto const observer = first_person && state.keyid == world_->player(observer_).keyid;
+        // Keep remote residents in simulation without skinning an entire continent.
+        bool const nearby = glm::distance(local.pose.position(), state.pose.position()) <= 256.F;
+        models.character->state.visible = nearby;
+        if (models.weapon)
+            models.weapon->model->state.visible = nearby;
+        auto const observer = first_person && state.keyid == local.keyid;
         models.character->state.use_view_indices = observer;
         models.helmet->state.view_visible = !observer;
         auto const head = state.equipment.find(EquipmentType::Head);
@@ -363,6 +408,7 @@ void CharacterPresentation::update_instances(bool first_person)
                                        glm::pi<float>(), glm::vec3{0, 1, 0}),
                            glm::vec3{scale});
         }
+        models.helmet->state.visible &= nearby;
         if (models.weapon) {
             auto hand = models.mount
                             ? glm::vec3{models.character->node_world_matrix(*models.mount)[3]}
@@ -381,10 +427,12 @@ void CharacterPresentation::update_instances(bool first_person)
                                           glm::vec3{0, 1, 0});
             if ((models.weapon->action == WeaponAction::MeleeAttack ||
                  models.weapon->action == WeaponAction::ChopTree ||
+                 models.weapon->action == WeaponAction::DigTerrain ||
                  models.weapon->action == WeaponAction::MineOre) &&
                 state.attack_progress < 1 &&
                 (state.attack_direction != AttackDirection::Overhead ||
                  models.weapon->action == WeaponAction::ChopTree ||
+                 models.weapon->action == WeaponAction::DigTerrain ||
                  models.weapon->action == WeaponAction::MineOre)) {
                 // The configured weapon's resting blade points along local +Y.
                 auto const phase = state.attack_phase;
@@ -416,8 +464,8 @@ void CharacterPresentation::update_lights(ParticleSystem &particles, std::size_t
         auto &models = character_models_[i];
         auto &light = *models.hand_light;
         auto const &state = world_->characters[i];
-        bool const burning =
-            models.weapon && models.weapon->action == WeaponAction::Torch && !state.dead;
+        bool const burning = models.character->state.visible && models.weapon &&
+                             models.weapon->action == WeaponAction::Torch && !state.dead;
 
         if (burning) {
             light.parameters = particles.emit_torch(models.torch, models.keyid,
@@ -434,7 +482,7 @@ void CharacterPresentation::update_lights(ParticleSystem &particles, std::size_t
             to_light(scene::SpotLight{.base = {.color = {1.0F, 0.95F, 0.8F}, .intensity = 64},
                                       .inner_angle = glm::radians(15.0F),
                                       .outer_angle = glm::radians(30.0F)});
-        light.enabled = state.flashlight_on && models.weapon &&
+        light.enabled = models.character->state.visible && state.flashlight_on && models.weapon &&
                         models.weapon->action == WeaponAction::ToggleLight &&
                         (lighting_mode == 0 || lighting_mode == 3);
         if (light.enabled) {
@@ -454,11 +502,17 @@ CharacterPreview CharacterPresentation::preview(CharacterId id, float yaw, float
     auto const normalization = glm::rotate(glm::mat4{1}, glm::radians(yaw), glm::vec3{0, 1, 0}) *
                                glm::inverse(world_->character(id).pose.transform().model_matrix());
     std::vector<scene::Model> models;
+    auto const &equipment = world_->character(id).equipment;
+    auto const head = equipment.find(EquipmentType::Head);
+    auto *helmet = head != equipment.end() && head->second == game::iron_helmet.keyid
+                       ? found->helmet
+                       : nullptr;
     for (auto const *source :
-         {found->character, found->helmet, found->weapon ? found->weapon->model : nullptr}) {
-        if (!source || !source->state.visible)
+         {found->character, helmet, found->weapon ? found->weapon->model : nullptr}) {
+        if (!source)
             continue;
         auto model = *source;
+        model.state.visible = true;
         model.state.world_transform = normalization * source->state.world_transform;
         models.push_back(std::move(model));
     }

@@ -222,9 +222,12 @@ scene::ModelDefinition::Source load_model_asset(ModelAssetConfig const &config,
                                                 CharacterBody const &body)
 {
     constexpr std::string_view builtin = "builtin:";
+    constexpr std::string_view resident = "builtin:resident/";
     auto imported =
-        config.path == "builtin:flashlight" ? make_flashlight_model()
-        : config.path == "builtin:torch"    ? make_torch_model()
+        config.path.starts_with(resident)
+            ? make_resident_model(std::string_view{config.path}.substr(resident.size()))
+        : config.path == "builtin:flashlight" ? make_flashlight_model()
+        : config.path == "builtin:torch"      ? make_torch_model()
         : config.path.starts_with(builtin)
             ? make_inventory_model(std::string_view{config.path}.substr(builtin.size()))
         : config.path.empty()

@@ -51,10 +51,10 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
                                      {.codepoints = font_codepoints(world, dialogs, continent)}}},
       white_{device, Image::load_from_file(asset_root / "textures/prototype-white.png"),
              TextureColorSpace::Srgb},
-      continent_view_{device, white_, continent},
+      resources_(device, asset_root, world.characters),
+      continent_view_{device, white_, continent, world.player(observer).pose.position()},
       environment_(EnvironmentDefinition::load(presentation_root / "maps.yaml", continent)),
       particles_(ParticleEffects::load(presentation_root / "effects.yaml")),
-      resources_(device, asset_root),
       items_(presentation_root / "items.yaml", *world.definitions, resources_),
       trees_(presentation_root / "trees.yaml", world.trees, scene_, resources_, items_),
       ore_(world.ore_nodes, scene_, items_), characters_(world, observer), output_(output),
@@ -68,11 +68,9 @@ WorldPresentation::WorldPresentation(Device const &device, std::filesystem::path
     for (auto const &light : environment_.definition().lights)
         lights_.push_back(scene_.add_light(light));
 
-    std::vector<scene::Model *> terrain_models;
     for (auto const &draw : continent_view_.draw_items())
-        terrain_models.push_back(scene_.add_model(draw));
-    for (auto const &batch : continent_view_.grass_batches())
-        grass_models_.emplace_back(terrain_models[batch.draw_index], batch.level);
+        terrain_models_.push_back(scene_.add_model(draw));
+
     if (debug_showcase)
         showcase_.emplace(device, continent).attach(scene_, lights_);
 
@@ -115,6 +113,9 @@ scene::Scene const &WorldPresentation::scene() const
 void WorldPresentation::update_scene(float delta_seconds, bool first_person)
 {
     auto const position = world_->player(observer_).pose.position();
+    continent_view_.stream(scene_, world_->terrain, terrain_models_, position);
+
+    continent_view_.sync_water(scene_, world_->water, delta_seconds);
     items_.update(scene_, position, world_->dropped_items);
     ore_.update(world_->ore_nodes);
     trees_.update(world_->trees);
@@ -127,7 +128,16 @@ void WorldPresentation::update_scene(float delta_seconds, bool first_person)
         select(*light);
 
     environment_.update(delta_seconds, position, *sun_, scene_);
+    continent_view_.animate_wildlife(terrain_models_, position, delta_seconds,
+                                     environment_.time_of_day());
     particles_.begin_frame(delta_seconds);
+    if (world_->water) {
+        if (world_->water->raining)
+            particles_.rain(position, *continent_);
+        particles_.rapids(world_->water->rapids, position);
+        for (auto spring : world_->water->springs)
+            particles_.spring(spring);
+    }
     characters_.update_lights(particles_, lighting_mode_);
     particles_.submit(scene_, environment_.definition().effects);
 }
@@ -142,16 +152,27 @@ std::vector<WorldTextItem> WorldPresentation::world_labels(scene::FpsCamera cons
         labels.append_range(showcase_->labels());
 
     for (auto const &label : continent_->labels())
-        labels.push_back({.text = label.text,
-                          .center = label.position,
-                          .line_height = label.line_height,
-                          .color = label_color,
-                          .normal = camera.position() - label.position});
+        if (!world_->terrain.collapsed(label.building) &&
+            (label.reading_distance == 0 ||
+             glm::distance(world_->player(observer_).pose.position(), label.position) <=
+                 label.reading_distance))
+            labels.push_back({.text = label.text,
+                              .center = label.position,
+                              .line_height = label.line_height,
+                              .color = label_color,
+                              .normal = camera.position() - label.position});
 
+    auto const &local = world_->player(observer_);
     for (auto const &character : world_->characters) {
+        // Avoid covering a crowded street with overlapping labels.
+        float const distance = glm::distance(local.pose.position(), character.pose.position());
+        if (distance > 12.F && character.speech.empty())
+            continue;
         auto const center =
             character.pose.position() + glm::vec3{0, character.pose.body.height + 0.5F, 0};
-        labels.push_back({.text = std::format("{} from {}", character.name, character.faction),
+        labels.push_back({.text = distance <= 4.F
+                                      ? std::format("{} from {}", character.name, character.faction)
+                                      : character.name,
                           .center = center,
                           .line_height = 0.3F,
                           .color = label_color,
@@ -173,7 +194,7 @@ std::vector<WorldTextItem> WorldPresentation::world_labels(scene::FpsCamera cons
 std::uint32_t WorldPresentation::object_capacity() const
 {
     std::size_t const maximum = std::numeric_limits<std::uint32_t>::max();
-    auto const count = scene_.draw_count();
+    auto const count = scene_.draw_count() + continent_view_.grass_capacity_slack();
     if (count > maximum)
         throw Error("world draw capacity exceeds the supported range");
     return static_cast<std::uint32_t>(count);
@@ -218,6 +239,9 @@ void WorldPresentation::update(float delta_seconds, WorldPresentationInput const
 
 void WorldPresentation::update_listener(scene::FpsCamera const &camera)
 {
+    if (world_->water && world_->water->depth_at(camera.position()) > 0)
+        scene_.set_fog(
+            scene::DistanceFog{.radiance = {0.022F, 0.12F, 0.16F}, .start = 0, .end = 6});
     audio_.update(camera.position(), camera.forward(), camera.up());
 }
 
@@ -261,6 +285,7 @@ float WorldPresentation::time_rate() const
 void WorldPresentation::set_time_rate(float rate)
 {
     environment_.set_time_rate(rate);
+    audio_.set_time_rate(rate);
 }
 
 int WorldPresentation::grass_density() const
@@ -271,8 +296,7 @@ int WorldPresentation::grass_density() const
 void WorldPresentation::set_grass_density(int density)
 {
     grass_density_ = density;
-    for (auto const &[model, level] : grass_models_)
-        model->state.visible = level <= density;
+    continent_view_.set_grass_density(density);
 }
 
 FogSettings &WorldPresentation::fog_settings()

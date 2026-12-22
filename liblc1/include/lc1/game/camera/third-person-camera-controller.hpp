@@ -12,6 +12,7 @@ class FpsCamera;
 } // namespace scene
 
 class Continent;
+class Terrain;
 struct CharacterPose;
 
 class ThirdPersonCameraController {
@@ -20,7 +21,8 @@ class ThirdPersonCameraController {
     void orbit(glm::vec2 look_delta);
     glm::vec3 heading() const;
     void update(scene::FpsCamera &camera, CharacterPose const &player, Continent const &continent,
-                std::span<Tree const> trees = {}, std::span<OreNode const> ores = {}) const;
+                std::span<Tree const> trees = {}, std::span<OreNode const> ores = {},
+                Terrain const *terrain = nullptr) const;
 
   private:
     glm::vec2 angles_{};

@@ -1,0 +1,66 @@
+// Blend world-space projections continuously across the lip and walls of a cut.
+float3 projection_weights(float3 n)
+{
+    float3 w = n * n;
+    w *= w;
+    return w / max(w.x + w.y + w.z, 1e-8);
+}
+
+float4 projected_texture(Texture2D<float4> image, SamplerState state, float4 top, float3 p, float3 w)
+{
+    float4 value = top * w.y;
+    if (w.x > 0)
+        value += image.SampleLevel(state, p.zy, 0) * w.x;
+    if (w.z > 0)
+        value += image.SampleLevel(state, p.xy, 0) * w.z;
+    return value;
+}
+
+float2 map_slope(float3 texel)
+{
+    float3 local = texel * 2.0 - 1.0;
+    return local.xy / max(local.z, 1.0 / 255.0);
+}
+
+// Convert each map's tangent-plane slope into a world-space gradient.
+// Project the blend onto the actual surface so a neutral map preserves n.
+float3 projected_normal(Texture2D<float4> image, SamplerState state, float3 top, float3 p, float3 w,
+                        float3 n, float scale)
+{
+    float2 y = map_slope(top);
+    float3 slope = float3(y.x, 0, -y.y) * w.y;
+    if (w.x > 0) {
+        float2 x = map_slope(image.SampleLevel(state, p.zy, 0).rgb);
+        slope += float3(0, x.y, x.x) * w.x;
+    }
+    if (w.z > 0) {
+        float2 z = map_slope(image.SampleLevel(state, p.xy, 0).rgb);
+        slope += float3(z, 0) * w.z;
+    }
+    return normalize(n + (slope - n * dot(n, slope)) * scale);
+}
+
+// MR.r and MR.a hold periodic earth masks. A second, oblique domain breaks
+// the four-metre repeat and keeps colour and relief aligned on vertical cuts.
+float2 ground_masks(Texture2D<float4> image, SamplerState state, inout float3 p)
+{
+    float2 q = float2(p.x + 0.37 * p.y, p.z - 0.61 * p.y);
+    float2 broad = image.SampleLevel(state, float2(0.177*q.x + 0.121*q.y, -0.121*q.x + 0.177*q.y), 1).ra;
+    float2 local = image.SampleLevel(state, float2(-0.41*q.x + 0.36*q.y, 0.36*q.x + 0.41*q.y) + broad.x * 0.06, 1).ra;
+    p += (float3(broad.x, local.x, broad.y) - 0.5) * float3(0.16, 0.07, 0.038);
+    return float2(0.58*broad.x + 0.42*local.x, 0.55*broad.y + 0.45*local.y);
+}
+
+void ground_finish(float2 masks, float3 tint, float3 n, inout float4 albedo, inout float4 mr)
+{
+    float turf = smoothstep(0.015, 0.105, tint.g - tint.r) * smoothstep(0.55, 0.92, n.y);
+    float dry = smoothstep(0.32, 0.68, masks.x + 0.38*(masks.y-0.5));
+    float mottling = smoothstep(0.29, 0.71, masks.y + 0.4*(mr.r-0.5));
+    float3 earth = lerp(float3(0.45,0.39,0.31), float3(1.16,1.08,0.93), dry);
+    float3 meadow = lerp(float3(0.48,0.62,0.48), float3(1.65,1.13,0.66), dry);
+    float3 weathering = lerp(earth, meadow, turf);
+    float stone = 1.0 - smoothstep(0.48, 0.88, abs(n.y));
+    weathering = lerp(weathering, lerp(float3(0.53,0.58,0.63), float3(1.18,1.11,1.0), dry), stone);
+    albedo.rgb *= weathering * lerp(0.72,1.17,mottling);
+    mr.g = clamp(mr.g - (1.0-dry)*(1.0-turf)*0.18 + turf*0.1, 0.55, 1.0);
+}

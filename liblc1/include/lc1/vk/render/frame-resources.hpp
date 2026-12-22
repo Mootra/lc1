@@ -45,6 +45,13 @@ struct FrameResources {
     };
 
     std::vector<SkinnedGeometry> skinned_geometry;
+
+    struct WaterBuffer {
+        GpuBuffer buffer;
+        std::shared_ptr<WaterGrid const> uploaded;
+    };
+
+    std::vector<WaterBuffer> water_buffers;
     RayQueryScene ray_scene;
     ShadowAttachments shadow;
     // Written alongside raw visibility. xyz is world position; w is packed normal or -1 for sky.
@@ -87,7 +94,7 @@ struct FrameResources {
     };
 
     struct FrameBufferObject {
-        glm::vec4 clear_color; // TODO: For test only.
+        glm::vec4 sky_radiance;
 
         HeapIndex camera_index; // view projection
         HeapIndex lights_index;
@@ -123,6 +130,7 @@ struct FrameResources {
         HeapIndex emissive_texture_sampler_index;
 
         std::uint32_t flags;
+        float triplanar_scale;
     };
 
     struct TextureSlots {
@@ -144,7 +152,7 @@ struct FrameResources {
     std::optional<HeapIndex> resolved_visibility_index;
     std::optional<HeapIndex> hdr_index;
 
-    void upload_uniforms(FrameScene const &scene);
+    void upload_uniforms(Device const &device, FrameScene const &scene);
 
     HeapIndex image_index(std::optional<HeapIndex> &slot, GpuImage const &image);
 
@@ -182,6 +190,6 @@ struct FrameResources {
 
 static_assert(sizeof(FrameResources::FrameBufferObject) == 40);
 static_assert(offsetof(FrameResources::MaterialBufferObject, emissive_factor) == 64);
-static_assert(sizeof(FrameResources::MaterialBufferObject) == 88);
+static_assert(sizeof(FrameResources::MaterialBufferObject) == 92);
 
 } // namespace lc1

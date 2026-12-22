@@ -1,6 +1,7 @@
 #pragma once
 
 #include "lc1/game/continent/continent.hpp"
+#include "lc1/game/terrain/terrain.hpp"
 #include "lc1/game/world/ore-node.hpp"
 #include "lc1/game/world/tree.hpp"
 
@@ -15,17 +16,19 @@ std::optional<float> segment_box_fraction(glm::vec3 from, glm::vec3 to, glm::vec
 class WorldCollision {
   public:
     explicit WorldCollision(Continent const &continent, std::span<Tree const> trees = {},
-                            std::span<OreNode const> ores = {});
+                            std::span<OreNode const> ores = {}, Terrain const *terrain = nullptr);
     WorldCollision(Continent &&) = delete;
     WorldCollision(Continent const &&) = delete;
 
+    std::optional<TerrainEdit> shovel_stroke(glm::vec3 eye, glm::vec3 reach, bool fill) const;
     // Solid authored blocks occlude a blade; non-solid decoration does not.
     bool segment_blocked(glm::vec3 from, glm::vec3 to, float radius, std::uint32_t ignored_tree = 0,
                          std::uint32_t ignored_ore = 0) const;
 
-    // Swept camera clearance box against solid blocks and the terrain height field.
+    // Swept camera clearance box against solid blocks and the terrain surface.
     float camera_fraction(glm::vec3 from, glm::vec3 to, float radius) const;
 
+    std::optional<GroundSample> terrain_below(glm::vec3 feet, float distance, float radius) const;
     std::optional<float> ground_height(glm::vec2 position) const;
 
     // Highest walkable surface at XZ that is not above `feet.y`, and no farther than
@@ -49,6 +52,7 @@ class WorldCollision {
 
   private:
     Continent const *continent_;
+    Terrain terrain_; // Shared immutable snapshot for the duration of this query.
     std::span<OreNode const> ores_;
     std::span<Tree const> trees_; // Borrowed for the collision query. Trees outlive this view.
 };

@@ -14,6 +14,7 @@ compile_commands.json
 # Local settings and staged save records
 runtime/user-settings.yaml
 runtime/saves/*/*.yaml.tmp
+runtime/saves/*/terrain.bin.tmp
 runtime/saves/*/.save-ready/
 
 # AI

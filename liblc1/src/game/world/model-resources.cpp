@@ -1,4 +1,5 @@
 #include "lc1/game/world/model-resources.hpp"
+#include "lc1/game/world/world-snapshot.hpp"
 #include "lc1/image.hpp"
 #include "lc1/utf8-path.hpp"
 #include <algorithm>
@@ -6,11 +7,44 @@
 #include <spdlog/spdlog.h>
 
 namespace lc1 {
-ModelResources::Asset::Asset(Device const &device, std::filesystem::path const &asset_root,
+ModelResources::ModelResources(Device const &device, std::filesystem::path const &asset_root,
+                               std::span<CharacterSnapshot const> characters)
+    : device_(&device), asset_root_(asset_root)
+{
+    for (auto const &character : characters) {
+        auto config = character.model->asset();
+        if (config.path.empty() || config.path.starts_with("builtin:") ||
+            std::ranges::find(imports_, config, &Import::config) != imports_.end())
+            continue;
+        imports_.push_back({std::move(config), character.pose.body, {}});
+    }
+    start_imports();
+}
+
+void ModelResources::start_imports()
+{
+    // Bound decoded images waiting for upload as well as concurrent imports.
+    for (std::size_t i = 0; i < std::min<std::size_t>(4, imports_.size()); ++i) {
+        auto &request = imports_[i];
+        if (request.source.valid())
+            continue;
+        request.source = std::async(
+            std::launch::async, [config = request.config, root = asset_root_, body = request.body] {
+                auto const start = std::chrono::steady_clock::now();
+                auto source = load_model_asset(config, root, body);
+                spdlog::debug("[model] imported path={} cpu_ms={}", config.path,
+                              std::chrono::duration_cast<std::chrono::milliseconds>(
+                                  std::chrono::steady_clock::now() - start)
+                                  .count());
+                return source;
+            });
+    }
+}
+
+ModelResources::Asset::Asset(Device const &device, scene::ModelDefinition::Source source,
                              ModelAssetConfig const &config, CharacterBody const &body,
                              MaterialInfo const &material)
-    : config(config), body(body),
-      model(device, load_model_asset(config, asset_root, body), material), material(material)
+    : config(config), body(body), model(device, std::move(source), material), material(material)
 {
 }
 
@@ -57,7 +91,17 @@ scene::Model ModelResources::instantiate(ModelAssetConfig const &config, Charact
         load_texture(configured.metallic_roughness_texture.value(), TextureColorSpace::Linear);
     material.normal = load_texture(configured.normal_texture.value(), TextureColorSpace::Linear);
     material.emissive = load_texture(configured.emissive_texture.value(), TextureColorSpace::Srgb);
-    model_resources_.push_back(std::make_unique<Asset>(device, asset_root, config, body, material));
+    auto pending = std::ranges::find(imports_, config, &Import::config);
+    std::future<scene::ModelDefinition::Source> imported;
+    if (pending != imports_.end()) {
+        imported = std::move(pending->source);
+        imports_.erase(pending);
+    }
+    auto source = imported.valid() ? imported.get() : load_model_asset(config, asset_root, body);
+    if (!imports_.empty())
+        start_imports();
+    model_resources_.push_back(
+        std::make_unique<Asset>(device, std::move(source), config, body, material));
     spdlog::debug("[model] ready path={} meshes={} elapsed_ms={}",
                   config.path.empty() ? "<procedural>" : config.path,
                   model_resources_.back()->model.meshes().size(),

@@ -22,6 +22,7 @@
 | `player/` | 玩家动作到 intent 的解析、第一人称/斜视角状态与玩家相机跟随 |
 | `camera/` | 可复用的地图/斜视角相机算法，不读取输入、不拥有角色 |
 | `physics/` | 角色运动求解、静态碰撞查询、运动配置与重力常量；碰撞规则见[角色物理](physics.md) |
+| `terrain/` | 三维 Density Field、稀疏编辑、结构支撑、地表和地下水流、表面提取，见[大陆设计](continent.md#可编辑地形) |
 | `continent/` | 大陆数据与地理查询、布局/原型/生成数据、地形绘制 |
 | `party/` | 队伍、阵营和队员命令 |
 | `dialog/` | 对话脚本、单场会话、入口规则与冷却 |
@@ -64,7 +65,7 @@
 
 | 对象 | 职责与边界 |
 |---|---|
-| `GameWorld` | 按存档标识和内容版本加载并拥有大陆、势力、装备、武器、队伍、角色、角色控制器和 `DialogSystem`；装配世界、推进规则、生成存档快照；不依赖 Window、ImGui、音频或 Vulkan |
+| `GameWorld` | 按存档标识和内容版本加载并拥有大陆、Terrain、Hydrology、势力、装备、武器、队伍、角色、角色控制器和 `DialogSystem`；装配世界、推进规则、生成存档快照；不依赖 Window、ImGui、音频或 Vulkan |
 | `GameSimulation` | 独占 `GameWorld`，以 60 Hz 固定步长推进规则；接收输入消息、发布不可变快照并处理存档快照请求 |
 | `WorldPresentation` | 读取主线程的 `WorldSnapshot` 和只读大陆和对话目录，拥有地形/角色/武器 GPU 资源、字体、持久 Scene，并拥有 AudioPresentation；更新场景实例、灯光并生成世界文字 |
 | `PlayerView` | 管理视角切换和输入交接，持有相机并分派给当前视角的控制器 |
@@ -114,6 +115,8 @@ Application 通过 `GameSession::world()`、`world_presentation()`、`player_vie
 模型与实例的索引及借用约定见[资源文档](resources.md#模型资源与实例)。`scene::Object` 仍可用于其他渲染场景，不再是角色世界姿态的所有者。
 
 CPU 侧的 `game/debug/world-setup.*` 装配示例内容。`game/world/world-setup.hpp` 定义 scenario 的输入数据，供 `GameWorld` 和展示代码引用。
+`GameWorld` 同时持有可编辑的 `Terrain`。只有 simulation 线程写入，`WorldSnapshot` 共享不可变的地形数据，主线程的相机与 `ContinentView` 使用同一版。
+
 `GameWorld` 直接拥有 `Continent`，按存档标识加载地图，接受可选的出生点相对碰撞体。示例及 ambient controller 由具体 factory 装配 route、arrival radius 和 resume position；不经过 `WorldSetup` / `PatrolSetup` 中间对象。角色与 ambient route 的绑定见[存档格式](save-data.md#会话-sessionyaml)。
 `game_config.debug_showcase` 由 Application 在启动和读档时传给 GameSimulation。仓库配置显式开启，省略时关闭。开启时 GameSimulation 提供展示台碰撞体，GameSession 根据同一个开关挂载 `demo::ShowcasePresentation`，后者负责展示模型、灯光、文字、区域名和动画。关闭时不创建这些资源。
 `GameWorld` 的对话目录路径由外部调用方显式传入，构造函数不提供默认参数。
@@ -146,7 +149,7 @@ Application 轮询事件、开始 ImGui 帧，然后调用一次 `GameSession::u
 5. 会话在本帧开始获取一次表现快照，保存到自己的 `WorldSnapshot`；UI、相机、表现和 Application
    都读取这一份状态，不访问模拟线程的角色、控制器、队伍或对话对象。
 6. `PlayerView::update_pointer()` 在鼠标门控允许时处理滚轮与边缘平移；`WorldPresentation::update()`
-   按渲染帧时间推进 Scene 动画，用快照更新角色和武器实例，再由 `PlayerView::update_camera()`
+   按本帧表现快照与上一帧的模拟时间差推进 Scene 动画，用快照更新角色和武器实例，再由 `PlayerView::update_camera()`
    读取角色快照与最终 `Eyes` 挂点更新相机。`AudioPresentation` 随后读取最终相机的位置与朝向，更新 listener 和 Soundscape。
 7. `GameUi::update()` 构建 UI 并返回开始、退出、保存及音量请求；会话接通开始操作，
    会话把 F6/F9 转为打开保存/读档窗口，将确认的槽位请求交给 Application；Application 在下一帧开始执行宿主保存/读档并反馈结果，同时处理退出。主菜单/设置屏蔽玩法输入，世界继续模拟；返回主菜单会释放光标。
@@ -175,7 +178,9 @@ ImGuiLayer 不启用 ImGui 键盘导航，并显式保留 `io.ConfigNavCaptureKe
 `GameSimulation` 拥有一个 `std::jthread` 和世界，使用 `steady_clock` 的绝对截止时间，
 每个 tick 调用一次 `GameWorld::update(1/60, controls)`。角色控制器、物理、AI、冷却和对话
 在同一个固定步长推进；角色名单按 keyid 排序，非跟随者先更新、跟随者后更新。所有角色移动完成后结算近战命中，再推进交互与对话；战斗规则见[角色文档](character.md#近战命中受击与死亡)。
-工作线程延误时按原有截止时间补步，不改变步长或丢弃模拟时间。主线程卡顿不会暂停世界；
+`Game speed` 改变两次 tick 之间的现实时间，目标间隔为 `1 / (60 × rate)` 秒。切换倍率时唤醒线程，保留正在等待的步内进度。若旧倍率下已过期，下一步立即执行，从切换时刻重新排期，避免退出快进后继续追赶旧进度。
+`WorldSnapshot::simulation_seconds` 按已完成的 tick 计算，表现快照和角色位姿用同一个插值系数。居民作息以地图起始小时和模拟时间为准，每 60 个游戏秒推进一小时。
+倍率不变时，工作线程延误按原有截止时间补步，主线程卡顿不会暂停世界；
 若持续算不过来，模拟会落后于现实时间，不承诺跨机器浮点确定性。
 
 输入通过已绑定玩家的 Connection 在下一次尚未开始的 tick 消费，各玩家分别计序，提交返回 `InputStamp { sequence, tick }`。

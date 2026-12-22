@@ -23,6 +23,7 @@ std::vector<GameBinding> default_game_bindings()
         {GameInputContext::Gameplay, GameAction::Jump, Key::Space},
         {GameInputContext::Gameplay, GameAction::ToggleDebugFlight, Key::P},
         {GameInputContext::Gameplay, GameAction::Nod, Key::F2},
+        {GameInputContext::Gameplay, GameAction::FillSoil, Key::MouseRight},
         {GameInputContext::Gameplay, GameAction::SwingWeapon, Key::MouseLeft},
         {GameInputContext::Gameplay, GameAction::Point, Key::MouseLeft},
         {GameInputContext::Gameplay, GameAction::Interact, Key::F},

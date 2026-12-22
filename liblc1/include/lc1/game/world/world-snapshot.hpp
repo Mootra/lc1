@@ -1,5 +1,7 @@
 #pragma once
 
+#include "lc1/game/terrain/hydrology.hpp"
+
 #include "lc1/game/world/dropped-item.hpp"
 #include "lc1/game/world/ore-node.hpp"
 #include "lc1/game/world/tree.hpp"
@@ -92,8 +94,11 @@ struct WorldDefinitions {
 // Values and shared immutable definitions only. Public character state and per-player state have
 // separate identities. This local exchange is not a network replication or visibility policy.
 struct WorldSnapshot {
+    Terrain terrain{};
+    std::shared_ptr<WaterSurface const> water{};
     std::uint64_t ab = 0;
     std::uint64_t tick = 0;
+    double simulation_seconds = 0;
     std::vector<CharacterSnapshot> characters{};
     std::vector<Party> parties{};
     std::vector<Tree> trees{};

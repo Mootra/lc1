@@ -1,7 +1,6 @@
 # 存档与继续游戏
 
-角色、队伍、势力、装备和武器从 `runtime/saves/01/` 下的 YAML 读取。大陆地形、区域、地点和道路
-仍由 `Continent` 生成；存档通过 `continent` 的稳定字符串 `id` 和内容 `version` 选择大陆，不重复保存完整地图。文件相对工作目录打开，和 `shaders/` 一致。
+角色、队伍、势力、装备和武器从 `runtime/saves/01/` 下的 YAML 读取。现世大陆的基础地形、地点和道路从 [地图资源](map/README.md) 读取。存档通过 `continent` 的稳定字符串 `id` 和内容 `version` 选择大陆，不重复保存完整地图。文件相对工作目录打开，和 `shaders/` 一致。
 构建目录的整个 `runtime/` 链接到源码树。同一个 checkout 的各个构建目录共用 `runtime/saves/`，
 其中 `01` 和 `blacksmith` 是随游戏提供的可编辑槽位。游戏保存时会直接写入源码树；覆盖这两个槽位会修改 Git 跟踪的文件。
 
@@ -13,13 +12,13 @@
 不符合存档命名规则的目录通过普通条件过滤，不以异常控制列表扫描；显式提交非法名称时仍报告错误。
 七个文件齐全的槽位可在列表中选择，文件内容损坏时，读档会报告具体错误。
 启动配置中的 `game_config.save_root` 指定存档根目录，`game_config.default_save` 指定默认槽位名。
-默认配置下 `01` 加载 `runtime/saves/01/`，新建 `Trip` 将七个 YAML 写入 `runtime/saves/Trip/`。
+默认配置下 `01` 加载 `runtime/saves/01/`，新建 `Trip` 将七个 YAML 和 `terrain.bin` 写入 `runtime/saves/Trip/`。
 名称为 1–128 字节，不能包含路径分隔符、控制字符、跨平台保留标点，也不能以空格开头或以空格、句点结尾；
 不允许通过名称写到上级或嵌套目录。退出不会自动保存。
 
 `Application` 用临时 `Save` 构造自己拥有的 `GameSimulation`，再将模拟借给 `GameSession`；模拟拥有 `GameWorld`，后者在构造或调用 `load(Save const&)` 时消费 Save，
 按依赖顺序装配势力、装备、武器、队伍和角色，不保留对 Save 的引用。
-Save 只负责 YAML 记录、文件读写及引用校验；GameWorld 负责运行对象和快照。
+Save 负责 YAML 与 binary 记录、文件读写及引用校验；GameWorld 负责运行对象和快照。
 两者都可以脱离 device、窗口和音频单独构造与测试。`session.yaml` 保存玩家到角色的绑定及 AI 示例；本地观察者由应用配置选择，见[玩家与多人模拟](players.md)。
 
 ## 文件与记录
@@ -120,7 +119,7 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 玩家可绑定任意已有角色；种子绑定玩家 1 → 角色 1，并指定角色 2 为 AI 示例。
 角色 1、2 都不是引擎特殊编号。
 
-自主巡逻的 assignment 保存在对应角色的 `characters.yaml` 记录中：`patrol_route` 引用当前 scenario 的命名路线，空字符串或省略表示未绑定。路线的 waypoint 定义继续归 map/scenario 所有。
+自主巡逻的 assignment 保存在对应角色的 `characters.yaml` 记录中：`patrol_route` 引用当前 scenario 的命名路线，空字符串或省略表示未绑定。路线的 waypoint 定义继续归 map/scenario 所有。命中 [地图 routines](map/README.md) 的居民由日程控制器驱动。存档保留位置与路线名，读档后从当前位置走到当前时段的目的地。
 `patrol` 表示角色是否仍执行巡逻。对话暂停巡逻时保持 true；队员命令取代巡逻后为 false。路线引用保留，清除命令再读档仍保持待机。
 
 ### 角色与武器的 `model`
@@ -206,8 +205,7 @@ Save 在入口校验配置数值、显式节点和动画，不加载外部素材
 角色还可配置 `body`，字段为米制的 `half_width`、`height`、`eye_height`、`step_height` 和
 `ground_snap_distance`。省略整个字段时沿用默认人体参数；提供时需写全五项。
 装配时由 `Character` 校验身体参数，快照和 save 保留该体型。模型的 `transform.scale`
-仍须按素材单位独立配置，与碰撞尺寸匹配。当前种子角色 10 是 12 米高的成年泳装旅者，
-复用本地 Remiel 素材，位于村南道路西侧 `(-18, 72)` 空地；仅驻足，不沿村内窄路巡逻。
+仍须按素材单位独立配置，与碰撞尺寸匹配。
 已有槽位不会自动添加新角色；从更新后的 template 新建槽位才能看到新增角色。
 
 ### 会话 `session.yaml`
@@ -230,9 +228,9 @@ example: 2
 
 ## 读取、校验与装配
 
-`Save` 先把七个职责文件全部读成记录，再校验，最后才由 `GameWorld` 建对象：
+`Save` 先把存档文件读成记录，再校验，最后才由 `GameWorld` 建对象：
 
-1. `Save` 读七个职责文件，检查同类编号重复。
+1. `Save` 读七个 YAML 和会话指定的地形数据，检查同类编号重复。
 2. `Save::validate_references` 检查每个引用：会话的各条 `players` 绑定、`example`，队伍的 `faction`、
    `leader`、`members`、`captives`，以及角色的 `party`、`equipment`、`main_hand`。玩家编号为零或重复、角色重复绑定或不存在，都会在这一步失败。悬空引用是数据错误，
    在碰任何运行期对象之前就失败。`GameWorld` 从已校验的记录装配对象，不重复检查 ID 唯一性和引用是否存在。
@@ -299,8 +297,8 @@ example: 2
 当前不保存跳跃速度、巡逻当前路点、对话和相机模式／缩放；重启默认使用斜视角，空中角色以
 零初始速度继续下落，现世房屋巡逻从最近的三维路点接回路线，未启用最近路点恢复的场景巡逻从初始路点重新开始；具体路线见[大陆设计](continent.md#可进入的巡逻房屋)。
 
-写入先校验完整快照，再将七类记录分别写入对应的 `.yaml.tmp` 文件。全部成功关闭后，`Save` 创建 `.save-ready` 标记，再逐个替换正式文件。全部替换完成后移除标记。
-进程在替换途中退出时，下次读档或覆盖会先完成余下的替换，然后读取同一次保存的七个文件。没有标记的临时文件来自未提交的写入，读档忽略它们。
+写入先校验完整快照，再写入七个 `.yaml.tmp` 和 `terrain.bin.tmp`。全部成功关闭后，`Save` 创建 `.save-ready` 标记，再逐个替换正式文件。全部替换完成后移除标记。
+进程在替换途中退出时，下次读档或覆盖会先完成余下的替换，然后读取同一次保存的全部文件。没有标记的临时文件来自未提交的写入，读档忽略它们。
 
 ## reflect-cpp 约束
 
@@ -331,6 +329,20 @@ example: 2
 `runtime_save_data` 另行检查构建树中的 `runtime/saves/01/` 能否完整加载。
 `character` 检查运行对象招募后的序列化结果。以上均为 CPU 测试，不能替代窗口内保存按钮和重启画面的实机验证。
 
+## 地形编辑
+
+新存档在 `session.yaml` 中设置 `terrain_binary: true`，同目录的 `terrain.bin` 保存所有已修改的 Brick 和水循环状态。`session.yaml` 中的 `ruins` 保存已经坍塌的建筑 ID。
+未编辑且尚未推进时间的初始世界使用空水文记录，按地图生成初始河水。每次保存都会重写该文件，覆盖存档时会清除上次的地形修改。
+旧存档缺少该标记时仍读取 YAML 中的 `terrain`，下次保存自动转为 binary。
+标记为 true 时，文件缺失、截断、版本不支持或同时存在非空 YAML 地形记录都会导致读档失败。
+
+所有整数采用 little-endian。文件头依次为 ASCII `LC1T`、uint32 格式版本 2、uint64 Brick 数量。开发期版本 1 的 binary 文件不再读取。
+每个 Brick 依次存储三个 int32 全局坐标、uint16 采样数和交错排列的 int16 density、uint8 material。
+均匀 Brick 存 1 组，其他 Brick 存 512 组，X 变化最快，其次是 Y、Z。
+Brick 之后依次为 uint64 水文步数、float64 剩余秒数、float64 大气水量、uint64 流域数及各流域的 float64 径流体积，
+再写 uint64 水柱数，每列为三个 int32 格点坐标和 float32 水深。浮点值按原始位模式以 little-endian 保存。
+`GameWorld` 在装配角色前恢复地形、建筑坍塌记录和水循环状态。未修改区域由基础地图生成，Mesh 和 GPU 资源在运行时重建。
+
 ## 大陆选择与内容版本
 
 种子存档的 `continent.yaml` 为单个映射：
@@ -349,14 +361,14 @@ version: 1
 切换大陆需重建会话，以协调地图显示与相机借用。
 
 已保存槽位的大陆文件不会被种子安装覆盖。
-当前未实现随机生成、地图文件加载或内容版本迁移；改变地图空间布局时需显式考虑内容版本兼容性。
+当前未实现随机生成或基础地图内容版本迁移；改变地图空间布局时需显式考虑内容版本兼容性。
 
 ## 角色体型与动作配置
 
 角色记录中的 `body` 保存原始站立尺寸，`proportions` 保存整体与腿高的倍率，
 `base_walk_speed`、`run_speed_bonus` 和 `jump_height` 保存移动参数。
 `crouch_amount` 保存 0～1 的下蹲进度，缺省为 0；装配先恢复碰撞高度，再检查出生空间。
-保存不会把已缩放或下蹲后的尺寸写回 `body`。比例调整规则见[角色](character.md#巨大娘比例调整)。
+保存不会把已缩放或下蹲后的尺寸写回 `body`。比例调整规则见[角色](character.md#角色比例调整)。
 
 ## 采矿点
 

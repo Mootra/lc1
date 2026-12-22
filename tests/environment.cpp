@@ -6,15 +6,16 @@
 namespace tests {
 lc1::EnvironmentDefinition load_environment(std::filesystem::path const &path)
 {
-    lc1::Continent const plain{{.origin = {0, 0},
-                                .tile_size = 16,
-                                .tiles = {{lc1::TileData{}}},
-                                .spawn = {1, 0, 1},
-                                .patches = {},
-                                .blocks = {},
-                                .locations = {},
-                                .roads = {},
-                                .height_samples = {}}};
+    lc1::Continent const plain{{
+        .origin = {0, 0},
+        .tile_size = 16,
+        .tiles = {{lc1::TileData{}}},
+        .spawn = {1, 0, 1},
+        .patches = {},
+        .blocks = {},
+        .locations = {},
+        .roads = {},
+    }};
     return lc1::EnvironmentDefinition::load(path, plain);
 }
 
@@ -45,6 +46,9 @@ void clock_and_overrides(std::filesystem::path const &path)
     lc1::scene::Scene scene;
     lc1::scene::SceneLight sun{};
     environment.fog_settings().enabled = false;
+    environment.update(360, {3, 0, 5}, sun, scene);
+    check(environment.time_of_day() == 18 && scene.sky()->elapsed_seconds == 360,
+          "presentation consumes simulation time without multiplying the rate twice");
     environment.update(360, {3, 0, 5}, sun, scene);
     check(environment.time_of_day() == 0 && !sun.enabled && !scene.fog() &&
               scene.diffuse_gi()->sky_radiance == glm::vec3{0},

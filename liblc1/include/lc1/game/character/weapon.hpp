@@ -16,7 +16,8 @@ enum class WeaponAction : std::uint8_t {
     ToggleLight,
     Torch,
     ChopTree,
-    MineOre
+    MineOre,
+    DigTerrain
 };
 enum class WeaponKind : std::uint8_t { Melee, Ranged, Tool };
 
@@ -46,6 +47,7 @@ class WeaponDefinition {
             return WeaponKind::Ranged;
         case WeaponAction::ToggleLight:
         case WeaponAction::Torch:
+        case WeaponAction::DigTerrain:
         case WeaponAction::MineOre:
         case WeaponAction::ChopTree:
             return WeaponKind::Tool;
@@ -84,6 +86,12 @@ class Weapon {
 class MeleeWeapon final : public Weapon {
   public:
     MeleeWeapon(std::uint32_t keyid, WeaponProperty property, ModelConfig model_config = {});
+    void use(Character &user) const override;
+};
+
+class Shovel final : public Weapon {
+  public:
+    Shovel(std::uint32_t keyid, WeaponProperty property, ModelConfig model_config = {});
     void use(Character &user) const override;
 };
 

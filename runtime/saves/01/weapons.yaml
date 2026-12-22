@@ -93,3 +93,13 @@
     material:
       metallic: 0.3
       roughness: 0.6
+
+- keyid: 1009
+  attack: 0
+  range: 2.8
+  action: DigTerrain
+  model:
+    path: builtin:shovel
+    material:
+      metallic: 0.3
+      roughness: 0.6

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <spdlog/spdlog.h>
 #include <string_view>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -87,9 +89,99 @@ std::string path_utf8(std::filesystem::path const &path)
     return {utf8.begin(), utf8.end()};
 }
 
-constexpr std::array save_files{"factions.yaml", "equipments.yaml", "weapons.yaml",
-                                "parties.yaml",  "characters.yaml", "session.yaml",
-                                "continent.yaml"};
+// Little-endian fixed-width integers, independent of struct layout and host byte order.
+void write_terrain(std::filesystem::path const &path, std::span<TerrainRecord const> records,
+                   WaterState const &water)
+{
+    std::ofstream out{path, std::ios::binary | std::ios::trunc};
+    if (!out)
+        throw Error("cannot open terrain staging file {}", path_utf8(path));
+    auto put = [&]<typename T>(T value) {
+        auto bits = std::bit_cast<std::make_unsigned_t<T>>(value);
+        for (std::size_t i = 0; i < sizeof(T); ++i)
+            out.put(std::bit_cast<char>(static_cast<std::uint8_t>(bits >> (8 * i))));
+    };
+    out.write("LC1T", 4);
+    put(std::uint32_t{2});
+    put(static_cast<std::uint64_t>(records.size()));
+    for (auto const &brick : records) {
+        for (auto coordinate : {brick.x, brick.y, brick.z})
+            put(static_cast<std::int32_t>(coordinate));
+        put(static_cast<std::uint16_t>(brick.density.size()));
+        for (std::size_t i = 0; i < brick.density.size(); ++i) {
+            put(static_cast<std::int16_t>(brick.density[i]));
+            put(static_cast<std::uint8_t>(brick.material[i]));
+        }
+    }
+    put(water.step);
+    put(std::bit_cast<std::uint64_t>(water.remainder));
+    put(std::bit_cast<std::uint64_t>(water.vapor));
+    put(static_cast<std::uint64_t>(water.runoff.size()));
+    for (auto v : water.runoff)
+        put(std::bit_cast<std::uint64_t>(v));
+    put(static_cast<std::uint64_t>(water.columns.size()));
+    for (auto c : water.columns) {
+        for (auto v : {c.x, c.y, c.z})
+            put(static_cast<std::int32_t>(v));
+        put(std::bit_cast<std::uint32_t>(c.depth));
+    }
+    out.close();
+    if (!out)
+        throw Error("cannot write terrain staging file {}", path_utf8(path));
+}
+
+std::pair<std::vector<TerrainRecord>, WaterState> read_terrain(std::filesystem::path const &path)
+{
+    std::ifstream in{path, std::ios::binary};
+    if (!in)
+        throw Error("cannot open terrain file {}", path_utf8(path));
+    auto get = [&]<typename T>(T) {
+        std::make_unsigned_t<T> bits = 0;
+        for (std::size_t i = 0; i < sizeof(T); ++i) {
+            auto const byte = in.get();
+            if (byte == std::char_traits<char>::eof())
+                throw Error("truncated terrain file {}", path_utf8(path));
+            bits |= static_cast<std::make_unsigned_t<T>>(byte) << (8 * i);
+        }
+        return std::bit_cast<T>(bits);
+    };
+    std::array<char, 4> magic{};
+    in.read(magic.data(), 4);
+    if (std::string_view{magic.data(), 4} != "LC1T" || get(std::uint32_t{}) != 2)
+        throw Error("unsupported terrain file {}", path_utf8(path));
+    auto const count = get(std::uint64_t{});
+    std::vector<TerrainRecord> records;
+    for (std::uint64_t i = 0; i < count; ++i) {
+        TerrainRecord brick{get(std::int32_t{}), get(std::int32_t{}), get(std::int32_t{}), {}, {}};
+        auto const n = get(std::uint16_t{});
+        constexpr auto side = Terrain::brick_cells;
+        if (n != 1 && n != side * side * side)
+            throw Error("invalid brick length {} in {}", n, path_utf8(path));
+        brick.density.resize(n);
+        brick.material.resize(n);
+        for (std::size_t j = 0; j < n; ++j) {
+            brick.density[j] = get(std::int16_t{});
+            brick.material[j] = get(std::uint8_t{});
+        }
+        records.push_back(std::move(brick));
+    }
+    WaterState water;
+    water.step = get(std::uint64_t{});
+    water.remainder = std::bit_cast<double>(get(std::uint64_t{}));
+    water.vapor = std::bit_cast<double>(get(std::uint64_t{}));
+    for (auto n = get(std::uint64_t{}); n > 0; --n)
+        water.runoff.push_back(std::bit_cast<double>(get(std::uint64_t{})));
+    for (auto n = get(std::uint64_t{}); n > 0; --n)
+        water.columns.push_back({get(std::int32_t{}), get(std::int32_t{}), get(std::int32_t{}),
+                                 std::bit_cast<float>(get(std::uint32_t{}))});
+    if (in.peek() != std::char_traits<char>::eof() || in.bad())
+        throw Error("invalid terrain file length {}", path_utf8(path));
+    return {std::move(records), std::move(water)};
+}
+
+constexpr std::array save_files{"factions.yaml",  "equipments.yaml", "weapons.yaml",
+                                "parties.yaml",   "characters.yaml", "session.yaml",
+                                "continent.yaml", "terrain.bin"};
 constexpr char ready_marker[] = ".save-ready";
 
 void finish_save(std::filesystem::path const &directory)
@@ -131,7 +223,7 @@ std::vector<std::string> Save::slots(std::filesystem::path const &root)
             continue;
         auto const &path = entry.path();
         if (std::filesystem::is_directory(path / ready_marker) ||
-            std::ranges::all_of(save_files, [&](auto name) {
+            std::ranges::all_of(std::span{save_files}.first<7>(), [&](auto name) {
                 return std::filesystem::is_regular_file(path / name);
             })) {
             auto const utf8 = path.filename().u8string();
@@ -244,7 +336,22 @@ void Save::write(std::filesystem::path const &directory, SerializedWorld const &
     stage("weapons", data.weapons);
     stage("parties", data.parties);
     stage("characters", data.characters);
-    stage("session", data.session);
+
+    struct SessionMetadata {
+        std::vector<SerializedPlayer> players;
+        std::uint32_t example;
+        std::vector<Tree> trees;
+        std::vector<OreNode> ore_nodes;
+        std::vector<DroppedItem> dropped_items;
+        bool terrain_binary;
+        std::vector<std::uint32_t> ruins;
+    };
+
+    auto const &session = data.session;
+    stage("session", SessionMetadata{session.players, session.example, session.trees.value(),
+                                     session.ore_nodes.value(), session.dropped_items.value(), true,
+                                     session.ruins.value()});
+    write_terrain(directory / "terrain.bin.tmp", session.terrain.value(), session.water.value());
     stage("continent", data.continent);
     // Only a complete staged set can be published. A load or retry finishes interrupted renames.
     std::filesystem::create_directory(directory / ready_marker, error);
@@ -317,14 +424,28 @@ void Save::read_session()
         rfl::DefaultVal<std::vector<Tree>> trees{};
         rfl::DefaultVal<std::vector<OreNode>> ore_nodes{};
         rfl::DefaultVal<std::vector<DroppedItem>> dropped_items{};
+        rfl::DefaultVal<std::vector<TerrainRecord>> terrain{};
+        rfl::DefaultVal<bool> terrain_binary{false};
+        rfl::DefaultVal<std::vector<std::uint32_t>> ruins{};
+        rfl::DefaultVal<WaterState> water{};
     };
 
     auto file = read_save_file_single<SessionFile>(directory_, "session.yaml");
+    if (file.terrain_binary.value()) {
+        if (!file.terrain.value().empty())
+            throw Error("ambiguous terrain data in {}", path_utf8(directory_));
+        auto [terrain, water] = read_terrain(directory_ / "terrain.bin");
+        file.terrain = std::move(terrain);
+        file.water = std::move(water);
+    }
     session_ = {.players = std::move(file.players),
                 .example = file.example,
                 .trees = std::move(file.trees),
                 .ore_nodes = std::move(file.ore_nodes),
-                .dropped_items = std::move(file.dropped_items)};
+                .dropped_items = std::move(file.dropped_items),
+                .terrain = std::move(file.terrain),
+                .ruins = std::move(file.ruins),
+                .water = std::move(file.water)};
     std::unordered_set<std::uint32_t> migrated;
     for (auto const &binding : file.ambient_patrols.value()) {
         auto found = characters_.find(binding.character);
@@ -413,6 +534,7 @@ void Save::validate_references()
                 throw Error("collected tree section has not been cut: {}", tree.keyid);
     }
     Continent::validate_identity(continent_);
+    terrain_ = Terrain{session_.terrain.value()};
     std::ranges::sort(session_.players, {}, &SerializedPlayer::keyid);
     std::unordered_set<std::uint32_t> player_ids;
     std::unordered_set<std::uint32_t> controlled_characters;

@@ -19,6 +19,7 @@ lc1 是 C++23 / Vulkan 1.4 的本地 RPG / 策略沙盒原型。已有可行走�
 | 修改资源加载、缓存或卸载 | [资源管理](resources.md) | [Vulkan 分层](vulkan-layers.md) |
 | 修改重力、角色碰撞或运动步长 | [角色物理](physics.md) | [角色与坐标修正](character.md) |
 | 修改地图内容或空间查询 | [世界地图结构](world-map.md) | [轮廓约定](continent-outline.md)、[地图工具](map/README.md) |
+| 查看地形挖填、坍塌与水循环的需求和进度 | [可编辑地形](continent.md#可编辑地形) | [角色物理](physics.md)、[地形存档](save-data.md#地形编辑) |
 | 修改对话、招募、跟随 | [对话与招募](dialog.md) | [存档格式](save-data.md) |
 | 修改存档或内容数据 | [存档格式与装配](save-data.md) | [对话目录](dialog.md) |
 | 理解渲染调用链 | [项目 Vulkan 入门](vulkan-minimal.md) | [Vulkan 分层](vulkan-layers.md)、[RenderGraph](render-graph.md) |

@@ -48,6 +48,8 @@ WorldSnapshot interpolate_world(WorldSnapshot const &previous, WorldSnapshot con
 {
     assert(alpha >= 0 && alpha <= 1);
     auto result = current;
+    result.simulation_seconds = std::lerp(previous.simulation_seconds, current.simulation_seconds,
+                                          static_cast<double>(alpha));
     for (auto &tree : result.trees) {
         auto const old = std::ranges::find(previous.trees, tree.keyid, &Tree::keyid);
         if (old == previous.trees.end())
@@ -90,7 +92,8 @@ WorldSnapshot interpolate_world(WorldSnapshot const &previous, WorldSnapshot con
 
 WorldSnapshot capture_world(GameWorld const &world)
 {
-    WorldSnapshot snapshot{.definitions = world.definitions()};
+    WorldSnapshot snapshot{
+        .terrain = world.terrain(), .water = world.water(), .definitions = world.definitions()};
     snapshot.trees.assign(world.trees().begin(), world.trees().end());
     snapshot.ore_nodes.assign(world.ore_nodes().begin(), world.ore_nodes().end());
     snapshot.dropped_items.assign(world.dropped_items().begin(), world.dropped_items().end());

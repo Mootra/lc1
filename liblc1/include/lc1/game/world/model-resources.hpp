@@ -3,17 +3,19 @@
 #include "lc1/game/character/character-body.hpp"
 #include "lc1/game/character/model-config.hpp"
 #include "lc1/scene/model.hpp"
+#include <future>
 #include <map>
 #include <memory>
+#include <span>
 
 namespace lc1 {
+struct CharacterSnapshot;
+
 // Device outlives the cache. All returned models borrow assets until session teardown.
 class ModelResources {
   public:
-    ModelResources(Device const &device, std::filesystem::path const &asset_root)
-        : device_(&device), asset_root_(asset_root)
-    {
-    }
+    ModelResources(Device const &device, std::filesystem::path const &asset_root,
+                   std::span<CharacterSnapshot const> characters);
 
     scene::Model instantiate(ModelAssetConfig const &config, CharacterBody const &body);
 
@@ -23,13 +25,22 @@ class ModelResources {
     Device const *device_;
     std::filesystem::path asset_root_;
 
+    struct Import {
+        ModelAssetConfig config;
+        CharacterBody body;
+        std::future<scene::ModelDefinition::Source> source;
+    };
+
+    std::vector<Import> imports_;
+    void start_imports();
+
     struct Asset {
         ModelAssetConfig config;
         CharacterBody body;
         scene::GpuModel model;
         MaterialInfo material;
 
-        Asset(Device const &device, std::filesystem::path const &asset_root,
+        Asset(Device const &device, scene::ModelDefinition::Source source,
               ModelAssetConfig const &config, CharacterBody const &body,
               MaterialInfo const &material);
     };

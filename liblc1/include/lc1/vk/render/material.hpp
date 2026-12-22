@@ -24,6 +24,8 @@ struct MaterialInfo {
     // Reserved until indirect illumination is implemented; nonempty values fail.
     MaterialTexture occlusion{};
     MaterialTexture emissive{};
+    // World-space repeats per metre. Zero uses the mesh UVs.
+    float triplanar_scale = 0;
 };
 
 // Validate CPU parameters and texture color spaces before recording draws.

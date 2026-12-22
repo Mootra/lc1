@@ -11,17 +11,30 @@ class TreePresentation {
     void update(std::span<Tree const> trees);
 
   private:
-    struct Animated {
-        scene::Model *model;
-        std::size_t animation;
-        std::size_t pivot;
+    struct TreeModels {
+        std::vector<std::string> standing;
+        std::string falling;
+        std::string stump;
+        std::array<std::string, 3> sections;
+        std::string animation;
+        std::string pivot;
+    };
+
+    TreeModels config_;
+    // Both are required and outlive this presentation.
+    scene::Scene *scene_;
+    ModelResources *resources_;
+
+    struct Part {
+        scene::Model *model = nullptr;
+        std::string const *path = nullptr;
+        std::size_t animation = 0;
+        std::size_t pivot = 0;
     };
 
     struct Instance {
-        std::vector<scene::Model *> standing;
-        Animated falling;
-        Animated stump;
-        std::array<Animated, 3> sections;
+        Part trunk;
+        std::array<Part, 3> sections;
         std::array<scene::Model *, 3> logs;
     };
 

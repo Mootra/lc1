@@ -93,6 +93,7 @@ class Environment {
   private:
     EnvironmentDefinition const definition_;
     double time_of_day_;
+    double elapsed_seconds_ = 0;
     float time_rate_;
     FogSettings fog_;
 };

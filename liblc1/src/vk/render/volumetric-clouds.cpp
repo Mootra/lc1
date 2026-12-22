@@ -143,8 +143,7 @@ void draw_fullscreen(CommandBuffer &cmd, GpuImage const &target, GraphicsShaders
 
 VolumetricCloudRenderer::VolumetricCloudRenderer(Device const &device)
     : device_{&device}, march_shaders_{device, "shaders/clouds.spv"},
-      composite_shaders_{device, "shaders/clouds-composite.spv"},
-      origin_{std::chrono::steady_clock::now()}
+      composite_shaders_{device, "shaders/clouds-composite.spv"}
 {
 }
 
@@ -277,11 +276,10 @@ void VolumetricCloudRenderer::record_march(CommandBuffer &cmd, FrameResources &r
     glm::vec3 const ambient = settings.ambient_scale * scene.sky_color;
 
     auto const inverse_view_projection = glm::inverse(scene.camera.view_projection_matrix());
-    auto const elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - origin_);
     CloudData const data{
         .inverse_view_projection = {inverse_view_projection[0], inverse_view_projection[1],
                                     inverse_view_projection[2], inverse_view_projection[3]},
-        .camera_position_time = {scene.camera.position(), elapsed.count()},
+        .camera_position_time = {scene.camera.position(), scene.sky_seconds},
         .sun_direction_anisotropy = {sun_direction, settings.anisotropy},
         .sun_radiance_albedo = {sun_radiance, settings.scattering_albedo},
         .ambient_extinction = {ambient, settings.extinction},

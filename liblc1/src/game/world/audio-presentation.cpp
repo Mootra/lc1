@@ -1,4 +1,5 @@
 #include "lc1/game/world/audio-presentation.hpp"
+#include "lc1/game/world/environment.hpp"
 
 #include <algorithm>
 
@@ -11,6 +12,7 @@ AudioPresentation::AudioPresentation(EnvironmentDefinition const &environment,
         auto &source = sources_.emplace_back(context_);
         source.set_looping(true);
         source.set_gain(emitter.gain);
+        source.set_pitch(environment.time_rate);
         source.set_reference_distance(emitter.reference_distance);
         source.set_position(emitter.position.x, emitter.position.y, emitter.position.z);
         source.play(audio::Sound::load_from_file(context_, asset_root / emitter.clip));
@@ -29,6 +31,12 @@ void AudioPresentation::update(glm::vec3 position, glm::vec3 forward, glm::vec3 
         sources_[i].set_position(emitter.position.x, emitter.position.y, emitter.position.z);
         sources_[i].set_gain(emitter.gain);
     }
+}
+
+void AudioPresentation::set_time_rate(float rate)
+{
+    for (auto &source : sources_)
+        source.set_pitch(rate);
 }
 
 void AudioPresentation::set_volume(float volume_percent)

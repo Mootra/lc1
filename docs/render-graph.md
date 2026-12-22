@@ -51,7 +51,7 @@ Shadow visibility 在同一次 rasterization 中写出 raw visibility 和 `scene
 HDR 对半分辨率 irradiance 做 upsampling 时也读取 `scene.surface`。关闭 DDGI 的帧在执行时使 probe history 失效。该帧没有 `ddgi.irradiance` producer，即使 frame slot 保留着早先分配的 image。
 
 光照 pass 保留线性 RGBA16F HDR、最多 4× MSAA 和 pass 内 resolve，之后才执行色调映射。
-世界文字和透明粒子在光照 pass 的同一个渲染实例末尾依次混合绘制：瞬态 MSAA 附件不保证跨实例内容，
+透明水面、世界文字和透明粒子在光照 pass 的同一个渲染实例末尾依次混合绘制：瞬态 MSAA 附件不保证跨实例内容，
 留在同一实例里既能复用场景深度做遮挡，也不需要第二次 resolve。详见[文字渲染](text-rendering.md)。
 粒子启用深度测试但不写深度，按相机深度从后向前排序；不进入 TLAS 和 DDGI。
 Bloom 在 resolve 后执行半分辨率高亮提取和两次分离模糊；帧槽图片在各阶段显式同步，色调映射读取最终结果。
@@ -189,7 +189,9 @@ With both disabled, surface generation is skipped too. HDR uses full visibility 
 shadow descriptor. With spatial filtering disabled, HDR reads the current temporal result directly.
 `HDR lighting` explicitly depends on `geometry.ready` even when no ray-query pass exists.
 
-`lc1_graphics_settings_tests` covers preset loading, custom-setting round trips and input errors.
+The `graphics_settings` suite checks invalid input in `invalid_settings` and uses a temporary
+file in `settings_round_trip`. Only `graphics_presets` reads the shipped preset file. It checks
+the native-resolution default and verifies that a saved High preset takes precedence.
 `lc1_shadow_path_tests` covers independent DDGI, shadow disable/enable after deformation, resolution
 and MSAA changes, and exact pixels after restoring the original settings. Run these GPU checks with
 validation enabled. Performance runs disable validation separately and use identical save/view/output

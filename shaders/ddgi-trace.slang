@@ -1,3 +1,4 @@
+import modules.triplanar;
 import ddgi_emission;
 import ddgi_common;
 import frame_uniforms;
@@ -68,14 +69,30 @@ float4 ddgiTrace(float4 pixel : SV_Position) : SV_Target
                 ddgi_vertex3(geometry, b, 9).xy * weights.y +
                 ddgi_vertex3(geometry, c, 9).xy * weights.z;
     Material material = load_material(NonUniformResourceIndex(geometry.material_index));
-    float3 base_color = saturate(material.base_color_factor.rgb * vertex_color *
-        material.base_color_texture.SampleLevel(material.base_color_texture_sampler, uv, 0).rgb);
-    float metallic = saturate(material.metallic_factor *
-        material.metallic_roughness_texture.SampleLevel(material.metallic_roughness_texture_sampler, uv, 0).b);
+    float3 position = origin + direction * distance;
+    // Sample the primary plane once, outside projection-dependent control flow.
+    bool projected = material.triplanar_scale > 0;
+    float3 p = position * material.triplanar_scale;
+    float2 masks = 0;
+    if (projected)
+        masks = ground_masks(material.metallic_roughness_texture, material.metallic_roughness_texture_sampler, p);
+    float2 primary = projected ? float2(p.x, -p.z) : uv;
+    float4 albedo = material.base_color_texture.SampleLevel(material.base_color_texture_sampler, primary, 0);
+    float4 mr = material.metallic_roughness_texture.SampleLevel(
+        material.metallic_roughness_texture_sampler, primary, 0);
+    float3 w = projection_weights(normal);
+    if (projected) {
+        albedo = projected_texture(material.base_color_texture, material.base_color_texture_sampler,
+                                   albedo, p, w);
+        mr = projected_texture(material.metallic_roughness_texture,
+                               material.metallic_roughness_texture_sampler, mr, p, w);
+        ground_finish(masks, vertex_color, normal, albedo, mr);
+    }
+    float3 base_color = saturate(material.base_color_factor.rgb * vertex_color * albedo.rgb);
+    float metallic = saturate(material.metallic_factor * mr.b);
     // Emission is integrated separately; adding it here would double count it.
     float3 radiance = float3(0);
     ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[data.outputs.z];
-    float3 position = origin + direction * distance;
     float bias = max(0.002, max(max(abs(position.x), abs(position.y)), abs(position.z)) * 2e-6);
     for (uint i = 0; i < min(lights.count, 10u); ++i) {
         Light light;

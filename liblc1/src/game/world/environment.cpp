@@ -20,9 +20,8 @@ Environment::Environment(EnvironmentDefinition definition)
 void Environment::update(float delta_seconds, glm::vec3 position, scene::SceneLight &sun,
                          scene::Scene &scene)
 {
-    // One game hour per real minute at 1x: 24 minutes per day.
-    time_of_day_ =
-        std::fmod(time_of_day_ + static_cast<double>(delta_seconds) * time_rate_ / 60.0, 24.0);
+    elapsed_seconds_ += delta_seconds;
+    time_of_day_ = std::fmod(definition_.initial_hour + elapsed_seconds_ / 60.0, 24.0);
     // At 06:00 the sun rises in +X, reaches its zenith at noon and sets at 18:00.
     auto const angle = (time_of_day_ - 6.0) * std::numbers::pi / 12.0;
     auto const altitude = static_cast<float>(std::sin(angle));
@@ -45,7 +44,8 @@ void Environment::update(float delta_seconds, glm::vec3 position, scene::SceneLi
         glm::smoothstep(-0.10F, 0.05F, altitude) * (1.0F - glm::smoothstep(0.10F, 0.28F, altitude));
     auto const &sky = definition_.sky;
     scene.set_sky(
-        scene::Sky{.color = sky.night + sky.day * rise + sky.twilight * (0.55F * twilight)});
+        scene::Sky{.color = sky.night + sky.day * rise + sky.twilight * (0.55F * twilight),
+                   .elapsed_seconds = static_cast<float>(elapsed_seconds_)});
     scene.set_fog(fog_.enabled ? std::optional{scene::DistanceFog{
                                      .radiance = fog_.radiance * std::max(altitude, 0.F),
                                      .start = fog_.start,

@@ -241,6 +241,15 @@ void item_icon(game::ResourceDefinition const &resource, ImVec2 origin, float si
         line(0.52F, 0.32F, 0.73F, 0.47F, gold, 0.16F);
         line(0.68F, 0.24F, 0.78F, 0.12F, gold, 0.025F);
         break;
+    case 8:
+        draw->AddTriangleFilled(p(0.12F, 0.76F), p(0.48F, 0.24F), p(0.88F, 0.76F), leather);
+        break;
+    case 1009:
+        line(0.23F, 0.78F, 0.64F, 0.37F, leather, 0.07F);
+        line(0.15F, 0.7F, 0.31F, 0.86F, steel, 0.06F);
+        draw->AddQuadFilled(p(0.44F, 0.36F), p(0.71F, 0.12F), p(0.88F, 0.29F), p(0.64F, 0.56F),
+                            steel);
+        break;
     case 1006:
         line(0.37F, 0.84F, 0.58F, 0.38F, leather, 0.11F);
         draw->AddTriangleFilled(p(0.42F, 0.44F), p(0.65F, 0.1F), p(0.75F, 0.47F),
@@ -615,7 +624,9 @@ void equipment_details(CharacterSnapshot const &person, ImVec2 size,
                     }
                     if (weapon != info.world.definitions->weapons.end()) {
                         ImGui::TextUnformatted("Slot: Main hand");
-                        if (weapon->second.action() == WeaponAction::ToggleLight)
+                        if (weapon->second.action() == WeaponAction::DigTerrain)
+                            ImGui::TextUnformatted("Left click: dig   Right click: fill with soil");
+                        else if (weapon->second.action() == WeaponAction::ToggleLight)
                             ImGui::TextUnformatted("Left click: toggle light");
                         else if (weapon->second.action() == WeaponAction::Torch)
                             ImGui::TextWrapped("Burns while held. Lights the surrounding area.");
@@ -826,7 +837,7 @@ GameUiActions GameUi::update(GameUiContext const &info)
         ImGui::Begin("lc1 debug info");
         auto const minutes = static_cast<int>(info.presentation.time_of_day() * 60.0);
         ImGui::Text("Time: %02d:%02d", minutes / 60, minutes % 60);
-        ImGui::TextUnformatted("Time rate");
+        ImGui::TextUnformatted("Game speed");
         ImGui::SameLine();
         float rate = info.presentation.time_rate();
         ImGui::SetNextItemWidth(90.0F * ui_scale_);
@@ -841,6 +852,33 @@ GameUiActions GameUi::update(GameUiContext const &info)
         if (ImGui::SliderFloat("Flight speed", &flight_speed, 0.1F, 100.0F, "%.2fx",
                                ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
             actions.debug_flight_speed = flight_speed;
+        if (ImGui::CollapsingHeader("Terrain")) {
+            auto const &pose = info.world.player(info.player_id).pose;
+            if (auto const &water = info.world.water)
+                ImGui::Text("Weather: %s   Water depth: %.2f m", water->raining ? "Rain" : "Clear",
+                            water->depth_at(pose.position()));
+            ImGui::Text("Collapsed buildings: %zu", info.world.terrain.ruins().size());
+            ImGui::SliderFloat("Ahead", &brush_distance_, 0, 5, "%.2f m",
+                               ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Height", &brush_height_, -3, 3, "%.2f m",
+                               ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Radius", &brush_radius_, 0.25F, 2, "%.2f m",
+                               ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat("Power", &brush_power_, 1, 25, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+            auto const point =
+                pose.position() + pose.heading() * brush_distance_ + glm::vec3(0, brush_height_, 0);
+            bool const dig = ImGui::Button("Dig");
+            ImGui::SameLine();
+            bool const fill = ImGui::Button("Fill soil");
+            if (dig || fill)
+                actions.terrain_edit = TerrainEdit{
+                    point,
+                    point,
+                    brush_radius_,
+                    brush_power_,
+                    dig ? TerrainMaterial::Air : TerrainMaterial::Soil,
+                    brush_distance_ > 0 ? point - pose.eye_position() : glm::vec3{0, -1, 0}};
+        }
         int density = info.presentation.grass_density();
         auto const density_label = std::format("{}%%", density * 25);
         if (ImGui::SliderInt("Grass density", &density, 0, 8, density_label.c_str(),
@@ -1149,22 +1187,6 @@ void GameUi::player_info(GameUiContext const &info, GameUiActions &actions)
                 ImGui::EndDisabled();
             }
             ImGui::EndCombo();
-        }
-        if (auto giant = std::ranges::find(info.world.characters, 10U, &CharacterSnapshot::keyid);
-            giant != info.world.characters.end() &&
-            selected_character_.value_or(CharacterId{controlled.keyid}) ==
-                CharacterId{giant->keyid}) {
-            auto proportions = giant->proportions;
-            ImGui::SetNextItemWidth(220);
-            bool changed =
-                ImGui::SliderFloat("Giant body scale", &proportions.scale, 0.001F, 100, "%.3fx",
-                                   ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(220);
-            changed |= ImGui::SliderFloat("Giant leg height", &proportions.leg_height_scale, 0.5F,
-                                          3, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
-            if (changed)
-                actions.proportions = ProportionsRequest{CharacterId{giant->keyid}, proportions};
         }
         auto available = ImGui::GetContentRegionAvail();
         available.x = std::max(720.0F * scale, available.x);

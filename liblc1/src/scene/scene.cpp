@@ -201,12 +201,35 @@ std::vector<Light> Scene::lights() const
     return result;
 }
 
-std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) const
+namespace {
+unsigned outside_planes(glm::mat4 const &projection, std::array<glm::vec3, 2> const &bounds)
+{
+    auto const &[lower, upper] = bounds;
+    unsigned outside = 0x3f;
+    for (unsigned corner = 0; corner < 8 && outside != 0; ++corner) {
+        auto const clip =
+            projection * glm::vec4{corner & 1 ? upper.x : lower.x, corner & 2 ? upper.y : lower.y,
+                                   corner & 4 ? upper.z : lower.z, 1};
+        auto const flags = static_cast<unsigned>(clip.x < -clip.w) |
+                           (static_cast<unsigned>(clip.x > clip.w) << 1) |
+                           (static_cast<unsigned>(clip.y < -clip.w) << 2) |
+                           (static_cast<unsigned>(clip.y > clip.w) << 3) |
+                           (static_cast<unsigned>(clip.z < 0) << 4) |
+                           (static_cast<unsigned>(clip.z > clip.w) << 5);
+        outside &= flags;
+    }
+
+    return outside;
+}
+} // namespace
+
+std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, bool ray_queries) const
 {
     struct PreparedModel {
         ModelEntry *entry;
         std::vector<glm::mat4> matrices;
         std::vector<SkinResult> vertices;
+        bool skins_outside = false;
     };
 
     struct SkinWork {
@@ -228,6 +251,20 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
         auto &item =
             prepared.emplace_back(PreparedModel{entry.get(), model.state.model_matrices(), {}});
         auto const skins = model.asset->skins();
+        if (!skins.empty() && view_projection && (!ray_queries || !model.state.casts_shadow)) {
+            // Linear skinning is a convex combination. Cull only when *all*
+            // contributing boxes lie beyond the same clip plane.
+            auto const projection = *view_projection * model.state.world_transform;
+            unsigned outside = 0x3f;
+            for (auto const &joint : model.asset->joint_bounds()) {
+                outside &= outside_planes(projection * item.matrices[joint.node], joint.bounds);
+                if (!outside)
+                    break;
+            }
+            item.skins_outside = outside != 0;
+            if (item.skins_outside)
+                continue;
+        }
         if (!skins.empty() &&
             (entry->skin_source != model.asset || entry->skin_matrices != item.matrices)) {
             item.vertices.resize(skins.size());
@@ -285,25 +322,10 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
                 entry->skin_matrices = matrices;
                 entry->skin_source = model->asset;
             }
-            bool outside_view = false;
-            if (view_projection && model->state.local_bounds) {
-                auto const &[lower, upper] = *model->state.local_bounds;
-                auto const projection = *view_projection * model->state.world_transform;
-                unsigned outside = 0x3f;
-                for (unsigned corner = 0; corner < 8 && outside != 0; ++corner) {
-                    auto const clip = projection * glm::vec4{corner & 1 ? upper.x : lower.x,
-                                                             corner & 2 ? upper.y : lower.y,
-                                                             corner & 4 ? upper.z : lower.z, 1};
-                    auto const flags = static_cast<unsigned>(clip.x < -clip.w) |
-                                       (static_cast<unsigned>(clip.x > clip.w) << 1) |
-                                       (static_cast<unsigned>(clip.y < -clip.w) << 2) |
-                                       (static_cast<unsigned>(clip.y > clip.w) << 3) |
-                                       (static_cast<unsigned>(clip.z < 0) << 4) |
-                                       (static_cast<unsigned>(clip.z > clip.w) << 5);
-                    outside &= flags;
-                }
-                outside_view = outside != 0;
-            }
+            bool const outside_view =
+                view_projection && model->state.local_bounds &&
+                outside_planes(*view_projection * model->state.world_transform,
+                               *model->state.local_bounds) != 0;
             std::size_t draw_index = 0;
             for (std::size_t node = 0; node < model->state.definition().nodes().size(); ++node) {
                 if (!model->state.definition().nodes()[node].mesh_index)
@@ -322,10 +344,15 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
                                                         model->state.view_hidden_nodes[node])
                              ? std::optional<std::uint32_t>{0}
                              : std::nullopt,
-                     .outside_view = outside_view});
+                     .outside_view = outside_view,
+                     .water = model->water});
                 for (std::size_t skin_index = 0; skin_index < skins.size(); ++skin_index) {
                     auto const &skin = skins[skin_index];
                     if (skin.node == node) {
+                        if (item.skins_outside) {
+                            result.back().outside_view = true;
+                            break;
+                        }
                         auto const &skin_result = entry->skinned_vertices[skin_index];
                         result.back().skinned_vertices = skin_result.vertices;
                         result.back().skinned_bounds = skin_result.bounds;

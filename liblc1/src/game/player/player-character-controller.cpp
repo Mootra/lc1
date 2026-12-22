@@ -94,6 +94,7 @@ PlayerControls PlayerCharacterController::read_input(GameInputRouter const &inpu
                                    : 0,
             .jump = frame.keyboard_enabled && input.pressed(GameAction::Jump),
             .swing_weapon = frame.mouse_enabled && input.pressed(GameAction::SwingWeapon),
+            .fill_soil = frame.mouse_enabled && input.pressed(GameAction::FillSoil),
             .hold_attack =
                 frame.mouse_enabled && !frame.view_changed && input.held(GameAction::SwingWeapon),
             .release_attack = frame.mouse_enabled && !frame.view_changed &&
@@ -131,7 +132,9 @@ CharacterIntent PlayerCharacterController::decide(float)
     intent.debug_flight_speed = input_->debug_flight_speed;
     intent.flight_vertical = input_->flight_vertical;
     intent.jump = input_->jump;
-    intent.swing_weapon = input_->swing_weapon && !remiel;
+    intent.fill_soil = input_->fill_soil && character.main_hand() &&
+                       character.main_hand()->definition().action() == WeaponAction::DigTerrain;
+    intent.swing_weapon = (input_->swing_weapon || intent.fill_soil) && !remiel;
     intent.hold_attack = input_->hold_attack && mouse_enabled && !view_changed && !remiel;
     intent.release_attack = input_->release_attack && mouse_enabled && !remiel;
     if (mouse_enabled && !view_changed &&

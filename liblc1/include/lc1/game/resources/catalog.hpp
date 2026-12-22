@@ -13,6 +13,8 @@ inline ResourceDefinition const moneta{.keyid=1, .name="Moneta", .category=Resou
 inline ResourceDefinition const wood{.keyid=2, .name="Wood", .category=ResourceCategory::Material, .weight=1000};
 inline ResourceDefinition const pig_iron{.keyid=3, .name="Pig iron", .category=ResourceCategory::Material, .weight=2000};
 inline ResourceDefinition const iron{.keyid=7, .name="Iron", .category=ResourceCategory::Material, .weight=3000};
+inline ResourceDefinition const soil{.keyid=8, .name="Soil", .category=ResourceCategory::Material, .weight=500};
+inline ResourceDefinition const shovel{.keyid=1009, .name="Shovel", .category=ResourceCategory::Equipment, .weight=1500};
 inline ResourceDefinition const pickaxe{.keyid=1008, .name="Pickaxe", .category=ResourceCategory::Equipment, .weight=1800};
 inline ResourceDefinition const iron_helmet{.keyid=4, .name="Iron helmet", .category=ResourceCategory::Equipment, .weight=2500, .salvage_moneta=2};
 
@@ -31,7 +33,7 @@ inline ResourceDefinition const axe{.keyid=1007, .name="Axe", .category=Resource
 
 // Pointers, so the named definitions above stay the only instances: a lookup returns the same
 // object a recipe or a caller holds.
-inline std::array const resources{&moneta, &wood, &pig_iron, &iron_helmet, &body_armor, &boots, &sword, &sword_2, &sword_3, &bow, &flashlight, &torch, &axe, &iron, &pickaxe};
+inline std::array const resources{&moneta, &wood, &pig_iron, &iron_helmet, &body_armor, &boots, &sword, &sword_2, &sword_3, &bow, &flashlight, &torch, &axe, &iron, &pickaxe, &soil, &shovel};
 // clang-format on
 // NOLINTEND
 

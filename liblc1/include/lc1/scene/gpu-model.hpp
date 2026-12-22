@@ -5,6 +5,7 @@
 #include "lc1/vk/resources/gpu-mesh.hpp"
 #include "lc1/vk/resources/gpu-texture.hpp"
 
+#include <array>
 #include <memory>
 
 namespace lc1::scene {
@@ -31,6 +32,13 @@ class GpuModel {
 
     std::span<SkinnedMesh const> skins() const { return skins_; }
 
+    struct JointBounds {
+        std::size_t node;
+        std::array<glm::vec3, 2> bounds;
+    };
+
+    std::span<JointBounds const> joint_bounds() const { return joint_bounds_; }
+
     bool has_embedded_materials() const;
     MaterialInfo const &embedded_material(std::size_t mesh_index) const;
 
@@ -42,6 +50,7 @@ class GpuModel {
     std::vector<GpuMesh> meshes_;
     ModelDefinition definition_;
     std::vector<SkinnedMesh> skins_;
+    std::vector<JointBounds> joint_bounds_;
     std::vector<std::unique_ptr<GpuTexture>> material_textures_;
     std::vector<MaterialInfo> materials_;
     std::vector<std::size_t> mesh_materials_;

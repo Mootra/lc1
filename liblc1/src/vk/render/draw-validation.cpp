@@ -18,7 +18,8 @@ void validate_draws(FrameResources const &resources, vk::Extent2D extent,
              *draws[i].view_index_count % 3 != 0))
             throw Error("view index prefix must contain complete triangles within the mesh");
         validate_material(*draws[i].material);
-        if (draws[i].material->normal.texture != nullptr && !draws[i].mesh->has_tangents())
+        if (draws[i].material->normal.texture != nullptr &&
+            draws[i].material->triplanar_scale == 0 && !draws[i].mesh->has_tangents())
             throw Error("draw {} uses a normal map but its mesh has no valid tangent frame", i);
         if (glm::determinant(glm::mat3{draws[i].model_matrix}) == 0.0F)
             throw Error("draw {} has a singular model transform", i);

@@ -1,110 +1,167 @@
-#include "lc1/game/continent/continent.hpp"
-
-#include "land.generated.hpp"
 #include "layout.hpp"
-
-#include <algorithm>
-#include <cmath>
+#include "lc1/error.hpp"
+#include "lc1/game/continent/continent.hpp"
+#include <array>
+#include <fstream>
+#include <rfl/yaml.hpp>
 #include <utility>
 
 namespace lc1 {
 namespace {
+using XZ = std::array<float, 2>;
+using XYZ = std::array<float, 3>;
 
-// A compact, smooth hill. The quadratic falloff reaches zero at the radius, so the
-// surrounding roads and city foundations can stay at their authored elevation.
-float hill_height(glm::vec2 position, glm::vec2 center, float radius, float peak)
+struct PlaceFile {
+    std::uint32_t id;
+    std::string name;
+    LocationType type;
+    XZ low, high, entrance;
+};
+
+struct RoadFile {
+    std::uint32_t id;
+    std::string name;
+    std::uint32_t from, to;
+    float width;
+    std::vector<XZ> points;
+};
+
+struct RidgeFile {
+    XZ start, end;
+    float radius, peak, crest;
+    rfl::DefaultVal<float> ruggedness{0.F};
+};
+
+struct TunnelFile {
+    XYZ from, to;
+    float radius;
+};
+
+struct RiverFile {
+    XZ from, to;
+    float radius, depth;
+    float spring_flow;
+    rfl::DefaultVal<std::array<float, 2>> elevations{};
+};
+
+struct RoutineFile {
+    std::string name;
+    XZ home, work, exchange, rest;
+    float start;
+    DailyTask task;
+};
+
+struct MapFile {
+    std::string id;
+    std::uint32_t version;
+    XZ origin;
+    float tile_size;
+    XYZ spawn;
+    std::vector<PlaceFile> locations;
+    std::vector<RoutineFile> routines;
+    std::vector<RoadFile> roads;
+    std::vector<RidgeFile> ridges;
+    std::vector<TunnelFile> tunnels;
+    std::uint32_t seed;
+    float minimum_support;
+    std::vector<RiverFile> rivers;
+    std::vector<XYZ> pilgrim_path;
+};
+
+struct CoastFile {
+    std::vector<std::array<unsigned, 4>> runs;
+};
+
+template <class T> T read_map(char const *path)
 {
-    float const offset = glm::distance(position, center);
-    if (offset >= radius)
-        return 0.0F;
-    float const falloff = 1.0F - offset / radius;
-    return peak * falloff * falloff;
+    std::ifstream stream{path};
+    if (!stream)
+        throw Error("cannot open map {}", path);
+    auto file = rfl::yaml::read<T, rfl::NoOptionals, rfl::NoExtraFields>(stream);
+    if (!file)
+        throw Error("cannot read map {}: {}", path, file.error().what());
+    return std::move(*file);
 }
-
-void add_terrain_relief(ContinentData &data)
-{
-    std::size_t const rows = data.tiles.size();
-    std::size_t const columns = data.tiles.front().size();
-    data.height_samples.assign(rows + 1, std::vector<float>(columns + 1, 0.0F));
-
-    // The first hill is visible immediately east of the spawn and is gentle enough for
-    // the current controller to climb without stairs. The others shape the horizon.
-    auto const height_at = [](glm::vec2 position) {
-        float height = 0.0F;
-        // Keep the spawn clearing flat; the nearest hill starts to its east.
-        height += hill_height(position, {96.0F, 32.0F}, 48.0F, 10.0F);
-        height += hill_height(position, {-64.0F, 64.0F}, 32.0F, 7.0F);
-        height += hill_height(position, {-180.0F, 150.0F}, 65.0F, 14.0F);
-        height += hill_height(position, {240.0F, 100.0F}, 80.0F, 16.0F);
-        height += hill_height(position, {-260.0F, 300.0F}, 90.0F, 12.0F);
-        return height;
-    };
-
-    for (std::size_t z = 0; z <= rows; ++z) {
-        for (std::size_t x = 0; x <= columns; ++x) {
-            glm::vec2 const position =
-                data.origin +
-                glm::vec2{static_cast<float>(x), static_cast<float>(z)} * data.tile_size;
-            data.height_samples[z][x] = height_at(position);
-        }
-    }
-}
-
 } // namespace
 
 Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks)
 {
+    auto map = read_map<MapFile>("runtime/maps/present.yaml");
+    if (map.id != "present" || map.version != 1)
+        throw Error("expected present map version 1");
+    auto const coast = read_map<CoastFile>("runtime/maps/present-land.yaml");
     constexpr RegionId plain{1}, sea{5};
-    constexpr LocationId city{1}, village{2}, shore{7};
+    constexpr unsigned rows = 256, columns = 384;
+    auto xz = [](XZ p) { return glm::vec2{p[0], p[1]}; };
+    auto xyz = [](XYZ p) { return glm::vec3{p[0], p[1], p[2]}; };
     ContinentData data{
-        // The source canvas is 2400 x 1600. Scale by 2.56 m per source unit:
-        // the south-bay city gate at (1250, 1050) becomes world (0, 0).
-        .origin = {-3200.0F, -2688.0F},
-        .tile_size = 16.0F,
-        .tiles =
-            std::vector(continent_land::rows, std::vector(continent_land::columns, TileData{sea})),
-        .spawn = {0.0F, 0.0F, 32.0F},
+        .origin = xz(map.origin),
+        .tile_size = map.tile_size,
+        .tiles = std::vector(rows, std::vector(columns, TileData{sea})),
+        .spawn = xyz(map.spawn),
         .patches = {},
         .blocks = {},
-        .regions = {{plain, "Mainland and Islands", RegionType::Plain},
+        .regions = {{plain, "Imperial Lowlands", RegionType::Plain},
+                    {RegionId{2}, "Woodlands", RegionType::Forest},
+                    {RegionId{3}, "Northern Range", RegionType::Highlands},
+                    {RegionId{4}, "Western Wastes", RegionType::Wasteland},
+                    {RegionId{6}, "Northern Tundra", RegionType::Tundra},
+                    {RegionId{7}, "Boreal Forest", RegionType::Taiga},
+                    {RegionId{8}, "Eastern Isles", RegionType::Archipelago},
                     {sea, "Open Sea", RegionType::Sea}},
-        .locations =
-            {{city, "Longwind City", LocationType::City, plain, {{-160, -384}, {160, 0}}, {0, 0}},
-             {village,
-              "Southfield Village",
-              LocationType::Village,
-              plain,
-              {{-64, 80}, {64, 196}},
-              {0, 112}},
-             {shore,
-              "South Bay Coast",
-              LocationType::Wilderness,
-              plain,
-              {{-24, 224}, {24, 256}},
-              {0, 240}}},
-        .roads = {{RoadId{1},
-                   "City South Road",
-                   city,
-                   village,
-                   8,
-                   {{0, 0}, {0, 64}, {5, 78}, {0, 96}, {0, 112}}},
-                  {RoadId{6},
-                   "South Bay Trail",
-                   village,
-                   shore,
-                   4,
-                   {{0, 112}, {3, 144}, {-2, 166}, {4, 190}, {0, 215}, {0, 240}}}},
-        .height_samples = {},
+        .locations = {},
+        .roads = {},
     };
-    for (auto const &run : continent_land::runs)
-        for (auto column = run[1]; column < run[2]; ++column)
-            data.tiles[run[0]][column].region = plain;
-
-    add_terrain_relief(data);
+    for (auto const &[row, first, last, region] : coast.runs) {
+        if (row >= rows || first >= last || last > columns)
+            throw Error("invalid present land run {},{},{}", row, first, last);
+        for (auto i = first; i < last; ++i)
+            data.tiles[row][i].region = RegionId{region};
+    }
+    for (auto const &r : map.routines) {
+        if (!data.routines
+                 .emplace(r.name, DailyRoutine{xz(r.home), xz(r.work), xz(r.exchange), xz(r.rest),
+                                               r.start, r.task})
+                 .second)
+            throw Error("duplicate daily routine {}", r.name);
+    }
+    for (auto &p : map.locations) {
+        auto const tile = glm::floor((xz(p.entrance) - data.origin) / data.tile_size);
+        if (!(tile.x >= 0 && tile.y >= 0 && tile.x < columns && tile.y < rows))
+            throw Error("invalid entrance for {}", p.name);
+        auto const region =
+            data.tiles[static_cast<unsigned>(tile.y)][static_cast<unsigned>(tile.x)].region;
+        data.locations.push_back({LocationId{p.id},
+                                  std::move(p.name),
+                                  p.type,
+                                  region,
+                                  {xz(p.low), xz(p.high)},
+                                  xz(p.entrance)});
+    }
+    for (auto &r : map.roads) {
+        Road road{RoadId{r.id},     std::move(r.name), LocationId{r.from},
+                  LocationId{r.to}, r.width,           {}};
+        for (auto point : r.points)
+            road.points.push_back(xz(point));
+        data.roads.push_back(std::move(road));
+    }
+    for (auto const &r : map.ridges)
+        data.hills.push_back(
+            {xz(r.start), r.radius, r.peak, xz(r.end), r.crest, r.ruggedness.value()});
+    for (auto const &t : map.tunnels)
+        data.tunnels.push_back({xyz(t.from), xyz(t.to), t.radius});
+    for (auto p : map.pilgrim_path)
+        data.pilgrim_path.push_back(xyz(p));
+    data.seed = map.seed;
+    data.minimum_support = map.minimum_support;
+    for (auto const &r : map.rivers)
+        data.rivers.push_back(
+            {xz(r.from), xz(r.to), r.radius, r.depth, r.spring_flow, xz(r.elevations.value())});
     add_starter_buildings(data);
     add_patrol_house(data);
-    data.identity = {"present", 1};
+    add_regional_settlements(data);
+    add_mill_walk(data);
+    data.identity = {map.id, map.version};
     return Continent{std::move(data), spawn_blocks};
 }
-
 } // namespace lc1

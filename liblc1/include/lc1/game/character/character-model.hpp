@@ -42,6 +42,7 @@ class RemielMotion {
 // Remiel lower-body vertical stretch; call on the current unmodified animation pose.
 void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_amount);
 // CPU-only placeholder content, shared by the game and rendering tests.
+scene::ModelDefinition::Source make_resident_model(std::string_view role);
 scene::ModelDefinition::Source make_character_model(CharacterBody const &body);
 scene::ModelDefinition::Source make_flashlight_model();
 scene::ModelDefinition::Source make_torch_model();

@@ -43,6 +43,9 @@ GameSession::GameSession(Device const &device, std::filesystem::path const &asse
     // image; the game is the scene that asks for it. Debug-panel edits persist across
     // reloads because the settings belong to the renderer, not to the session.
     clouds_->enabled = true;
+    simulation_->set_time_rate(world_presentation_.time_rate(), world_presentation_.time_of_day());
+    snapshot_.simulation_seconds =
+        0; // Include the ticks spent loading the scene on the first frame.
 
     crouch_toggled_ = snapshot_.player(connection_.player_id()).crouch_amount > 0;
     refresh_saves();
@@ -61,7 +64,9 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     if (!std::isfinite(delta_seconds) || delta_seconds < 0)
         throw Error("invalid session frame time");
     auto const previous_character = snapshot_.players.at(connection_.player_id()).character_id;
+    auto const previous_seconds = snapshot_.simulation_seconds;
     snapshot_ = simulation_->presentation_snapshot();
+    auto const game_delta = static_cast<float>(snapshot_.simulation_seconds - previous_seconds);
     if (snapshot_.players.at(connection_.player_id()).character_id != previous_character)
         crouch_toggled_ = snapshot_.player(connection_.player_id()).crouch_amount > 0;
     input_router_.update(input_state);
@@ -107,7 +112,7 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         player_view_.update_pointer(delta_seconds, input_state, window_->window_size(),
                                     window_->hovered() && !window_->cursor_captured());
     world_presentation_.update(
-        delta_seconds,
+        game_delta,
         {
             .cycle_lighting = keyboard_enabled && input_router_.pressed(GameAction::CycleLighting),
             .toggle_showcase_motion =
@@ -123,7 +128,8 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     if (player_view_.first_person())
         eye_transform = world_presentation_.observer_eye_transform();
     player_view_.update_camera(delta_seconds, snapshot_.player(connection_.player_id()).pose,
-                               eye_transform, snapshot_.trees, snapshot_.ore_nodes);
+                               eye_transform, snapshot_.trees, snapshot_.ore_nodes,
+                               &snapshot_.terrain);
     controls.point_direction = player_view_.camera().forward();
     world_presentation_.update_listener(player_view_.camera());
 
@@ -150,6 +156,8 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         .fog = &world_presentation_.fog_settings(),
         .character_preview_texture = character_preview_texture,
     });
+    if (ui_actions.terrain_edit)
+        simulation_->edit_terrain(*ui_actions.terrain_edit);
     if (ui_actions.debug_flight_speed)
         debug_flight_speed_ = *ui_actions.debug_flight_speed;
     controls.debug_flight_speed = debug_flight_speed_;
@@ -160,8 +168,10 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     if (ui_actions.start)
         ui_.start_game();
     quit_requested_ |= ui_actions.quit;
-    if (ui_actions.time_rate)
+    if (ui_actions.time_rate) {
+        simulation_->set_time_rate(*ui_actions.time_rate);
         world_presentation_.set_time_rate(*ui_actions.time_rate);
+    }
     if (ui_actions.grass_density)
         world_presentation_.set_grass_density(*ui_actions.grass_density);
     if (ui_actions.volume)

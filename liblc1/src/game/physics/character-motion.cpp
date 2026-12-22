@@ -88,6 +88,7 @@ void CharacterMotion::step(float delta_seconds, WorldCollision const &collision,
                            CharacterBody const &body, glm::vec3 &position,
                            glm::vec3 desired_velocity)
 {
+    auto const previous = position;
     move(collision, body, position, desired_velocity * delta_seconds);
     if (jump_requested_ && on_ground_) {
         vertical_velocity_ = std::sqrt(2.0F * settings_.gravity * settings_.jump_height);
@@ -113,11 +114,22 @@ void CharacterMotion::step(float delta_seconds, WorldCollision const &collision,
 
     if (!on_ground_) {
         // Horizontal movement can make terrain rise into an airborne character.
-        auto const terrain = collision.ground_height({position.x, position.z});
-        if (terrain && position.y < *terrain) {
-            position.y = *terrain;
-            vertical_velocity_ = 0.0F;
-            on_ground_ = true;
+        auto const terrain = collision.terrain_below(position + glm::vec3(0, body.step_height, 0),
+                                                     body.step_height, body.half_width);
+        if (terrain && position.y < terrain->height) {
+            // Following a rising floor also needs headroom. At a narrowing
+            // cave mouth the horizontal sweep can fit at the old feet height
+            // even though the projected position would intersect the roof.
+            auto const candidate = glm::vec3{position.x, terrain->height, position.z};
+            if (collision.can_stand(candidate, body.half_width, body.height)) {
+                position = candidate;
+                vertical_velocity_ = 0;
+                on_ground_ = true;
+            }
+            else {
+                position = previous;
+                advance_vertical(delta_seconds, collision, body, position);
+            }
         }
         else {
             advance_vertical(delta_seconds, collision, body, position);

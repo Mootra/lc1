@@ -127,8 +127,14 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         settings.ddgi = false;
         material_renderer.apply_settings(settings);
         auto frame = material_renderer.make_frame_resources(2);
+        auto const dark = render(device, material_renderer, frame, camera, {}, draws);
+        auto const sky =
+            render(device, material_renderer, frame, camera, {}, draws, {64, 64}, true);
+        constexpr auto center = (32 * 64 + 32) * 4;
+        check(sky[center] > dark[center] && !frame.ddgi_rays && !frame.scene_surface,
+              "sky illuminates diffuse receivers without DDGI or ray resources");
         std::array<std::uint8_t, 4> const red{255, 0, 0, 255};
-        lc1::GpuTexture red_texture{device, {1, 1}, red};
+        lc1::GpuTexture red_texture{device, {1, 1}, red, lc1::TextureColorSpace::Srgb};
         auto other_material = material;
         std::array material_draws{lc1::scene::Model{.asset = &mesh, .material = &material},
                                   lc1::scene::Model{.asset = &mesh, .material = &other_material}};
@@ -317,6 +323,22 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
             std::move(dense_skins)}};
     lc1::scene::Scene batch_scene;
     auto *batch_model = batch_scene.add_model({.asset = &dense_model, .material = &material});
+    // Neither joint is in view, but their equally weighted blend is. Moving
+    // both beyond the right plane must preserve the off-camera caster for rays.
+    auto const projection = camera.view_projection_matrix();
+    batch_model->state.set_local_transform(4, {.translation = {100, 0, 0}});
+    batch_model->state.set_local_transform(5, {.translation = {120, 0, 0}});
+    auto const offscreen = batch_scene.draws(projection, false);
+    check(offscreen[0].outside_view && !offscreen[0].skinned_vertices &&
+              batch_scene.draws(projection, true)[0].skinned_vertices,
+          "off-camera skin may skip deformation only for raster-only draws");
+    batch_model->state.set_local_transform(5, {.translation = {-100, 0, 0}});
+    auto const crossing = batch_scene.draws(projection, false);
+    check(!crossing[0].outside_view && crossing[0].skinned_vertices &&
+              *crossing[0].skinned_vertices ==
+                  batch_model->state.skin_vertices(dense_model.skins()[0]),
+          "joint motion brings a blended skin back into view with its current pose");
+    batch_model->state.set_local_transform(5, {});
     batch_model->state.set_local_transform(4, {.translation = {2, 3, 4}});
     auto const batch_draws = batch_scene.draws();
     for (std::size_t i = 0; i < dense_model.skins().size(); ++i) {
@@ -358,7 +380,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
               batch_model->state.skin_vertices(dense_model.skins()[0]),
           "workers must remain usable after a rejected batch and scene move");
 
-    auto skin_frame = renderer.make_frame_resources(3);
+    auto skin_frame = renderer.make_frame_resources(4);
     skinned.front().state.set_local_transform(2, {.translation = {6, 0, 0}});
     skinned.front().state.set_local_transform(4, {.translation = {-6, 0, 0}});
     auto const clear = render(device, renderer, skin_frame, camera, lights, skinned);
@@ -371,6 +393,29 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
           "a joint-only pose change must reuse the slot's TLAS and BLAS allocations");
     check(clear[center] > occluded[center] + 30,
           "the updated TLAS must trace the hidden caster at its new skinned bounds");
+
+    // Add a non-casting, raster-hidden draw. Its insertion may reorder both
+    // casters, which share a bind mesh but require two independent BLASes.
+    auto addresses = [&] {
+        std::vector<vk::DeviceAddress> result;
+        for (auto const &slot : skin_frame.skinned_geometry)
+            if (slot.mesh)
+                result.push_back(slot.mesh->acceleration_structure_address());
+        std::ranges::sort(result);
+        return result;
+    };
+    auto const original_addresses = addresses();
+    auto spacer = draws.front();
+    spacer.state.casts_shadow = false;
+    spacer.state.view_visible = false;
+    for (auto const &reordered :
+         {std::array{spacer, skinned.front()}, std::array{skinned.front(), spacer}}) {
+        renderer.reset_history();
+        auto const image = render(device, renderer, skin_frame, camera, lights, reordered);
+        check(addresses() == original_addresses && image[center] == occluded[center],
+              "inserting a static draw must preserve dynamic BLASes and the hidden caster shadow");
+    }
+    renderer.reset_history();
 
     // Updated BLASes in two reused slots must reproduce a fresh build, including large
     // deformations, two independent casters in one batch, and returning to an earlier pose.

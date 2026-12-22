@@ -64,7 +64,7 @@ CharacterBody crouched_body(CharacterBody body, float amount, float prone = 0)
 
 Character::Character(Continent const &continent, scene::Transform transform, CharacterInit config,
                      CharacterBody body, CharacterMotionSettings motion_settings,
-                     float crouch_amount, CharacterProportions proportions)
+                     float crouch_amount, CharacterProportions proportions, Terrain const *terrain)
     : keyid_(config.keyid), name_(std::move(config.name)), sex_(config.sex), age_(config.age),
       party_(config.party), level_(config.level), equipment_(std::move(config.equipment)),
       main_hand_(config.main_hand), model_([&] {
@@ -83,7 +83,7 @@ Character::Character(Continent const &continent, scene::Transform transform, Cha
       health_lost_(config.health_lost), base_walk_speed_(config.base_walk_speed),
       run_speed_bonus_(config.run_speed_bonus), body_(body), proportions_(proportions),
       crouch_amount_(crouch_amount), bag_{game::default_bag_capacity}, transform_(transform),
-      motion_([&] {
+      terrain_(terrain), motion_([&] {
           if (!std::isfinite(body.half_width) || body.half_width <= 0.0F ||
               !std::isfinite(body.height) || body.height <= 0.0F ||
               !std::isfinite(body.eye_height) || body.eye_height < 0.0F ||
@@ -100,11 +100,11 @@ Character::Character(Continent const &continent, scene::Transform transform, Cha
               transform.scale != glm::vec3{1.0F})
               throw Error("ground character needs an upright, unscaled world transform");
           auto const collision = collision_body();
-          if (!WorldCollision{continent}.can_stand(transform.position, collision.half_width,
-                                                   collision.height))
+          if (!WorldCollision{continent, {}, {}, terrain_}.can_stand(
+                  transform.position, collision.half_width, collision.height))
               throw Error("character spawn is obstructed or outside the continent");
-          return CharacterMotion{WorldCollision{continent}, collision_body(), transform_.position,
-                                 motion_settings};
+          return CharacterMotion{WorldCollision{continent, {}, {}, terrain_}, collision_body(),
+                                 transform_.position, motion_settings};
       }())
 {
     if (!std::isfinite(attack_animation_duration_) || attack_animation_duration_ < 0)
@@ -186,6 +186,8 @@ void Character::apply_intent(float delta_seconds, CharacterIntent const &intent)
         auto const previous = attack_sequence_;
         main_hand_->use(*this);
         if (attack_sequence_ != previous) {
+            if (main_hand_->definition().action() == WeaponAction::DigTerrain)
+                shovel_fill_ = intent.fill_soil;
             attack_direction_ = intent.attack_direction.value_or(AttackDirection::Overhead);
             attack_direction_locked_ = intent.attack_direction.has_value();
             preparing_attack_ = intent.hold_attack && !intent.release_attack;
@@ -210,6 +212,7 @@ void Character::begin_melee_attack(WeaponProperty property)
     attack_victims_.clear();
     attack_trees_.clear();
     attack_ores_.clear();
+    shovel_fill_.reset();
 }
 
 void Character::toggle_flashlight()
@@ -240,14 +243,17 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
     if (!debug_flying()) {
         auto candidate = position();
         auto const body = collision_body();
-        for (auto const &tree : trees)
+        for (auto const &tree : trees) {
+            if (!tree.fallen())
+                continue;
             for (auto const &box : tree.collision_boxes())
-                if (tree.fallen() && candidate.x + body.half_width > box.min.x &&
+                if (candidate.x + body.half_width > box.min.x &&
                     candidate.x - body.half_width < box.max.x &&
                     candidate.z + body.half_width > box.min.z &&
                     candidate.z - body.half_width < box.max.z && candidate.y < box.max.y &&
                     candidate.y + body.height > box.min.y)
                     candidate.y = box.max.y;
+        }
         for (auto const &ore : ores) {
             auto const size = ore.size();
             auto const low = ore.position() - glm::vec3{size.x / 2, 0, size.z / 2};
@@ -257,7 +263,7 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
                 candidate.y < high.y && candidate.y + body.height > low.y)
                 candidate.y = high.y;
         }
-        if (candidate != position() && WorldCollision{continent, trees, ores}.can_stand(
+        if (candidate != position() && WorldCollision{continent, trees, ores, terrain_}.can_stand(
                                            candidate, body.half_width, body.height))
             transform_.position = candidate;
     }
@@ -268,7 +274,8 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
     auto const intent =
         !blocked && controller_ ? controller_->decide(delta_seconds) : CharacterIntent{};
     pointing_ = intent.point;
-    if (pointing_) {
+    if (pointing_ || (intent.swing_weapon && main_hand_ &&
+                      main_hand_->definition().action() == WeaponAction::DigTerrain)) {
         if (!std::isfinite(intent.point_direction.x) || !std::isfinite(intent.point_direction.y) ||
             !std::isfinite(intent.point_direction.z) || glm::length(intent.point_direction) == 0)
             throw Error("point direction must be finite and nonzero");
@@ -282,7 +289,7 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
         auto const next_prone =
             std::clamp(prone_amount_ + (prone_ ? 1 : -1) * delta_seconds / 0.7F, 0.0F, 1.0F);
         auto const body = crouched_body(standing_body(), next, next_prone);
-        if (body.height <= height() || WorldCollision{continent, trees, ores}.can_stand(
+        if (body.height <= height() || WorldCollision{continent, trees, ores, terrain_}.can_stand(
                                            position(), body.half_width, body.height)) {
             crouch_amount_ = next;
             prone_amount_ = next_prone;
@@ -306,8 +313,8 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
         else {
             velocity *= glm::mix(glm::mix(1.0F, 0.5F, crouch_amount_), 0.15F, prone_amount_);
         }
-        motion_.update(delta_seconds, WorldCollision{continent, trees, ores}, collision_body(),
-                       transform_.position, velocity);
+        motion_.update(delta_seconds, WorldCollision{continent, trees, ores, terrain_},
+                       collision_body(), transform_.position, velocity);
         auto const displacement = position() - from;
         moving_ = glm::length(glm::vec2{displacement.x, displacement.z}) > 0.0001F;
     }
@@ -365,7 +372,8 @@ void Character::walk(float delta_seconds, Continent const &continent, glm::vec3 
 
 void Character::move(Continent const &continent, glm::vec3 displacement)
 {
-    motion_.move(WorldCollision{continent}, collision_body(), transform_.position, displacement);
+    motion_.move(WorldCollision{continent, {}, {}, terrain_}, collision_body(), transform_.position,
+                 displacement);
 }
 
 void Character::set_body_yaw(float degrees)
@@ -434,7 +442,8 @@ bool Character::set_proportions(Continent const &continent, CharacterProportions
         !std::isfinite(proportions.leg_height_scale) || proportions.leg_height_scale <= 0)
         throw Error("invalid character proportions");
     auto const body = crouched_body(scaled_body(body_, proportions), crouch_amount_, prone_amount_);
-    if (!WorldCollision{continent}.can_stand(position(), body.half_width, body.height))
+    if (!WorldCollision{continent, {}, {}, terrain_}.can_stand(position(), body.half_width,
+                                                               body.height))
         return false;
     proportions_ = proportions;
     return true;
@@ -723,6 +732,13 @@ std::uint64_t Character::hit_sequence() const
     return hit_sequence_;
 }
 
+std::optional<bool> Character::take_shovel_stroke()
+{
+    if (!attack_sweep_ || !shovel_fill_ || dead())
+        return std::nullopt;
+    return std::exchange(shovel_fill_, std::nullopt);
+}
+
 std::optional<glm::vec2> Character::attack_x_bounds() const
 {
     if (!attack_sweep_ || dead())
@@ -739,6 +755,8 @@ void Character::resolve_attack(std::span<Character *const> targets, Continent co
                                std::span<Tree> trees, std::span<OreNode> ore_nodes)
 {
     auto const pending = std::exchange(attack_sweep_, std::nullopt);
+    if (main_hand_ && main_hand_->definition().action() == WeaponAction::DigTerrain)
+        return;
     if (!pending || dead())
         return;
     auto const &sweep = *pending;
@@ -766,7 +784,7 @@ void Character::resolve_attack(std::span<Character *const> targets, Continent co
         1.0F, std::ceil(std::max(angle / sweep_sample_degrees, travel / sweep_sample_metres))));
     float const radius = blade_radius + (travel + attack_property_.range * glm::radians(angle)) /
                                             (2.0F * static_cast<float>(steps));
-    WorldCollision const collision{continent, trees, ore_nodes};
+    WorldCollision const collision{continent, trees, ore_nodes, terrain_};
     for (std::size_t step = 0; step <= steps; ++step) {
         float const progress = static_cast<float>(step) / static_cast<float>(steps);
         float const time = glm::mix(start, finish, progress);

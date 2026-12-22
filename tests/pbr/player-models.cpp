@@ -366,6 +366,7 @@ void player_models_test(lc1::Device const &device)
     for (auto const name :
          {"factions", "equipments", "weapons", "parties", "characters", "session", "continent"})
         std::filesystem::remove(slot / (std::string{name} + ".yaml"));
+    std::filesystem::remove(slot / "terrain.bin");
     std::filesystem::remove(slot);
 }
 } // namespace tests::pbr

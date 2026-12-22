@@ -17,7 +17,7 @@ FrameResources::FrameResources(RayQueryScene ray_scene, std::unique_ptr<Descript
 {
 }
 
-void FrameResources::upload_uniforms(FrameScene const &scene)
+void FrameResources::upload_uniforms(Device const &device, FrameScene const &scene)
 {
     CameraData const camera{
         .view = scene.camera.view_matrix(),
@@ -33,10 +33,41 @@ void FrameResources::upload_uniforms(FrameScene const &scene)
     std::ranges::copy(scene.lights, lights.lights.begin());
     lights_buffer.upload(std::as_bytes(std::span{&lights, 1}));
 
+    std::size_t water_index = 0;
     for (std::size_t i = 0; i < scene.draws.size(); ++i) {
         auto const &model = scene.draws[i].model_matrix;
-        ObjectData const object{.model = model,
-                                .normal_transform = glm::transpose(glm::inverse(model))};
+        ObjectData object{.model = model, .normal_transform = glm::transpose(glm::inverse(model))};
+        auto const &draw = scene.draws[i];
+        if (auto const &water = draw.water; water.grid && !draw.outside_view) {
+            auto bytes = std::as_bytes(std::span{water.grid->samples});
+            // Each slot owns its mapped buffers until its fence signals. Layers
+            // of a chunk share the same column data.
+            if (!water_index || water_buffers[water_index - 1].uploaded != water.grid) {
+                auto allocate = [&] {
+                    return GpuBuffer{device, bytes.size(),
+                                     vk::BufferUsageFlagBits2::eShaderDeviceAddress |
+                                         vk::BufferUsageFlagBits2::eStorageBuffer,
+                                     vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
+                                         vma::AllocationCreateFlagBits::eMapped};
+                };
+                if (water_index == water_buffers.size())
+                    water_buffers.push_back({allocate(), {}});
+                auto &slot = water_buffers[water_index++];
+                if (slot.uploaded != water.grid) {
+                    if (slot.buffer.size() < bytes.size())
+                        slot.buffer = allocate();
+                    slot.buffer.upload(bytes);
+                    slot.uploaded = water.grid;
+                }
+            }
+            object.water_address = water_buffers[water_index - 1].buffer.device_address();
+            object.water_pitch = WaterGrid::pitch;
+            object.water_layers =
+                static_cast<std::uint32_t>(water.grid->samples.size() / WaterGrid::stride);
+            object.water_layer = water.layer;
+            object.water_blend = water.blend;
+            object.water_time = water.time;
+        }
         object_buffers[i].upload(std::as_bytes(std::span{&object, 1}));
     }
 }

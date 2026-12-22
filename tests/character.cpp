@@ -213,17 +213,12 @@ void height_and_support()
     data.tiles = std::vector(4, std::vector<lc1::TileData>(4));
     data.spawn = {0.0F, 0.0F, 0.0F};
     data.blocks.clear();
-    data.height_samples.assign(5, std::vector<float>(5, 0.0F));
-    for (std::size_t z = 0; z < data.height_samples.size(); ++z) {
-        for (std::size_t x = 0; x < data.height_samples[z].size(); ++x) {
-            float const world_x = data.origin.x + static_cast<float>(x) * data.tile_size;
-            data.height_samples[z][x] = std::clamp((world_x - 0.0F) * 0.25F, 0.0F, 4.0F);
-        }
-    }
+    // A quadratic hillside, starting at x=0 and rising to 8 m at x=16.
+    data.hills = {{{16, 0}, 16, 8}};
     lc1::Continent const world{std::move(data)};
 
-    auto const slope = world.terrain_sample({8.0F, 0.0F});
-    check(slope && near(slope->height, 2.0F), "terrain height is bilinearly interpolated");
+    auto const slope = world.exterior({8.0F, 0.0F});
+    check(slope && near(slope->height, 2.0F), "terrain surface follows the authored hill");
     check(slope->normal.y < 0.999F && slope->normal.x < 0.0F,
           "terrain normal points uphill from the rising slope");
 

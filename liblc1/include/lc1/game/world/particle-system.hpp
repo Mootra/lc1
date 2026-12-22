@@ -79,6 +79,9 @@ class ParticleSystem {
     explicit ParticleSystem(ParticleEffects effects) : effects_(effects) {}
 
     void begin_frame(float delta_seconds);
+    void spring(glm::vec3 position);
+    void rapids(std::span<glm::vec3 const> points, glm::vec3 observer);
+    void rain(glm::vec3 position, Continent const &continent);
     scene::Light emit_torch(TorchEmitter &emitter, std::uint32_t keyid, glm::mat4 const &transform);
     void submit(scene::Scene &scene, std::span<EffectPlacement const> placements);
 

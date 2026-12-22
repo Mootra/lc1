@@ -71,6 +71,10 @@ SerializedWorld GameWorld::snapshot() const
         .weapons = {},
         .parties = {},
         .characters = {}};
+    world.session.terrain = terrain_.records();
+    world.session.ruins = terrain_.ruins();
+    if (!hydrology_.pristine())
+        world.session.water = hydrology_.save();
     world.session.trees = trees_;
     world.session.ore_nodes = ore_nodes_;
     world.session.dropped_items = dropped_items_;

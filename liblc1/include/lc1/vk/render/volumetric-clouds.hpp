@@ -7,7 +7,6 @@
 #include <glm/glm.hpp>
 
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -120,7 +119,6 @@ class VolumetricCloudRenderer {
     GraphicsShaders composite_shaders_;
     // Wind time origin. Cloud motion is a function of elapsed wall time, not of the
     // frame count, so the layer moves at the configured metres per second.
-    std::chrono::steady_clock::time_point origin_;
 };
 
 } // namespace lc1

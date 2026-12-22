@@ -54,6 +54,9 @@ class GameSimulation {
     // One tick behind simulation; all presentation consumers share this sampled pose.
     WorldSnapshot presentation_snapshot() const;
     std::future<SerializedWorld> save_data();
+    void edit_terrain(TerrainEdit edit);
+    // The session supplies its configured clock origin once, then only rate changes.
+    void set_time_rate(float rate, std::optional<double> initial_hour = {});
     Continent const &continent() const;
 
     bool debug_showcase() const { return debug_showcase_; }
@@ -82,10 +85,15 @@ class GameSimulation {
     std::multimap<PlayerId, DropRequest> drop_requests_;
     std::map<PlayerId, CharacterId> transfer_requests_;
     std::uint64_t tick_ = 0;
+    double initial_hour_ = 9;
+    float time_rate_ = 1;
+    std::vector<TerrainEdit> terrain_edits_;
     std::vector<std::promise<SerializedWorld>> save_requests_;
     std::shared_ptr<WorldSnapshot const> snapshot_;
     std::shared_ptr<WorldSnapshot const> previous_snapshot_;
-    std::chrono::steady_clock::time_point snapshot_time_;
+    using Deadline =
+        std::chrono::time_point<std::chrono::steady_clock, std::chrono::duration<double>>;
+    Deadline next_tick_{};
     std::exception_ptr failure_;
     // Last: all state is initialized before the worker starts, and joined before teardown.
     std::jthread thread_;

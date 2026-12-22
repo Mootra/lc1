@@ -1,4 +1,5 @@
 #include "lc1/game/continent/continent.hpp"
+#include "lc1/game/terrain/terrain.hpp"
 
 #include "lc1/error.hpp"
 #include "lc1/game/physics/world-collision.hpp"
@@ -127,19 +128,41 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
                 throw Error("continent tile references an unknown region");
         }
     }
-    if (!data_.height_samples.empty()) {
-        if (data_.height_samples.size() != rows() + 1)
-            throw Error("continent height samples must have one more row than the tile grid");
-        for (auto const &row : data_.height_samples) {
-            if (row.size() != columns() + 1)
-                throw Error(
-                    "continent height samples must have one more column than the tile grid");
-            for (float const height : row) {
-                if (!std::isfinite(height))
-                    throw Error("continent height samples must be finite");
-            }
+    if (!data_.pilgrim_path.empty()) {
+        auto const a = data_.pilgrim_path.front();
+        trail_bounds_.min = trail_bounds_.max = glm::vec2{a.x, a.z};
+        for (std::size_t i = 0; i < data_.pilgrim_path.size(); ++i) {
+            auto const p = data_.pilgrim_path[i];
+            glm::vec2 const point{p.x, p.z};
+            if (!finite(p) ||
+                (i && p.x == data_.pilgrim_path[i - 1].x && p.z == data_.pilgrim_path[i - 1].z))
+                throw Error("invalid trail vertex {}", i);
+            trail_bounds_.min = glm::min(trail_bounds_.min, point - 8.F);
+            trail_bounds_.max = glm::max(trail_bounds_.max, point + 8.F);
         }
     }
+    if (!(data_.minimum_support > 0 && data_.minimum_support <= 1))
+        throw Error("invalid foundation support threshold");
+    for (auto const &f : data_.foundations)
+        if (!valid(f.bounds) || !std::isfinite(f.bottom))
+            throw Error("invalid building foundation");
+    for (auto const &r : data_.rivers)
+        if (!finite(r.from) || !finite(r.to) || r.from == r.to || !std::isfinite(r.radius) ||
+            !std::isfinite(r.depth) || r.radius <= 0 || r.depth <= 0 || !finite(r.elevations) ||
+            r.elevations.x < r.elevations.y || !std::isfinite(r.spring_flow) || r.spring_flow < 0 ||
+            glm::any(glm::lessThan(r.from, bounds().min)) ||
+            glm::any(glm::greaterThanEqual(r.from, bounds().max)))
+            throw Error("invalid river");
+    for (auto const &tunnel : data_.tunnels)
+        if (!finite(tunnel.from) || !finite(tunnel.to) || !std::isfinite(tunnel.radius) ||
+            tunnel.radius <= 0)
+            throw Error("invalid terrain tunnel");
+    for (auto const &hill : data_.hills)
+        if (!finite(hill.center) || !std::isfinite(hill.radius) || hill.radius <= 0 ||
+            !std::isfinite(hill.peak) || hill.peak <= 0 || (hill.end && !finite(*hill.end)) ||
+            !(hill.crest >= 0 && hill.crest < hill.radius) ||
+            !(hill.ruggedness >= 0 && hill.ruggedness <= 1))
+            throw Error("invalid terrain hill");
     if (!valid(bounds()) || !finite(data_.spawn))
         throw Error("invalid continent bounds or spawn");
     auto const spawn_height = ground_height({data_.spawn.x, data_.spawn.z});
@@ -153,13 +176,28 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
         if (!valid(patch.bounds))
             throw Error("invalid continent ground patch");
     }
-    for (auto const &block : data_.blocks) {
-        if (!finite(block.min) || !finite(block.max) ||
+    for (std::size_t index = 0; index < data_.blocks.size(); ++index) {
+        auto const &block = data_.blocks[index];
+        if (block.building > data_.foundations.size() || !finite(block.min) || !finite(block.max) ||
             glm::any(glm::greaterThanEqual(block.min, block.max)))
             throw Error("invalid continent block");
         if (block.shape < BlockShape::Box || block.shape > BlockShape::CylinderZ ||
             (block.shape != BlockShape::Box && block.walkable_top))
             throw Error("invalid continent block shape or walkable shaped block");
+        if (!block.solid && !block.walkable_top)
+            continue;
+        collision_blocks_.push_back(index);
+        // Include neighbouring tiles so a short sweep needs just one ordered list.
+        auto tile = [&](glm::vec3 point) {
+            return glm::ivec2(
+                glm::clamp(glm::floor((glm::vec2{point.x, point.z} - data_.origin) / tile_size()),
+                           glm::vec2{0}, glm::vec2{columns() - 1, rows() - 1}));
+        };
+        auto const first = glm::max(tile(block.min) - 1, glm::ivec2{0});
+        auto const last = glm::min(tile(block.max) + 1, glm::ivec2{columns() - 1, rows() - 1});
+        for (int z = first.y; z <= last.y; ++z)
+            for (int x = first.x; x <= last.x; ++x)
+                blocks_by_tile_[z * columns() + x].push_back(index);
     }
     for (auto const &place : data_.locations) {
         if (!valid(place.bounds) || glm::any(glm::lessThan(place.bounds.min, bounds().min)) ||
@@ -188,7 +226,8 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
         for (std::size_t i = 0; i < path.points.size(); ++i) {
             auto const point = path.points[i];
             if (!WorldCollision{*this}.can_stand({point.x, 0, point.y}, half_width, 1.8F))
-                throw Error("road leaves passable ground: {}", path.name);
+                throw Error("road leaves passable ground: {} at ({}, {})", path.name, point.x,
+                            point.y);
             if (i == 0)
                 continue;
             glm::vec2 const delta = point - path.points[i - 1];
@@ -198,7 +237,8 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
             auto const reached =
                 WorldCollision{*this}.move({previous.x, 0, previous.y}, delta, half_width, 1.8F);
             if (glm::distance(glm::vec2{reached.x, reached.z}, point) > 0.001F)
-                throw Error("road crosses an obstacle: {}", path.name);
+                throw Error("road crosses an obstacle: {} at ({}, {})", path.name, reached.x,
+                            reached.z);
         }
     }
 }
@@ -280,32 +320,55 @@ std::optional<TileData> Continent::tile_at(glm::vec2 position) const
     return data_.tiles[z][x];
 }
 
-std::optional<GroundSample> Continent::terrain_sample(glm::vec2 position) const
+bool Continent::touches_trail(GroundBounds area) const
+{
+    return !data_.pilgrim_path.empty() &&
+           glm::all(glm::greaterThanEqual(area.max, trail_bounds_.min)) &&
+           glm::all(glm::lessThanEqual(area.min, trail_bounds_.max));
+}
+
+glm::vec4 Continent::trail_sample(glm::vec2 point) const
+{
+    glm::vec4 best{0, 0, 0, 8};
+    if (!touches_trail({point, point}))
+        return best;
+    for (std::size_t i = 1; i < data_.pilgrim_path.size(); ++i) {
+        auto const a = data_.pilgrim_path[i - 1], b = data_.pilgrim_path[i];
+        if (point.x < std::min(a.x, b.x) - best.w || point.x > std::max(a.x, b.x) + best.w ||
+            point.y < std::min(a.z, b.z) - best.w || point.y > std::max(a.z, b.z) + best.w)
+            continue;
+        glm::vec2 const delta{b.x - a.x, b.z - a.z};
+        auto const offset = point - glm::vec2{a.x, a.z};
+        float const t = std::clamp(glm::dot(offset, delta) / glm::dot(delta, delta), 0.F, 1.F);
+        float const d = glm::length(offset - delta * t);
+        if (d < best.w)
+            best = {glm::mix(a, b, t), d};
+    }
+    return best;
+}
+
+bool Continent::touches_river(GroundBounds area) const
+{
+    return std::ranges::any_of(data_.rivers, [&](auto const &r) {
+        return std::max(r.from.x, r.to.x) + r.radius > area.min.x &&
+               std::min(r.from.x, r.to.x) - r.radius < area.max.x &&
+               std::max(r.from.y, r.to.y) + r.radius > area.min.y &&
+               std::min(r.from.y, r.to.y) - r.radius < area.max.y;
+    });
+}
+
+std::optional<GroundSample> Continent::exterior(glm::vec2 position) const
 {
     GroundBounds const area = bounds();
     if (!finite(position) || glm::any(glm::lessThan(position, area.min)) ||
         glm::any(glm::greaterThan(position, area.max)))
         return std::nullopt;
 
-    if (data_.height_samples.empty())
-        return GroundSample{};
-
-    glm::vec2 const grid = (position - area.min) / tile_size();
-    auto const x = std::min(static_cast<std::size_t>(grid.x), columns() - 1);
-    auto const z = std::min(static_cast<std::size_t>(grid.y), rows() - 1);
-    float const fx = grid.x - static_cast<float>(x);
-    float const fz = grid.y - static_cast<float>(z);
-
-    float const h00 = data_.height_samples[z][x];
-    float const h10 = data_.height_samples[z][x + 1];
-    float const h01 = data_.height_samples[z + 1][x];
-    float const h11 = data_.height_samples[z + 1][x + 1];
-    float const height = glm::mix(glm::mix(h00, h10, fx), glm::mix(h01, h11, fx), fz);
-
-    // Heights are stored at cell corners, so the slope is constant inside a cell.
-    float const dx = ((h10 - h00) * (1.0F - fz) + (h11 - h01) * fz) / tile_size();
-    float const dz = ((h01 - h00) * (1.0F - fx) + (h11 - h10) * fx) / tile_size();
-    return GroundSample{.height = height, .normal = terrain_normal(dx, dz)};
+    float const height = Terrain::relief(*this, position);
+    float const h = Terrain::spacing;
+    float const dx = (Terrain::relief(*this, position + glm::vec2(h, 0)) - height) / h;
+    float const dz = (Terrain::relief(*this, position + glm::vec2(0, h)) - height) / h;
+    return GroundSample{height, terrain_normal(dx, dz)};
 }
 
 std::optional<float> Continent::ground_height(glm::vec2 position) const
@@ -313,7 +376,7 @@ std::optional<float> Continent::ground_height(glm::vec2 position) const
     auto const area = region_at(position);
     if (!area || !area->walkable())
         return std::nullopt;
-    auto const sample = terrain_sample(position);
+    auto const sample = exterior(position);
     return sample ? std::optional<float>{sample->height} : std::nullopt;
 }
 
@@ -364,6 +427,20 @@ std::span<GroundPatch const> Continent::patches() const
 std::span<ContinentBlock const> Continent::blocks() const
 {
     return data_.blocks;
+}
+
+std::span<std::size_t const> Continent::collision_candidates(glm::vec2 center, float radius) const
+{
+    if (radius > tile_size() * 0.5F || glm::any(glm::lessThan(center, data_.origin)) ||
+        glm::any(glm::greaterThanEqual(center, bounds().max)))
+        return collision_blocks_;
+    auto const cell = glm::floor((center - data_.origin) / tile_size());
+    auto const index = std::min(static_cast<std::size_t>(cell.y), rows() - 1) * columns() +
+                       std::min(static_cast<std::size_t>(cell.x), columns() - 1);
+    auto const it = blocks_by_tile_.find(index);
+    if (it == blocks_by_tile_.end())
+        return {};
+    return it->second;
 }
 
 std::span<Region const> Continent::regions() const

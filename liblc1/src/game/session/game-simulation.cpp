@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <utility>
 
 namespace lc1 {
@@ -20,9 +21,34 @@ GameSimulation::GameSimulation(Save const &save, std::filesystem::path const &di
 {
     for (auto const &[id, _] : world_.players())
         inputs_.emplace(id, PlayerInput{});
+    next_tick_ = std::chrono::steady_clock::now() + std::chrono::duration<double>{1.0 / tick_rate};
     thread_ = std::jthread([this](std::stop_token stop) { run(stop); });
     spdlog::info("[simulation] started tick_rate={} players={}", tick_rate,
                  world_.players().size());
+}
+
+void GameSimulation::set_time_rate(float rate, std::optional<double> initial_hour)
+{
+    {
+        std::scoped_lock lock{mutex_};
+        if (initial_hour)
+            initial_hour_ = *initial_hour;
+        // Keep a partially elapsed step. An overloaded fast-forward must not keep
+        // running at full speed after the user returns to normal speed.
+        Deadline const now = std::chrono::steady_clock::now();
+        next_tick_ =
+            now + (std::max(next_tick_, now) - now) * (static_cast<double>(time_rate_) / rate);
+        time_rate_ = rate;
+    }
+    wake_.notify_one();
+}
+
+void GameSimulation::edit_terrain(TerrainEdit edit)
+{
+    std::scoped_lock lock{mutex_};
+    if (failure_)
+        std::rethrow_exception(failure_);
+    terrain_edits_.push_back(edit);
 }
 
 GameSimulation::~GameSimulation()
@@ -88,6 +114,7 @@ InputStamp GameSimulation::submit(PlayerId id, PlayerControls input,
         input.toggle_prone ^= previous.toggle_prone;
         input.jump |= previous.jump;
         input.swing_weapon |= previous.swing_weapon;
+        input.fill_soil |= previous.fill_soil;
         input.release_attack |= previous.release_attack;
         input.nod |= previous.nod;
         input.interact |= previous.interact;
@@ -122,17 +149,18 @@ WorldSnapshot GameSimulation::presentation_snapshot() const
 {
     std::shared_ptr<WorldSnapshot const> previous;
     std::shared_ptr<WorldSnapshot const> current;
-    std::chrono::steady_clock::time_point time;
+    float alpha;
     {
         std::lock_guard lock{mutex_};
         if (failure_)
             std::rethrow_exception(failure_);
         previous = previous_snapshot_;
         current = snapshot_;
-        time = snapshot_time_;
+        std::chrono::duration<double> const remaining =
+            next_tick_ - std::chrono::steady_clock::now();
+        alpha = static_cast<float>(
+            std::clamp(1.0 - remaining.count() * tick_rate * time_rate_, 0.0, 1.0));
     }
-    auto const elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - time);
-    float const alpha = std::clamp(elapsed.count() * tick_rate, 0.0F, 1.0F);
     return interpolate_world(*previous, *current, alpha);
 }
 
@@ -161,22 +189,24 @@ void GameSimulation::run(std::stop_token stop)
 {
     std::vector<std::promise<SerializedWorld>> requests;
     try {
-        using Clock = std::chrono::steady_clock;
-        constexpr std::chrono::duration<double> period{1.0 / tick_rate};
-        auto deadline =
-            std::chrono::time_point_cast<std::chrono::duration<double>>(Clock::now()) + period;
         std::map<PlayerId, PlayerControls> controls;
         std::multimap<PlayerId, EquipmentRequest> equipment;
         std::multimap<PlayerId, DropRequest> drops;
+        std::vector<TerrainEdit> edits;
         std::map<PlayerId, CharacterId> transfers;
         while (!stop.stop_requested()) {
             std::uint64_t tick;
             {
                 std::unique_lock lock{mutex_};
-                wake_.wait_until(lock, stop, deadline, [] { return false; });
+                while (!stop.stop_requested() && std::chrono::steady_clock::now() < next_tick_) {
+                    auto const deadline = next_tick_;
+                    wake_.wait_until(lock, stop, deadline, [&] { return next_tick_ != deadline; });
+                }
                 if (stop.stop_requested())
                     break;
                 tick = ++tick_;
+                world_.set_local_hour(
+                    std::fmod(initial_hour_ + double(tick) / (tick_rate * 60.), 24.));
                 controls.clear();
                 for (auto &[id, slot] : inputs_) {
                     if (slot.pending) {
@@ -186,6 +216,8 @@ void GameSimulation::run(std::stop_token stop)
                     }
                 }
                 requests.swap(save_requests_);
+                edits.clear();
+                edits.swap(terrain_edits_);
                 equipment.swap(equipment_requests_);
                 drops.swap(drop_requests_);
                 transfers.clear();
@@ -193,11 +225,14 @@ void GameSimulation::run(std::stop_token stop)
             }
             for (auto const &[id, target] : transfers)
                 world_.transfer_control(id, target);
+            for (auto const &edit : edits)
+                world_.edit_terrain(edit);
             world_.update(step_seconds, controls, equipment, drops);
             equipment.clear();
             drops.clear();
             auto state = capture_world(world_);
             state.tick = tick;
+            state.simulation_seconds = static_cast<double>(tick) / tick_rate;
             for (auto const &[id, slot] : inputs_) {
                 auto &player = state.players.at(id);
                 player.input_sequence = slot.applied.sequence;
@@ -208,7 +243,8 @@ void GameSimulation::run(std::stop_token stop)
                 std::lock_guard lock{mutex_};
                 previous_snapshot_ = std::move(snapshot_);
                 snapshot_ = std::move(published);
-                snapshot_time_ = std::chrono::time_point_cast<Clock::duration>(deadline);
+                // Advance from the planned deadline, never from completion time.
+                next_tick_ += std::chrono::duration<double>{1.0 / (tick_rate * time_rate_)};
             }
             if (!requests.empty()) {
                 auto const saved = world_.snapshot();
@@ -218,9 +254,6 @@ void GameSimulation::run(std::stop_token stop)
                               requests.size(), saved.characters.size());
                 requests.clear();
             }
-            // Advance the original deadline: a delayed worker catches up without changing
-            // the timestep or discarding simulation time. Rendering never waits for it.
-            deadline += period;
         }
     }
     catch (...) {

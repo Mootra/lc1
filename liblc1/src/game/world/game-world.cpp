@@ -54,11 +54,15 @@ void GameWorld::load(Save const &save)
     std::map<std::uint32_t, std::string> patrols;
     for (auto const &binding : save.ambient_patrols()) {
         auto const &record = save.characters().at(binding.character);
-        patrol_controllers.emplace(binding.character, demo::make_ambient_controller(
-                                                          continent_, binding.route, dialogs_,
-                                                          lookup, {record.x, record.y, record.z}));
+        patrol_controllers.emplace(
+            binding.character,
+            demo::make_ambient_controller(continent_, binding.route, dialogs_, lookup,
+                                          {record.x, record.y, record.z}, local_hour_));
         patrols.emplace(binding.character, binding.route);
     }
+    terrain_ = save.terrain();
+    terrain_.restore_ruins(continent_, save.ruins());
+    hydrology_.load(continent_, terrain_, save.water());
     ambient_patrols_ = std::move(patrols);
     // Release participant and roster borrows before destroying their owners.
     dialogs_.reset();
@@ -167,6 +171,9 @@ void GameWorld::build_world(Save const &save)
         case WeaponAction::RangedAttack:
             weapon = std::make_unique<RangedWeapon>(record.keyid, property, record.model.value());
             break;
+        case WeaponAction::DigTerrain:
+            weapon = std::make_unique<Shovel>(record.keyid, property, record.model.value());
+            break;
         case WeaponAction::MineOre:
             weapon = std::make_unique<Pickaxe>(record.keyid, property, record.model.value());
             break;
@@ -216,7 +223,7 @@ void GameWorld::build_world(Save const &save)
         auto character = std::make_unique<Character>(
             continent_, pose, std::move(config), record.body.value(),
             CharacterMotionSettings{.jump_height = record.jump_height.value()},
-            record.crouch_amount.value(), record.proportions.value());
+            record.crouch_amount.value(), record.proportions.value(), &terrain_);
         character->set_look_angles(record.look_yaw, record.look_pitch);
         character->set_flashlight_on(record.flashlight_on.value());
         character->bag() = game::Bag{record.bag_capacity};
@@ -249,7 +256,9 @@ Character &GameWorld::spawn_npc(std::uint32_t party_id, CharacterInit config, sc
         throw Error("character keyid {} was already removed from this world", config.keyid);
     config.party = &party;
     resolve_character_motion(config, animation_metadata_);
-    auto character = std::make_unique<Character>(continent_, pose, std::move(config));
+    auto character = std::make_unique<Character>(continent_, pose, std::move(config),
+                                                 CharacterBody{}, CharacterMotionSettings{}, 0,
+                                                 CharacterProportions{}, &terrain_);
     auto &npc = *character;
     auto controller = std::make_unique<IdleAiCharacterController>(
         dialogs_, [this](CharacterId id) -> Character & { return this->character(id); });
@@ -407,6 +416,29 @@ void GameWorld::apply_equipment(Character &actor, EquipmentRequest const &reques
     }
 }
 
+std::vector<ChunkCoord> GameWorld::edit_terrain(TerrainEdit const &edit)
+{
+    auto candidate = terrain_;
+    auto dirty = candidate.edit(continent_, edit);
+    if (dirty.empty())
+        return {};
+    // A cut can also move material into an occupied space through collapse.
+    {
+        WorldCollision const after{continent_, {}, {}, &candidate};
+        WorldCollision const before{continent_, {}, {}, &terrain_};
+        for (auto const *character : character_roster_) {
+            auto const p = character->position();
+            auto const body = character->collision_body();
+            if (!after.can_stand(p, body.half_width, body.height) &&
+                before.can_stand(p, body.half_width, body.height))
+                return {};
+        }
+    }
+    hydrology_.reshape(continent_, candidate, terrain_);
+    terrain_ = std::move(candidate);
+    return dirty;
+}
+
 void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> const &inputs,
                        std::multimap<PlayerId, EquipmentRequest> const &equipment_requests,
                        std::multimap<PlayerId, DropRequest> const &drop_requests)
@@ -454,6 +486,24 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
     std::vector<Character *> attack_candidates;
     for (auto *character : character_roster_)
         if (auto const bounds = character->attack_x_bounds()) {
+            if (auto fill = character->take_shovel_stroke()) {
+                auto const reach = character->point_direction() *
+                                   character->main_hand()->definition().property().range;
+                WorldCollision const collision{continent_, trees_, ore_nodes_, &terrain_};
+                if (auto brush = collision.shovel_stroke(character->eye_position(), reach, *fill)) {
+                    auto &bag = character->bag();
+                    auto const &soil = game::soil;
+                    bool const available =
+                        *fill ? bag.quantity_of(soil.keyid) > 0
+                              : bag.max_weight() - bag.total_weight() >= soil.weight;
+                    if (available && !edit_terrain(*brush).empty()) {
+                        if (*fill)
+                            bag.remove(soil, 1);
+                        else
+                            bag.add(soil, 1);
+                    }
+                }
+            }
             auto const candidates = nearby(bounds->x - max_half_width, bounds->y + max_half_width);
             attack_candidates.assign(candidates.begin(), candidates.end());
             std::ranges::sort(attack_candidates, {}, &Character::id);
@@ -485,7 +535,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
         player.tree_target.reset();
         player.ore_target.reset();
         player.pickup_resource.reset();
-        WorldCollision const collision{continent_, trees_, ore_nodes_};
+        WorldCollision const collision{continent_, trees_, ore_nodes_, &terrain_};
         auto const [drop_first, drop_last] = drop_requests.equal_range(id);
         for (auto request = drop_first; request != drop_last; ++request) {
             auto const &[character, stack] = request->second;
@@ -651,6 +701,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
         input.toggle_prone = false;
         input.jump = false;
         input.swing_weapon = false;
+        input.fill_soil = false;
         input.release_attack = false;
         input.nod = false;
         input.interact = false;
@@ -658,6 +709,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
         input.view.look_delta = {};
         input.view.view_changed = false;
     }
+    hydrology_.update(continent_, terrain_, delta_seconds);
     dialogs_.update(delta_seconds, character_roster_, dialog_players);
 }
 

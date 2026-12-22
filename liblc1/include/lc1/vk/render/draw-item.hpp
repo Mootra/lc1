@@ -1,5 +1,7 @@
 #pragma once
 
+#include "lc1/vk/render/render-data.hpp"
+
 #include "lc1/vertex.hpp"
 #include <array>
 #include <glm/mat4x4.hpp>
@@ -35,6 +37,8 @@ struct DrawItem {
     std::span<std::uint32_t const> skin_indices{};
     GpuMesh const *source_mesh = nullptr;
     bool outside_view = false;
+
+    WaterPlacement water{};
 
     GpuMesh const *geometry_identity() const { return source_mesh ? source_mesh : mesh; }
 };

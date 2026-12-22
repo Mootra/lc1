@@ -19,9 +19,8 @@ std::unique_ptr<AiCharacterController> make_example_controller(Continent const &
                                                                std::span<Character *const> targets,
                                                                glm::vec3 position);
 std::vector<Waypoint> ambient_route(Continent const &continent, std::string_view name);
-std::unique_ptr<AiCharacterController> make_ambient_controller(Continent const &continent,
-                                                               std::string_view route,
-                                                               DialogSystem const &dialogs,
-                                                               CharacterLookup characters,
-                                                               glm::vec3 position);
+std::unique_ptr<AiCharacterController>
+make_ambient_controller(Continent const &continent, std::string_view route,
+                        DialogSystem const &dialogs, CharacterLookup characters, glm::vec3 position,
+                        double const &local_hour);
 } // namespace lc1::demo

@@ -117,6 +117,8 @@ void fixed_rate_and_messages()
     lc1::PlayerControls input;
     input.view.keyboard_enabled = true;
     input.movement = {0, 1};
+    simulation.set_time_rate(0.01F);
+    simulation.set_time_rate(4.F);
     auto const started = connection.submit(input);
     // No render update or further input is needed for simulation progress.
     auto const moving =
@@ -139,6 +141,16 @@ void fixed_rate_and_messages()
     check(initial->player(lc1::PlayerId{1}).pose.position() == initial_position,
           "previously acquired snapshots remain immutable while the worker advances");
 
+    check(moving->simulation_seconds ==
+              static_cast<double>(moving->tick) / lc1::GameSimulation::tick_rate,
+          "accelerated time and physics use the same completed ticks");
+    simulation.set_time_rate(1.F);
+    // Exercise the clock-to-alpha conversion, not just interpolate_world with a supplied alpha.
+    wait_for(simulation, [&](auto const &) {
+        auto const frame = simulation.presentation_snapshot();
+        auto const ticks = frame.simulation_seconds * lc1::GameSimulation::tick_rate;
+        return ticks > frame.tick - 0.9 && ticks < frame.tick - 0.1;
+    });
     auto const stopped = connection.submit({});
     auto const released = wait_for(simulation, [&](auto const &state) {
         return state.players.at(lc1::PlayerId{1}).input_sequence >= stopped.sequence;

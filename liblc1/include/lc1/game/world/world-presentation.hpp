@@ -88,12 +88,12 @@ class WorldPresentation {
 
     GpuFont const font_;
     GpuTexture const white_;
-    ContinentView const continent_view_;
+    ModelResources resources_;
+    ContinentView continent_view_;
     std::optional<demo::ShowcasePresentation> showcase_;
 
     Environment environment_;
     ParticleSystem particles_;
-    ModelResources resources_;
     // Scene instances borrow the assets above. The presentation components below borrow scene
     // entries.
     scene::Scene scene_;
@@ -106,7 +106,7 @@ class WorldPresentation {
     OutputSettings output_;
     std::size_t lighting_mode_ = 0;
     int grass_density_ = 4;
-    std::vector<std::pair<scene::Model *, int>> grass_models_;
+    std::vector<scene::Model *> terrain_models_;
     scene::SceneLight *sun_ = nullptr; // Scene-owned, valid until scene_ is destroyed.
     AudioPresentation audio_;
 };

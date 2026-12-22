@@ -46,6 +46,7 @@ struct GameUiActions {
     std::optional<float> time_rate;
     std::optional<int> grass_density;
     std::optional<float> debug_flight_speed;
+    std::optional<TerrainEdit> terrain_edit;
     std::optional<EquipmentRequest> equipment;
     std::optional<DropRequest> drop;
     std::optional<CharacterId> control_target;
@@ -101,6 +102,10 @@ class GameUi {
     State state_ = State::MainMenu;
     float ui_scale_ = 1.3F;
     float volume_ = 50.0F;
+    float brush_radius_ = 0.75F;
+    float brush_distance_ = 1.5F;
+    float brush_height_ = 0;
+    float brush_power_ = 5;
     std::string save_status_ = "F6: Save game | F9: Load game";
     std::array<char, 129> save_name_{};
     bool save_open_ = false;

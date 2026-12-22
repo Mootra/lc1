@@ -17,6 +17,7 @@ class AudioPresentation {
 
     void update(glm::vec3 position, glm::vec3 forward, glm::vec3 up);
     void set_volume(float volume_percent);
+    void set_time_rate(float rate);
     // Borrowers, including MusicBrowser, must be destroyed before this owner.
     audio::AudioContext const &context() const;
 

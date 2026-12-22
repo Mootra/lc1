@@ -7,6 +7,56 @@
 #include <utility>
 
 namespace tests {
+void shovel_terrain()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    data.weapons.push_back({.keyid = game::shovel.keyid,
+                            .attack = 0,
+                            .range = 2.8F,
+                            .model = {},
+                            .action = WeaponAction::DigTerrain});
+    auto &record = *std::ranges::find(data.characters, data.session.players.front().character,
+                                      &SerializedCharacter::keyid);
+    record.main_hand = game::shovel.keyid;
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
+    auto const id = PlayerId{1};
+    auto stroke = [&](bool fill, glm::vec3 direction) {
+        world.update(
+            0, {{id, {.swing_weapon = !fill, .fill_soil = fill, .point_direction = direction}}});
+        for (int i = 0; i < 125; ++i)
+            world.update(1.F / 60, {});
+    };
+    glm::vec3 const down{0, -1, -0.65F};
+    stroke(true, down);
+    stroke(false, {0, 1, 0});
+    check(world.terrain().empty(), "empty shovel and missed swings leave terrain intact");
+    stroke(false, down);
+    check(!world.terrain().empty() && world.player(id).bag().quantity_of(game::soil.keyid) == 1,
+          "a shovel swing collects soil once");
+    auto const center = world.player(id).eye_position() + down * world.player(id).eye_position().y;
+    auto const grid = glm::ivec3(glm::round(center / Terrain::spacing));
+    for (int x : {-1, 0, 1})
+        check(world.terrain().sample(world.continent(), grid + glm::ivec3{x, -1, 0}).density >= 0,
+              "one scoop excavates a broad floor across adjacent samples");
+    check(world.terrain().sample(world.continent(), grid + glm::ivec3{0, -2, 0}).density < 0,
+          "the scoop has a shallow floor");
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    auto const dug = world.terrain();
+    check(world.player(id).bag().quantity_of(game::soil.keyid) == 1, "soil survives reload");
+    stroke(true, down);
+    check(world.terrain() != dug && world.player(id).bag().quantity_of(game::soil.keyid) == 0,
+          "backfill consumes collected soil");
+    record.bag_capacity = 1;
+    Save::write(slot.directory(), data);
+    world.load(Save{slot.directory()});
+    stroke(false, down);
+    check(world.terrain().empty(), "insufficient capacity prevents excavation");
+}
+
 void iron_production()
 {
     using namespace lc1;

@@ -91,7 +91,6 @@ Continent Continent::make_prototype(std::span<ContinentBlock const> spawn_blocks
                  4,
                  {{0, 112}, {0, 208}, {64, 208}, {112, 224}}},
             },
-        .height_samples = {},
     };
     for (std::size_t z = 0; z < data.tiles.size(); ++z) {
         for (std::size_t x = 0; x < data.tiles[z].size(); ++x) {
@@ -121,16 +120,20 @@ Continent Continent::make_prototype(std::span<ContinentBlock const> spawn_blocks
     block({-180, 0, -444}, {-176, 8, -400}, ContinentSurface::Stone);
     block({-240, 0, -404}, {-214, 8, -400}, ContinentSurface::Stone);
     block({-202, 0, -404}, {-176, 8, -400}, ContinentSurface::Stone);
-    for (float x : {-230.0F, -186.0F})
+    for (float x : {-230.0F, -186.0F}) {
         block({x - 5, 0, -441}, {x + 5, 13, -431}, ContinentSurface::Stone);
+        finish_building(data, data.blocks.size() - 1, {{{x - 5, -441}, {x + 5, -431}}, 0});
+    }
     // Port: warehouse, quay and land-side wooden jetties. Water remains impassable.
     patch({-288, 64}, {-278, 128}, ContinentSurface::Wood);
     for (float z : {72.0F, 116.0F}) {
         patch({-278, z - 3}, {-246, z + 3}, ContinentSurface::Wood);
         block({-286, 0, z - 1}, {-284, 7, z + 1}, ContinentSurface::Wood);
     }
+    auto const warehouse = data.blocks.size();
     block({-272, 0, 68}, {-250, 7, 84}, ContinentSurface::Plaster);
     block({-274, 7, 66}, {-248, 9, 86}, ContinentSurface::Roof);
+    finish_building(data, warehouse, {{{-272, 68}, {-250, 84}}, 0});
     for (float x : {-260.0F, -254.0F, -248.0F})
         block({x, 0, 120}, {x + 4, 3, 124}, ContinentSurface::Wood);
     // Ruined pillars and broken walls leave the entrance and middle open.
@@ -143,8 +146,10 @@ Continent Continent::make_prototype(std::span<ContinentBlock const> spawn_blocks
     block({120, 0, 264}, {134, 2, 267}, ContinentSurface::Stone);
     // Forest campsite: canvas shelters, a fire ring and a supply stack.
     patch({216, 48}, {264, 88}, ContinentSurface::Road);
-    for (float z : {52.0F, 80.0F})
+    for (float z : {52.0F, 80.0F}) {
         block({244, 0, z - 4}, {256, 4, z + 4}, ContinentSurface::Canvas);
+        finish_building(data, data.blocks.size() - 1, {{{244, z - 4}, {256, z + 4}}, 0});
+    }
     block({238, 0, 64}, {242, 0.5F, 68}, ContinentSurface::Stone);
     block({258, 0, 68}, {263, 2, 72}, ContinentSurface::Wood);
 

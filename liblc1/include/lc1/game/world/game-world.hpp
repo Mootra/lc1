@@ -53,6 +53,12 @@ class GameWorld {
     ~GameWorld() = default;
 
     Continent const &continent() const;
+
+    auto const &water() const { return hydrology_.surface(); }
+
+    Terrain const &terrain() const { return terrain_; }
+
+    std::vector<ChunkCoord> edit_terrain(TerrainEdit const &edit);
     bool transfer_control(PlayerId id, CharacterId target);
     Character &character(CharacterId id);
     Character const &character(CharacterId id) const;
@@ -86,6 +92,8 @@ class GameWorld {
     // Invalidates all character/dialog borrows. If rebuilding throws, retry load() before use.
     void load(Save const &save);
 
+    void set_local_hour(double hour) { local_hour_ = hour; }
+
     SerializedWorld snapshot() const;
 
     std::span<Tree const> trees() const;
@@ -108,8 +116,11 @@ class GameWorld {
     Character *character_by_id(std::uint32_t keyid, std::string_view what) const;
     Character *find_interaction_target(Character &actor, std::span<Character *const> nearby) const;
 
+    double local_hour_ = 9;
     AnimationMetadata animation_metadata_;
     Continent continent_;
+    Terrain terrain_;
+    Hydrology hydrology_;
     std::vector<Tree> trees_;
     std::vector<OreNode> ore_nodes_;
     std::vector<DroppedItem> dropped_items_;

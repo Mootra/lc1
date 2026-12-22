@@ -239,6 +239,13 @@ void normal_map_tests(lc1::Device const &device, vk::SampleCountFlagBits samples
         near(disabled[c], baseline[c], "normal scale zero", 1e-6F);
     info.parameters.normal_scale = 1;
     rejects([&] { render(no_tangents, info); }, "normal map requires a valid tangent mesh");
+    // The +Z plane uses world XY, matching the fixture's UV tangent frame.
+    auto const tilted = render(mesh, info).center();
+    info.triplanar_scale = 1;
+    auto const projected = render(no_tangents, info).center();
+    for (int c = 0; c < 3; ++c)
+        near(projected[c], tilted[c], "world projection preserves normal map orientation");
+    info.triplanar_scale = 0;
     info.normal.texture = &wrong_space;
     rejects([&] { lc1::validate_material(info); }, "normal texture must be linear");
     info.normal.texture = &tilt;

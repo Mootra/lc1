@@ -5,6 +5,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
 
 namespace lc1 {
 
@@ -41,15 +43,39 @@ struct CameraData {
     glm::vec4 fog_distances; // Start/end in metres; zw reserved.
 };
 
+// A layer spans the grid plus a one-cell border. Each sample stores the previous
+// and current surface level, current depth and the floor in grid coordinates.
+struct WaterGrid {
+    static constexpr int side = 32;
+    static constexpr int pitch = side + 2;
+    static constexpr int stride = pitch * pitch;
+    std::vector<glm::vec4> samples;
+};
+
+struct WaterPlacement {
+    std::shared_ptr<WaterGrid const> grid{};
+    std::uint32_t layer{};
+    float blend{};
+    float time{};
+};
+
 struct ObjectData {
     glm::mat4 model;
     glm::mat4 normal_transform; // Inverse transpose; padded to match shader matrices.
+    std::uint64_t water_address{};
+    std::uint32_t water_pitch{};
+    std::uint32_t water_layer{};
+    float water_blend{};
+    float water_time{};
+    std::uint32_t water_layers{};
+    std::uint32_t padding{};
 };
 
 static_assert(sizeof(CameraData) == 176 && offsetof(CameraData, position) == 128 &&
               offsetof(CameraData, fog_radiance) == 144 &&
               offsetof(CameraData, fog_distances) == 160);
-static_assert(sizeof(ObjectData) == 128 && offsetof(ObjectData, normal_transform) == 64);
+static_assert(sizeof(ObjectData) == 160 && offsetof(ObjectData, water_address) == 128 &&
+              offsetof(ObjectData, normal_transform) == 64);
 
 constexpr auto max_num_lights = 10U;
 

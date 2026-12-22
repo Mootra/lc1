@@ -3,8 +3,17 @@
 当前游戏表现对象直接构造并持有资源，其成员 `ModelResources` 按资源定义和纹理路径缓存资源；见[模块依赖图](module-dependencies.md)。音频资源由 WorldPresentation 内的 AudioPresentation 持有，Soundscape 只描述逻辑声音；生命周期见[代码边界](code-layout.md#本地会话的职责)。
 本页规定资源接口的所有权与卸载约束，应用成员顺序见[代码边界](code-layout.md#生命周期与资源)。
 
+- `ContinentView` 在加载时准备首批地形。后续 streaming 由 worker 生成 geometry、分配 Buffer 并用独立 command pool 录制 copy。
+  只有渲染线程向 graphics queue 提交。提交后即可替换 Scene 实例，同一队列上的 copy barrier 保证后续绘制能读到新数据。
+  每次最多一批上传在途。旧地面、草丛、staging 和 command pool 保留到该批 fence 完成，帧内只轮询，析构时等待未完成的上传和后台任务。
+  加载范围与编辑规则见[大陆设计](continent.md#可编辑地形)。
+- 会话装配时，`ModelResources` 按 `ModelAssetConfig` 去重，最多并行导入四份外部角色模型。
+  后台任务持有配置、路径和体型副本。渲染线程按角色装配顺序接收 CPU 数据、加载外部材质贴图并上传 GPU。
+  `[model] imported` 记录后台导入时间，`[model] ready` 记录渲染线程等待和装配耗时，两者可能重叠。
+- `TreePresentation` 根据当前砍伐阶段选择站立、倒下或树桩模型，只在去枝后加载尚未分离的树段。
+  首次使用时同步加载和解析动画与挂点，已加载的 GPU 资产由会话共享，切换阶段只替换对应的 Scene 实例。
 - CPU 资源按类型加载，GPU 资源接收对应的 CPU 数据并完成上传，例如 `GpuTexture` 接收 `Image`、
-  `GpuFont` 接收 `GlyphAtlas`。游戏的 GPU 资源由表现对象在渲染线程构造和持有。
+  `GpuFont` 接收 `GlyphAtlas`。GPU 资源由表现对象持有，除上述地形 streaming 外均在渲染线程构造。
 - 存档与材质配置中的路径按 UTF-8 保存；进入 `std::filesystem` 前统一经 `path_from_utf8()`
   转换，避免 Windows 使用 ANSI 代码页解释中文资源名。
 - 销毁资源前，必须停止使用相关借用，并等待使用它的 GPU 工作完成。RAII 销毁本身不等待 GPU。
@@ -150,8 +159,20 @@ GLB 导入按 primitive 保留 PBR 材质和对应的内嵌贴图，从 `bufferV
 相机偏移、挂点名、动作绑定和 `motion_profile` 属于实例使用的绑定信息，不影响资源共享。
 
 `GameWorld` 在装配角色、生成 NPC 和读取武器动作时共用 `AnimationMetadata`。每次 load 清空 cache。
-外部 glTF 的 clip 时长按模型路径复用。simulation 与完整 import 使用同一套 scene 层级和 animation channel 解析规则，
-读取时跳过纹理解码、mesh 和 skin 构建，只保留时长表。presentation 仍单独读取模型并上传 GPU 资源。
+外部 GLB 的 clip 时长优先从模型旁的 `.glb.clips` 文件读取。该文件记录格式版本、GLB 字节数、
+clip 数量和每个 clip 的名称与时长（秒）。导出器复用引擎的 scene 层级与 animation channel 解析规则。
+文件缺失、比模型旧或输入为 glTF 时，simulation 直接从模型解析时长，跳过纹理解码、mesh 和 skin 构建。
+presentation 仍从原文件读取完整动画和几何。更新 GLB 后应重新导出并一起提交，`--check` 会逐项核对生成结果。
+
+在仓库根目录运行以下命令，可在末尾追加更多 GLB 路径。
+
+```sh
+cmake --build build/linux-x86_64/Release --target lc1_export_animation
+. build/linux-x86_64/Release/generators/conanrun.sh
+build/linux-x86_64/Release/lc1_export_animation runtime/assets/models/rumble/rumble.glb
+build/linux-x86_64/Release/lc1_export_animation --check runtime/assets/models/rumble/rumble.glb
+```
+
 同一路径与相同 `animation_bindings` 复用解析后的 motion profile，角色各自保存播放进度。
 显式 nodes 替换了文件中的层级，使用记录自身的 clips，不按文件路径共享。
 
@@ -180,6 +201,10 @@ GLB 导入按 primitive 保留 PBR 材质和对应的内嵌贴图，从 `bufferV
 CUBICSPLINE、morph 和额外权重组（如 JOINTS_1）明确报错，不产生声称支持这些特性的模型。
 
 ### 骨骼蒙皮
+
+`GpuModel` 按非零权重收集关节局部空间的顶点包围盒。每帧在 CPU skinning 前用当前关节姿态、世界矩阵和相机投影检查这些包围盒。
+只有所有包围盒都在同一个裁剪平面外，才能判定加权后的蒙皮也在视锥外。此时跳过不参与 ray query 的蒙皮计算和顶点上传，
+保留 draw index，未蒙皮的节点仍独立绘制。Shadow 或 DDGI 需要的 caster 保留完整几何。
 
 Scene 按 model entry 缓存最近一次 skinning 的模型空间矩阵与不可变顶点结果。GPU asset identity
 及矩阵完全一致时复用结果；世界平移/旋转不属于 skinning cache key，仍在 draw 的 model matrix 中处理。
@@ -211,6 +236,8 @@ GLB/glTF 支持一个顶点最多四个关节的线性混合蒙皮。加载器�
 
 Scene 的 DrawItem 保存本帧变形顶点的不可变快照。Renderer 在各个 FrameResources 中独立拥有
 动态顶点/索引缓冲、上传暂存和 BLAS，仅在对应帧槽 fence 完成后复用。
+地形加载或实例增减改变 draw 顺序时，当前帧槽优先保留位置未变的绑定，其余按同一 bind mesh 重新分配已有资源。
+同一 bind mesh 的多个实例各自持有变形顶点和 BLAS，姿态数据始终来自当前快照。
 `Skinned geometry` pass 在同一次帧提交中集中上传本帧的变形顶点，在需要 ray query 时再批量构建或更新 BLAS，随后更新 TLAS。
 每个动态 mesh 在各帧槽首次需要 ray query 时以 `ALLOW_UPDATE | PreferFastBuild` 构建 BLAS，之后用 in-place `UPDATE`；
 vertex/index format、顶点数、triangle 数和 index buffer 保持不变，rasterization 与 ray query 使用完整原始几何。
@@ -282,3 +309,12 @@ GPU 目标 `lc1_pbr_tests` 增加共享网格的多节点动画回读，检查�
 静态 mesh 的 BLAS 延迟到首个 ray-query consumer 录制时构建。画质设置关闭所有 ray-query consumer 后，
 动态 vertex 上传继续执行，BLAS/TLAS 不再更新；已有 allocations 保留供重新开启使用。设置与 pass 依赖见
 [RenderGraph](render-graph.md#graphics-settings)。
+
+## 水面资源
+
+`ContinentView` 在加载地形时一并上传一张固定 Grid。全部水面实例借用它，水位变化不创建 Mesh，也不单独提交或等待 graphics queue。
+`Scene` 和 `DrawItem` 共享只读的 `WaterGrid`，保存前后水位、水深和带露天标记的柱底。显示层分块规则见[河流与积水](continent.md#河流与积水)。
+
+`FrameResources` 在自身 fence 完成后复用可见水块的 mapped Buffer。相同数据仍在该位置时跳过上传，容量不足时仅替换当前 slot 的 Buffer。
+`ObjectData` 携带 Buffer device address、层号、行宽、层数、插值进度和波纹时间。普通物体行宽为零，不读取水位数据。
+水面接收光照但不加入 TLAS。visibility pass 保留水下的不透明 receiver，HDR 阶段调用 `frame_uniforms.slang` 计算水面位置、法线和水深。

@@ -37,6 +37,7 @@ struct DiffuseGi {
 // disagree. Scenes that never set it keep the renderer's neutral daylight default.
 struct Sky {
     glm::vec3 color{0.24F, 0.42F, 0.64F};
+    float elapsed_seconds = 0;
 };
 
 // Distance haze in linear HDR space. Geometry inside start remains unchanged.
@@ -82,7 +83,10 @@ class Scene {
     // Value snapshots, with unspecified collection order.
     // Subsequent scene edits cannot change them.
     std::vector<Light> lights() const;
-    std::vector<DrawItem> draws(std::optional<glm::mat4> view_projection = {}) const;
+    // Ray queries need deformed off-camera casters. Raster-only snapshots can
+    // retain their draw indices without materializing invisible skin vertices.
+    std::vector<DrawItem> draws(std::optional<glm::mat4> view_projection = {},
+                                bool ray_queries = true) const;
     // Expanded mesh count, including hidden models.
     std::size_t draw_count() const;
 

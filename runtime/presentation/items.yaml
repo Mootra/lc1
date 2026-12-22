@@ -14,3 +14,6 @@
 - {keyid: 1006, path: "builtin:torch"}
 - {keyid: 1007, path: "builtin:axe"}
 - {keyid: 1008, path: "builtin:pickaxe"}
+
+- {keyid: 8, path: "builtin:soil"}
+- {keyid: 1009, path: "builtin:shovel"}

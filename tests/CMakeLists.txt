@@ -103,13 +103,19 @@ lc1_add_suite(world_map lc1_world_map_tests lc1_game
         identity_and_queries polyline_queries invalid_maps prototype_network
 )
 
+lc1_add_suite(terrain lc1_terrain_tests lc1_game
+    SOURCES terrain.cpp
+    UNIT terrain_edits terrain_materials terrain_surface terrain_backfill tunnel_collision terrain_stability water_cycle dry_excavation spring_source mountain_stream divert_river foundation_failure
+    INTEGRATION terrain_save terrain_generated terrain_simulation cave_traversal ridge_traversal pit_rim landscape_save
+)
+
 lc1_add_suite(continent lc1_continent_tests lc1_game
     SOURCES continent.cpp
     UNIT
         grid_and_terrain collision_and_sliding terrain_collision_candidates
         camera_projection perspective_camera_zoom camera_lock_and_edge_pan
     INTEGRATION
-        player_and_city present_relief scenario_blocks showcase_platform_jump
+        player_and_city present_relief bell_ascent mill_walk scenario_blocks showcase_platform_jump
         switchback_stairs
 )
 
@@ -244,13 +250,13 @@ lc1_add_suite(game_world lc1_game_world_tests lc1_game
         game-world/villager.cpp
     INTEGRATION
         inventory_equipment_and_flashlight iron_helmet_salvage
-        discard_and_pick_up iron_production authored_tree_placements
+        discard_and_pick_up shovel_terrain iron_production authored_tree_placements
         tree_felling_and_processing crouch_checkpoint proportions_checkpoint
         debug_flight_input melee_damage_and_save control_physics_camera_order
         independent_interactions player_party_membership snapshot_lifetime
         dynamic_npc_roster world_and_save reload_world world_applies_control
         player_movement_and_save attack_animation_timing house_patrol_save
-        village_residents scenario_inventory processing_checkpoint
+        village_residents daily_routine scenario_inventory processing_checkpoint
 )
 
 add_test(NAME villager_activity
@@ -371,6 +377,12 @@ if(NOT CMAKE_CROSSCOMPILING)
         EXCLUDE_FROM_ALL temporal-shadows.cpp
     )
     add_dependencies(lc1_temporal_shadow_tests shaders)
+
+    lc1_add_test_executable(lc1_terrain_gpu_tests lc1_game EXCLUDE_FROM_ALL
+        terrain-gpu.cpp pbr/capture.cpp
+    )
+    target_include_directories(lc1_terrain_gpu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_dependencies(lc1_terrain_gpu_tests shaders)
 
     lc1_add_test_executable(lc1_shadow_path_tests lc1_engine
         EXCLUDE_FROM_ALL shadow-paths.cpp

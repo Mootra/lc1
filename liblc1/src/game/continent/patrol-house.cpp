@@ -7,6 +7,7 @@ namespace lc1 {
 
 void add_patrol_house(ContinentData &data)
 {
+    auto const first = data.blocks.size();
     data.labels.push_back({"Patrol House", {27.0F, 3.4F, 34.0F}, 0.5F});
     auto block = [&](glm::vec3 min, glm::vec3 max, ContinentSurface surface,
                      bool walkable = false) {
@@ -74,6 +75,8 @@ void add_patrol_house(ContinentData &data)
     block({33.7F, 4.2F, 29}, {34, 5.1F, 35.7F}, ContinentSurface::Wood);
     block({42.7F, 7.8F, 27}, {43, 8.7F, 33}, ContinentSurface::Wood);
     block({47, 7.8F, 27}, {47.3F, 8.7F, 33}, ContinentSurface::Wood);
+    finish_building(data, first, {{{28, 14}, {50, 42}}, -1});
+    data.labels.back().building = static_cast<std::uint32_t>(data.foundations.size());
 }
 
 std::vector<glm::vec3> patrol_house_route()

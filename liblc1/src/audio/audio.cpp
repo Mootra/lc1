@@ -493,6 +493,15 @@ void Source::set_gain(float gain)
     check_al("alSourcef(AL_GAIN)");
 }
 
+void Source::set_pitch(float rate)
+{
+    require_valid();
+    context_->make_current();
+    clear_al_errors();
+    alSourcef(source_, AL_PITCH, rate);
+    check_al("alSourcef(AL_PITCH)");
+}
+
 void Source::set_reference_distance(float distance)
 {
     require_valid();

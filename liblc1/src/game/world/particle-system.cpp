@@ -1,4 +1,6 @@
 #include "lc1/game/world/particle-system.hpp"
+#include "lc1/game/continent/continent.hpp"
+#include "lc1/game/terrain/terrain.hpp"
 #include "lc1/scene/lights/sphere-light.hpp"
 #include "presentation-yaml.hpp"
 #include <algorithm>
@@ -50,6 +52,62 @@ ParticleEffects ParticleEffects::load(std::filesystem::path const &path)
         throw Error("{}: invalid particle lifetime, width, probability or emission rate",
                     path.string());
     return effects;
+}
+
+void ParticleSystem::rapids(std::span<glm::vec3 const> points, glm::vec3 observer)
+{
+    for (auto p : points) {
+        if (glm::distance(p, observer) > 90.F)
+            continue;
+        auto const random =
+            samples(static_cast<unsigned>(int(p.x * 8)), static_cast<unsigned>(int(p.z * 8)));
+        float const t = glm::fract(flame_time_ * 2.4F + random.x);
+        float const size = 0.11F + random.y * 0.23F;
+        visible_.push_back(
+            {.position = p + glm::vec3{(random.z - .5F) * t * .35F, 0.8F * t - 0.85F * t * t,
+                                       (random.w - .5F) * t * .35F},
+             .size = {size, size * 0.78F},
+             .radiance = {0.55F, 0.81F, 0.9F},
+             .opacity = 0.7F * (1 - t)});
+    }
+}
+
+void ParticleSystem::spring(glm::vec3 position)
+{
+    for (unsigned i = 0; i < 70; ++i) {
+        auto const random = samples(i, 417);
+        float const phase = glm::fract(random.x + flame_time_ * (1.2F + random.y));
+        float const angle = random.z * glm::two_pi<float>();
+        float const radius = (0.07F + phase * 0.45F) * random.w;
+        float const rise = 4 * phase * (1 - phase) * (0.08F + random.y * 0.24F);
+        float const size = 0.035F + random.w * 0.055F;
+        visible_.push_back({.position = position + glm::vec3{radius * std::cos(angle), rise,
+                                                             radius * std::sin(angle)},
+                            .size = {size, size * 1.6F},
+                            .radiance = {0.42F, 0.72F, 0.84F},
+                            .opacity = 0.66F * (1 - phase)});
+    }
+}
+
+void ParticleSystem::rain(glm::vec3 position, Continent const &continent)
+{
+    // Stable world-space cells avoid moving the shower with the camera.
+    auto const center = glm::ivec2(glm::floor(glm::vec2(position.x, position.z)));
+    for (int x = center.x - 12; x <= center.x + 12; ++x)
+        for (int z = center.y - 12; z <= center.y + 12; ++z) {
+            auto const random = samples(static_cast<unsigned>(x) * 7919U + static_cast<unsigned>(z),
+                                        continent.seed());
+            glm::vec3 const p{x + random.x,
+                              position.y + 14.F * glm::fract(random.y - flame_time_) - 2.F,
+                              z + random.z};
+            if (p.y < Terrain::relief(continent, {p.x, p.z}))
+                continue;
+            visible_.push_back({.position = p,
+                                .size = {0.022F, 0.34F},
+                                .radiance = {0.42F, 0.53F, 0.62F},
+                                .opacity = 0.34F,
+                                .rotation = 0.12F});
+        }
 }
 
 void ParticleSystem::begin_frame(float delta_seconds)

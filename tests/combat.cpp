@@ -25,15 +25,16 @@ template <typename F> void rejects(F &&action)
 
 lc1::ContinentData terrain(std::vector<lc1::ContinentBlock> blocks)
 {
-    return {.origin = {-16, -16},
-            .tile_size = 16,
-            .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
-            .spawn = {0, 0, 0},
-            .patches = {},
-            .blocks = std::move(blocks),
-            .locations = {},
-            .roads = {},
-            .height_samples = {}};
+    return {
+        .origin = {-16, -16},
+        .tile_size = 16,
+        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
+        .spawn = {0, 0, 0},
+        .patches = {},
+        .blocks = std::move(blocks),
+        .locations = {},
+        .roads = {},
+    };
 }
 
 lc1::CharacterInit config(std::uint32_t id, lc1::Weapon *weapon = nullptr)

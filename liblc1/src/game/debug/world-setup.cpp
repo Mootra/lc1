@@ -1,7 +1,9 @@
 #include "lc1/game/debug/world-setup.hpp"
 #include "lc1/error.hpp"
+#include "lc1/game/character/character.hpp"
 #include "lc1/game/continent/patrol-house.hpp"
 #include "lc1/game/debug/demo-ai-character-controller.hpp"
+#include <cmath>
 
 #include <map>
 #include <utility>
@@ -79,8 +81,6 @@ std::vector<Waypoint> ambient_route(Continent const &continent, std::string_view
     static std::map<std::string_view, std::vector<Waypoint>> const routes{
         {"village_square",
          {{{-3, 0, 34}, 2}, {{-3, 0, 41}, 1.5F}, {{4, 0, 48}, 2, true}, {{4, 0, 34}, 1.5F}}},
-        {"resident_11", {{{2, 0, 100}, 6}, {{0, 0, 112}, 5}}},
-        {"resident_10", {{{-18, 0, 72}, 10}}},
         {"resident_6", {{{0, 0, 112}, 3}, {{5, 0, 119}, 0}, {{10, 0, 125}, 8}, {{5, 0, 119}, 0}}},
         {"resident_7",
          {{{-13, 0, 110}, 6}, {{-5, 0, 115}, 2}, {{0, 0, 112}, 4}, {{-5, 0, 115}, 0}}},
@@ -96,10 +96,85 @@ std::vector<Waypoint> ambient_route(Continent const &continent, std::string_view
     return route;
 }
 
+namespace {
+// Routes are authored in open courtyards. Conversation and party orders still
+// take priority in AiCharacterController.
+class ResidentController final : public AiCharacterController {
+  public:
+    ResidentController(DialogSystem const &dialogs, CharacterLookup characters,
+                       DailyRoutine const &routine, double const &hour)
+        : AiCharacterController(dialogs, std::move(characters)), routine_(routine), hour_(&hour)
+    {
+    }
+
+    bool patrolling() const override { return autonomous(); }
+
+  private:
+    CharacterIntent decide_behavior(float delta_seconds) override
+    {
+        CharacterIntent intent;
+        auto const &r = routine_;
+        auto const since_dawn = std::fmod(*hour_ - r.start + 24., 24.);
+        bool const home = since_dawn >= 13;
+        bool const meal = since_dawn >= 5 && since_dawn < 6.5;
+        bool const market = r.task != DailyTask::Patrol && since_dawn >= 10.5;
+        auto const target = home                    ? r.home
+                            : meal                  ? r.rest
+                            : market || delivering_ ? r.exchange
+                                                    : r.work;
+        auto const pos = character().position();
+        auto const offset = target - glm::vec2{pos.x, pos.z};
+        if (glm::length(offset) > 0.42F) {
+            intent.move = glm::normalize(offset);
+            intent.face_movement = true;
+            elapsed_ = 0;
+            return intent;
+        }
+        if (home || meal) {
+            delivering_ = false;
+            intent.crouch = meal;
+            return intent;
+        }
+        elapsed_ += delta_seconds;
+        if (r.task == DailyTask::Patrol) {
+            intent.body_direction = glm::vec3{std::sin(elapsed_), 0, std::cos(elapsed_)};
+            if (elapsed_ >= 2.F) {
+                delivering_ = !delivering_;
+                elapsed_ = 0;
+            }
+            return intent;
+        }
+        bool const trading = market || delivering_ || r.task == DailyTask::Trade;
+        auto const facing = trading ? r.rest - r.exchange : r.work - r.exchange;
+        intent.body_direction = glm::vec3{facing.x, 0, facing.y};
+        float const phase = std::fmod(elapsed_, 3.F);
+        intent.crouch = !trading && phase < 1.9F;
+        intent.point = trading && phase > 1.8F;
+        intent.point_direction = *intent.body_direction;
+        intent.nod = trading && phase < delta_seconds;
+        if (!market && elapsed_ >= (delivering_ ? 4.F : trading ? 7.F : 10.F)) {
+            delivering_ = !delivering_;
+            elapsed_ = 0;
+        }
+        return intent;
+    }
+
+    DailyRoutine routine_;
+    double const *hour_; // Non-null, owned by GameWorld for the controller's lifetime.
+    float elapsed_ = 0;
+    bool delivering_ = false;
+};
+} // namespace
+
 std::unique_ptr<AiCharacterController>
 make_ambient_controller(Continent const &continent, std::string_view route,
-                        DialogSystem const &dialogs, CharacterLookup characters, glm::vec3 position)
+                        DialogSystem const &dialogs, CharacterLookup characters, glm::vec3 position,
+                        double const &local_hour)
 {
+    auto const &routines = continent.routines();
+    if (auto it = routines.find(route); it != routines.end())
+        return std::make_unique<ResidentController>(dialogs, std::move(characters), it->second,
+                                                    local_hour);
     return std::make_unique<PatrolAiCharacterController>(
         dialogs, std::move(characters), ambient_route(continent, route),
         route == "village_square" ? 0.55F : 0.35F, position);

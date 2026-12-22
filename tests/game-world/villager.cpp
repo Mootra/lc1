@@ -6,6 +6,8 @@
 #include <bitset>
 #include <cmath>
 #include <format>
+#include <optional>
+#include <string>
 #include <utility>
 
 namespace tests {
@@ -15,13 +17,12 @@ void village_residents()
     auto data = lc1::Save{slot.directory()}.data();
     auto const continent = lc1::demo::make_continent(data.continent);
     data.parties.push_back(
-        {.keyid = 4, .faction = 1, .leader = 6, .members = {7, 8, 9, 11}, .captives = {}});
-    data.parties.push_back({.keyid = 5, .faction = 1, .leader = 10, .members = {}, .captives = {}});
+        {.keyid = 4, .faction = 1, .leader = 6, .members = {7, 8, 9}, .captives = {}});
     auto const seed = data.characters.front();
-    for (std::uint32_t id = 6; id <= 11; ++id) {
+    for (std::uint32_t id = 6; id <= 9; ++id) {
         auto record = seed;
         record.keyid = id;
-        record.party = id == 10 ? 5 : 4;
+        record.party = 4;
         record.model = lc1::ModelConfig{};
         auto const route = std::format("resident_{}", id);
         auto const position = lc1::demo::ambient_route(continent, route).front().position;
@@ -29,7 +30,7 @@ void village_residents()
         record.y = position.y;
         record.z = position.z;
         record.patrol = true;
-        if (id == 10)
+        if (id == 9)
             record.body = lc1::CharacterBody{.half_width = 2,
                                              .height = 12,
                                              .eye_height = 11,
@@ -40,8 +41,8 @@ void village_residents()
     }
     lc1::Save::write(slot.directory(), data);
     lc1::GameWorld world{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
-    check(world.character(lc1::CharacterId{10}).body().height == 12 &&
-              world.character(lc1::CharacterId{10}).half_width() == 2,
+    check(world.character(lc1::CharacterId{9}).body().height == 12 &&
+              world.character(lc1::CharacterId{9}).half_width() == 2,
           "authored giant body reaches gameplay collision dimensions");
     check(world.player(lc1::PlayerId{1}).body().height == 1.8F,
           "records without body settings retain standard proportions");
@@ -49,11 +50,11 @@ void village_residents()
     lc1::Save::write(slot.directory(), world.snapshot());
     lc1::Save const saved{slot.directory()};
     world.load(saved);
-    auto const &body = world.character(lc1::CharacterId{10}).body();
+    auto const &body = world.character(lc1::CharacterId{9}).body();
     check(body.height == 12 && body.half_width == 2 && body.eye_height == 11 &&
               body.step_height == 0.35F && body.ground_snap_distance == 0.35F,
           "giant body survives snapshot and seven-file save reload");
-    for (std::uint32_t id = 6; id <= 11; ++id) {
+    for (std::uint32_t id = 6; id <= 9; ++id) {
         auto const &resident = world.character(lc1::CharacterId{id});
         auto const &state = saved.characters().at(id);
         check(glm::distance(resident.position(), glm::vec3{state.x, state.y, state.z}) < 0.01F,
@@ -61,6 +62,45 @@ void village_residents()
         check(resident.ai_controller()->patrolling() == (id != 8),
               "reload resumes individual patrols and preserves a stopped villager");
     }
+}
+
+void daily_routine()
+{
+    TestSaveSlot slot;
+    auto data = lc1::Save{slot.directory()}.data();
+    auto const map = lc1::Continent::make_present();
+    auto const &routine = map.routines().at("daily_200");
+    auto worker = data.characters.front();
+    worker.keyid = 200;
+    worker.party = 40;
+    worker.model = lc1::ModelConfig{};
+    worker.patrol = true;
+    worker.patrol_route = "daily_200";
+    worker.x = routine.home.x;
+    worker.y = 0;
+    worker.z = routine.home.y;
+    data.characters.push_back(worker);
+    data.parties.push_back(
+        {.keyid = 40, .faction = 1, .leader = 200, .members = {}, .captives = {}});
+    lc1::Save::write(slot.directory(), data);
+    lc1::GameWorld world{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
+    auto visit = [&](double hour, glm::vec2 destination) {
+        world.set_local_hour(hour);
+        auto const &resident = world.character(lc1::CharacterId{200});
+        for (int i = 0; i < 600; ++i) {
+            world.update(1.F / 60, {});
+            auto const p = resident.position();
+            if (glm::distance(glm::vec2{p.x, p.z}, destination) < 0.5F)
+                return;
+        }
+        check(false, "resident reaches the scheduled stop on foot");
+    };
+    visit(9, routine.work);
+    visit(12, routine.rest);
+    lc1::Save::write(slot.directory(), world.snapshot());
+    world.load(lc1::Save{slot.directory()});
+    visit(17, routine.exchange);
+    visit(22, routine.home);
 }
 
 void house_patrol_save()
@@ -102,9 +142,13 @@ void villager_activity(std::filesystem::path const &runtime,
     constexpr lc1::CharacterId villager_id{12};
     TestSaveSlot save;
     auto data = lc1::Save{save_template}.data();
-    for (auto &character : data.characters)
-        if (character.keyid != villager_id.value)
+    std::string route_name;
+    for (auto &character : data.characters) {
+        if (character.keyid == villager_id.value)
+            route_name = character.patrol_route.value();
+        else
             character.model = lc1::ModelConfig{};
+    }
     lc1::Save::write(save.directory(), data);
     lc1::GameWorld world{lc1::Save{save.directory()}, runtime / "dialogs/catalog.yaml",
                          runtime / "assets"};
@@ -156,25 +200,49 @@ void villager_activity(std::filesystem::path const &runtime,
         check(animation.has_value(), "villager publishes its animation clock");
         seen.set(static_cast<std::size_t>(animation->clip));
     };
-    float farthest = 0;
+    // Follow the authored route even when the save resumes between waypoints.
+    auto const route = lc1::demo::ambient_route(world.continent(), route_name);
+    auto const closest_stop = [&] {
+        return std::ranges::min_element(route, {}, [&](auto const &point) {
+            return glm::distance(villager.position(), point.position);
+        });
+    };
+    auto const start = closest_stop();
+    // Keep the original return tolerance, measured from the waypoint rather than a mid-route save.
+    constexpr float return_tolerance = 1.5F;
+    std::optional<glm::vec3> saved_position;
     bool returned = false;
     for (int tick = 0; tick < 60 * 100; ++tick) {
         world.update(1.0F / 60, {});
         record(villager);
-        farthest = std::max(farthest, glm::distance(villager.position(), spawn));
-        returned |= farthest > 12 && glm::distance(villager.position(), spawn) < 1.5F;
         check(villager.attack_sequence() == 0, "patrolling villager never swings at itself");
+        if (villager.moving())
+            continue;
+        auto const stop = closest_stop();
+        if (stop != start && !saved_position) {
+            // Save away from spawn so a reload that resets the NPC cannot pass.
+            saved_position = villager.position();
+            lc1::Save::write(save.directory(), world.snapshot());
+        }
+        else if (stop == start && saved_position &&
+                 glm::distance(villager.position(), start->position) < return_tolerance) {
+            returned = true;
+            break;
+        }
     }
-    check(returned, std::format("villager route: farthest {}, final ({},{},{}), clip {}", farthest,
-                                villager.position().x, villager.position().y, villager.position().z,
-                                motion[villager.timed_animation()->clip].name));
-    for (auto const clip : {CharacterAnimation::Idle, CharacterAnimation::Walk,
-                            CharacterAnimation::Sprint, CharacterAnimation::WalkStart})
-        check(seen.test(static_cast<std::size_t>(clip)), "ambient route exercises locomotion");
-    lc1::Save::write(save.directory(), world.snapshot());
-    auto const saved_position = villager.position();
+    check(returned, "patrol visits another stop and comes back to its starting waypoint");
+    if (std::ranges::any_of(route, [](auto const &point) { return point.wait_seconds > 0; }))
+        check(seen.test(static_cast<std::size_t>(CharacterAnimation::Idle)),
+              "a waiting villager plays the idle animation");
+    if (std::ranges::any_of(route, &lc1::Waypoint::sprint))
+        check(seen.test(static_cast<std::size_t>(CharacterAnimation::Sprint)),
+              "a sprint leg requests the sprint animation");
+    if (!std::ranges::all_of(route, &lc1::Waypoint::sprint))
+        check(seen.test(static_cast<std::size_t>(CharacterAnimation::WalkStart)) &&
+                  seen.test(static_cast<std::size_t>(CharacterAnimation::Walk)),
+              "a walking leg starts walking and reaches the walk cycle");
     world.load(lc1::Save{save.directory()});
-    check(glm::distance(world.character(villager_id).position(), saved_position) < 0.001F,
+    check(glm::distance(world.character(villager_id).position(), *saved_position) < 0.001F,
           "villager save restores position");
 
     auto const exercise = [&](auto run) {

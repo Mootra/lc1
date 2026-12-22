@@ -1,5 +1,7 @@
 #pragma once
 
+#include "lc1/vk/render/render-data.hpp"
+
 #include "lc1/scene/gpu-model.hpp"
 #include "lc1/scene/model-state.hpp"
 
@@ -10,6 +12,7 @@ struct Model {
     GpuModel const *asset = nullptr;
     MaterialInfo const *material = nullptr;
     ModelState state{definition(asset)};
+    WaterPlacement water{};
     glm::mat4 node_world_matrix(std::size_t node) const;
 
   private:

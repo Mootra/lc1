@@ -114,7 +114,7 @@ void PlayerView::update_pointer(float delta_seconds, InputState const &devices,
 
 void PlayerView::update_camera(float delta_seconds, CharacterPose const &player,
                                std::optional<glm::mat4> eye_transform, std::span<Tree const> trees,
-                               std::span<OreNode const> ores)
+                               std::span<OreNode const> ores, Terrain const *terrain)
 {
     switch (mode_) {
     case ViewMode::Oblique:
@@ -124,7 +124,7 @@ void PlayerView::update_camera(float delta_seconds, CharacterPose const &player,
         first_person_camera_.update(camera_, player, eye_transform);
         break;
     case ViewMode::ThirdPerson:
-        third_person_camera_.update(camera_, player, *continent_, trees, ores);
+        third_person_camera_.update(camera_, player, *continent_, trees, ores, terrain);
         break;
     }
 }

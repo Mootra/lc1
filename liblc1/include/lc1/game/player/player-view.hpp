@@ -40,7 +40,8 @@ class PlayerView {
     // Optional animated eye world transform adds mount rotation to gameplay look in first person.
     void update_camera(float delta_seconds, CharacterPose const &player,
                        std::optional<glm::mat4> eye_transform = {},
-                       std::span<Tree const> trees = {}, std::span<OreNode const> ores = {});
+                       std::span<Tree const> trees = {}, std::span<OreNode const> ores = {},
+                       Terrain const *terrain = nullptr);
 
     void set_aspect_ratio(float aspect_ratio);
 

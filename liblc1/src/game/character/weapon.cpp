@@ -54,6 +54,16 @@ void MeleeWeapon::use(Character &user) const
     user.begin_melee_attack(definition().property());
 }
 
+Shovel::Shovel(std::uint32_t keyid, WeaponProperty property, ModelConfig model_config)
+    : Weapon(keyid, property, std::move(model_config), WeaponAction::DigTerrain)
+{
+}
+
+void Shovel::use(Character &user) const
+{
+    user.begin_melee_attack(definition().property());
+}
+
 Pickaxe::Pickaxe(std::uint32_t keyid, WeaponProperty property, ModelConfig model_config)
     : Weapon(keyid, property, std::move(model_config), WeaponAction::MineOre)
 {

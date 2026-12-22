@@ -41,7 +41,6 @@ inline lc1::ContinentData make_world_data()
         .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
         .locations = {},
         .roads = {},
-        .height_samples = {},
     };
 }
 
