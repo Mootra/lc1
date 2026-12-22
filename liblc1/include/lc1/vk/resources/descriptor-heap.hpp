@@ -50,9 +50,11 @@ class ResourceHeap {
     ResourceHeap &operator=(ResourceHeap &&) = delete;
     ~ResourceHeap() = default;
 
-    HeapIndex allocate_image(GpuImage const &image, vk::ImageLayout layout);
+    HeapIndex allocate_image(GpuImage const &image, vk::ImageLayout layout,
+                             vk::DescriptorType type = vk::DescriptorType::eSampledImage);
     // The caller must wait for every GPU use of this slot before overwriting it.
-    void write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout);
+    void write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout,
+                     vk::DescriptorType type = vk::DescriptorType::eSampledImage);
     HeapIndex allocate_buffer(GpuBuffer const &buffer);
     // Borrows a live address returned by getAccelerationStructureAddressKHR.
     HeapIndex allocate_acceleration_structure(vk::DeviceAddress address);
@@ -104,9 +106,11 @@ class DescriptorHeap {
     HeapIndex allocate_sampler(vk::SamplerCreateInfo const &info);
     // The caller must wait for every GPU use of this slot before overwriting it.
     void write_sampler(HeapIndex index, vk::SamplerCreateInfo const &info);
-    HeapIndex allocate_image(GpuImage const &image, vk::ImageLayout layout);
+    HeapIndex allocate_image(GpuImage const &image, vk::ImageLayout layout,
+                             vk::DescriptorType type = vk::DescriptorType::eSampledImage);
     // The caller must wait for every GPU use of this slot before overwriting it.
-    void write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout);
+    void write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout,
+                     vk::DescriptorType type = vk::DescriptorType::eSampledImage);
     HeapIndex allocate_buffer(GpuBuffer const &buffer);
     // Borrows a live address returned by getAccelerationStructureAddressKHR.
     HeapIndex allocate_acceleration_structure(vk::DeviceAddress address);

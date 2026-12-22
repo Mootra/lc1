@@ -18,31 +18,9 @@ include(cmake/CompilerOptions.cmake)
 option(BUILD_TESTING "Build tests" OFF)
 #######################################################
 
-add_subdirectory(third-party)
-
-# All dependencies but VMA-Hpp (see third-party/) come from conan, so the build
-# is identical on Linux and Windows. GLFW must NOT be built with a static Vulkan
-# loader -- see the comment at the bottom of conanfile.py for why nothing here
-# links a loader at all.
-find_package(glfw3 CONFIG REQUIRED)
-find_package(VulkanHeaders CONFIG REQUIRED)
-find_package(glm CONFIG REQUIRED)
-find_package(spdlog CONFIG REQUIRED)
-find_package(stb CONFIG REQUIRED)
-FetchContent_MakeAvailable(vmahpp)
-find_package(tinyobjloader CONFIG REQUIRED)
-find_package(TinyGLTF CONFIG REQUIRED)
-find_package(Ktx CONFIG REQUIRED)
-find_package(mikktspace CONFIG REQUIRED)
-find_package(imgui CONFIG REQUIRED)
-find_package(reflectcpp CONFIG REQUIRED)
-find_package(freetype CONFIG REQUIRED)
-find_package(OpenAL CONFIG REQUIRED)
-find_package(drmp3 CONFIG REQUIRED)
-find_package(drwav CONFIG REQUIRED)
+include(third-party/Dependencies.cmake)
 
 add_subdirectory(shaders)
-
 add_subdirectory(liblc1)
 
 add_executable(lc1_export_animation EXCLUDE_FROM_ALL tools/export-animation.cpp)
@@ -72,6 +50,4 @@ if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_CURRENT_BINARY_DIR)
 endif()
 
 include(CTest)
-if(BUILD_TESTING)
-    add_subdirectory(tests)
-endif()
+add_subdirectory(tests)

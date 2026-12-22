@@ -145,7 +145,7 @@ cd build/linux-x86_64/Debug
   可显式覆盖。Conan 的 `with_validation_layers` 控制验证层的安装。
 - `local_player` 选择[本地玩家绑定](docs/players.md)。`device_filter` 按名称子串筛选 GPU，空字符串匹配所有可用设备。
 - `game_config` 设置资源根目录、[表现配置目录](runtime/client/presentation)（`presentation_root`）和 UI 设置文件。
-- [Server 配置](runtime/server/config.yaml) 选择对话目录、[存档根目录和启动槽位名](docs/save-data.md)以及展示台开关。[simulation.yaml](runtime/server/simulation.yaml) 设置模拟频率和倍速，[gameplay.yaml](runtime/server/gameplay.yaml) 设置世界规则。
+- [Server 配置](runtime/server/config.yaml) 选择对话目录、[存档根目录和启动槽位名](docs/save-data.md)。[simulation.yaml](runtime/server/simulation.yaml) 设置模拟频率和倍速，[gameplay.yaml](runtime/server/gameplay.yaml) 设置世界规则。
 
 ## Windows 构建
 

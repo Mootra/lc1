@@ -24,6 +24,8 @@ struct CharacterSettings {
     float companion_stop_distance = 2.0F;
     float attack_cooldown_seconds = 2.0F;
     float preparation_move_scale = 0.2F;
+    float unarmed_damage = 3.0F;
+    float unarmed_reach = 0.8F;
 };
 
 struct InteractionSettings {

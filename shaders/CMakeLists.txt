@@ -106,6 +106,8 @@ add_slang_shaders(shaders
     ddgi-blend.slang
     ddgi-resolve.slang
     visibility.slang
+    shadow-trace.slang
+    skinning.slang
     tone-map.slang
     temporal-shadows.slang
     spatial-shadows.slang

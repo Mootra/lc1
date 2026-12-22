@@ -109,6 +109,7 @@ void house_patrol_save()
 {
     TestSaveSlot save;
     auto data = lc1::Save{save.directory()}.data();
+    data.continent = {"prototype", 1};
     auto const example = data.session.example;
     for (auto &state : data.characters) {
         if (state.keyid != example)

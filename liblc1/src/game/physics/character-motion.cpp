@@ -73,9 +73,12 @@ void CharacterMotion::update(float delta_seconds, WorldCollision const &collisio
         return;
     }
     // Zero time preserves pending actions. Gameplay has already applied facing changes.
+    // Match the precision of both the incoming tick and step(). Otherwise a 60 Hz
+    // float tick exceeds 1/60 in double and triggers a second collision sweep.
+    double const max_step = static_cast<float>(settings_.max_step_seconds);
     double remaining = delta_seconds;
     while (remaining > 0.0) {
-        double const step_seconds = std::min(remaining, settings_.max_step_seconds);
+        double const step_seconds = std::min(remaining, max_step);
         // Fail explicitly if subtraction cannot represent progress, rather than loop forever.
         if (remaining - step_seconds == remaining)
             throw Error("character motion time exceeds stepping precision");

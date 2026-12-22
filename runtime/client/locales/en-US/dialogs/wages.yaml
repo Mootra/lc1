@@ -1,0 +1,4 @@
+wages:
+  text: Two weeks without pay, {target_name}. Pay me before the next payday or I leave.
+  choices:
+    acknowledge: I understand.

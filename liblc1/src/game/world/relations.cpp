@@ -1,0 +1,287 @@
+#include "lc1/game/physics/world-collision.hpp"
+#include "lc1/game/resources/catalog.hpp"
+#include "lc1/game/world/game-world.hpp"
+#include <algorithm>
+#include <utility>
+
+namespace lc1 {
+namespace {
+bool pair_matches(std::uint32_t a, std::uint32_t b, std::uint32_t x, std::uint32_t y)
+{
+    return (a == x && b == y) || (a == y && b == x);
+}
+} // namespace
+
+FactionRelation Relations::relation(std::uint32_t a, std::uint32_t b) const
+{
+    for (auto r : diplomacy)
+        if (pair_matches(r.first, r.second, a, b))
+            return r;
+    return {a, b};
+}
+
+bool Relations::detained(std::uint32_t id) const
+{
+    return std::ranges::any_of(crimes, [&](auto c) { return c.offender == id && c.sentence > 0; });
+}
+
+bool Relations::wanted(std::uint32_t offender, std::uint32_t faction) const
+{
+    return std::ranges::any_of(crimes, [&](auto c) {
+        return c.offender == offender && c.faction == faction && c.fine > 0;
+    });
+}
+
+bool Relations::dueling(std::uint32_t a, std::uint32_t b) const
+{
+    return std::ranges::any_of(duels,
+                               [&](auto d) { return pair_matches(d.first, d.second, a, b); });
+}
+
+bool Relations::resents(std::uint32_t holder, std::uint32_t target) const
+{
+    return std::ranges::any_of(grudges,
+                               [&](auto g) { return g.holder == holder && g.target == target; });
+}
+
+void GameWorld::change_relation(FactionRelation relation)
+{
+    auto &[a, b, opinion, status] = relation;
+    opinion = std::clamp(opinion, -100, 100);
+    auto &records = relations_.diplomacy;
+    auto it = std::ranges::find_if(records,
+                                   [&](auto r) { return pair_matches(a, b, r.first, r.second); });
+    if (it == records.end())
+        records.push_back(relation);
+    else
+        *it = relation;
+}
+
+bool GameWorld::enforces(Character const &actor, Character const &other) const
+{
+    return std::ranges::contains(relations_.guards, actor.id().value) &&
+           relations_.wanted(other.id().value, actor.party()->faction());
+}
+
+bool GameWorld::raiding(Character const &actor, Character const &other) const
+{
+    auto const a = actor.party()->faction(), b = other.party()->faction();
+    if (a == b || !std::ranges::any_of(relations_.raids, [&](auto r) {
+            return r.raider == actor.id().value && r.faction == b;
+        }))
+        return false;
+    auto const status = relations_.relation(a, b).status;
+    return status != DiplomaticStatus::Alliance && status != DiplomaticStatus::Truce;
+}
+
+bool GameWorld::is_hostile(Character const &observer, Character const &target) const
+{
+    auto const *a = observer.party(), *b = target.party();
+    auto const x = observer.id().value, y = target.id().value;
+    if (x == y || a->has_captive(observer.id()) || b->has_captive(target.id()))
+        return false;
+    if (relations_.dueling(x, y) || relations_.resents(x, y) || enforces(observer, target))
+        return true;
+    if (a == b)
+        return false;
+    if (conflicts_.contains(std::minmax(a->keyid(), b->keyid())) || raiding(observer, target))
+        return true;
+    auto const status = relations_.relation(a->faction(), b->faction()).status;
+    if (status != DiplomaticStatus::Peace)
+        return status == DiplomaticStatus::War;
+    // A direct ally joins a war, but its own allies do not inherit that obligation.
+    for (auto pact : relations_.diplomacy) {
+        if (pact.status != DiplomaticStatus::Alliance)
+            continue;
+        for (auto [member, opponent] : {std::pair{a, b}, std::pair{b, a}}) {
+            auto const f = member->faction();
+            if (f != pact.first && f != pact.second)
+                continue;
+            auto const ally = f == pact.first ? pact.second : pact.first;
+            if (relations_.relation(ally, opponent->faction()).status == DiplomaticStatus::War)
+                return true;
+        }
+    }
+    return false;
+}
+
+void GameWorld::apply_social(Character &actor, SocialRequest request)
+{
+    using enum SocialAction;
+    if (actor.dead() || relations_.detained(actor.id().value) ||
+        actor.party()->has_captive(actor.id()))
+        return;
+    auto const x = actor.id().value, f = actor.party()->faction(), y = request.target;
+    auto const action = request.action;
+    auto &state = relations_;
+    if (action == PayFine) {
+        for (auto &crime : state.crimes)
+            if (crime.offender == x && crime.faction == y && crime.fine &&
+                actor.bag().remove(game::moneta, crime.fine))
+                crime.fine = 0;
+        return;
+    }
+    if (action == Yield) {
+        std::erase_if(state.duels, [&](auto d) { return d.first == x || d.second == x; });
+        return;
+    }
+    if (action == Duel || action == Trade || action == Grudge || action == Forgive) {
+        auto it = characters_.find(y);
+        if (it == characters_.end() || x == y)
+            return;
+        auto &other = *it->second;
+        if (action == Forgive) {
+            std::erase_if(state.grudges, [&](auto g) { return g.holder == x && g.target == y; });
+            return;
+        }
+        if (other.dead() || other.detained() || other.party()->has_captive(other.id()))
+            return;
+        if (action == Grudge) {
+            if (!state.resents(x, y))
+                state.grudges.push_back({x, y});
+            return;
+        }
+        auto const g = other.party()->faction();
+        if (!other.ai_controller() || glm::distance(actor.position(), other.position()) > 4 ||
+            is_hostile(actor, other) || is_hostile(other, actor) ||
+            WorldCollision{continent_, trees_, ore_nodes_, &terrain_}.segment_blocked(
+                actor.eye_position(), other.eye_position(), 0))
+            return;
+        if (action == Duel) {
+            if (std::ranges::any_of(state.duels, [&](auto d) {
+                    return d.first == x || d.second == x || d.first == y || d.second == y;
+                }))
+                return;
+            state.duels.push_back({x, y});
+        }
+        else {
+            auto relation = state.relation(f, g);
+            if (relation.opinion <= -50 || state.wanted(x, g))
+                return;
+            auto buyer = actor.bag(), seller = other.bag();
+            if (!buyer.remove(game::moneta, 1) || !seller.remove(game::wood, 1) ||
+                !buyer.add(game::wood, 1) || !seller.add(game::moneta, 1))
+                return;
+            actor.bag() = std::move(buyer);
+            other.bag() = std::move(seller);
+            if (f != g) {
+                ++relation.opinion;
+                change_relation(relation);
+            }
+        }
+        return;
+    }
+    if (!factions_.contains(y) || y == f)
+        return;
+    if (action == Raid || action == StopRaiding) {
+        std::erase_if(state.raids, [&](auto r) { return r.raider == x && r.faction == y; });
+        if (action == Raid)
+            state.raids.push_back({x, y});
+        return;
+    }
+    if (actor.party()->leader() != actor.id())
+        return;
+    auto relation = state.relation(f, y);
+    switch (action) {
+    case War:
+        relation.status = DiplomaticStatus::War;
+        break;
+    case Peace:
+        relation.status = DiplomaticStatus::Peace;
+        break;
+    case Truce:
+        relation.status = DiplomaticStatus::Truce;
+        break;
+    case Alliance:
+        relation.status = DiplomaticStatus::Alliance;
+        break;
+    case Improve:
+        relation.opinion += 10;
+        break;
+    case Insult:
+        relation.opinion -= 10;
+        break;
+    default:
+        return;
+    }
+    change_relation(relation);
+    if (action == Peace || action == Truce || action == Alliance)
+        std::erase_if(conflicts_, [&](auto const &entry) {
+            return pair_matches(f, y, parties_.at(entry.first.first).faction(),
+                                parties_.at(entry.first.second).faction());
+        });
+}
+
+void GameWorld::record_hit(Character &attacker, Character &victim)
+{
+    auto const *a = attacker.party(), *b = victim.party();
+    auto const x = attacker.id().value, y = victim.id().value;
+    auto const f = a->faction(), g = b->faction();
+    auto &state = relations_;
+    if (state.dueling(x, y)) {
+        std::erase_if(state.duels, [&](auto d) { return pair_matches(x, y, d.first, d.second); });
+        return;
+    }
+    if (a->has_captive(attacker.id()) || b->has_captive(victim.id()))
+        return;
+    bool const feud = state.resents(x, y) || state.resents(y, x);
+    if (a == b && !feud)
+        return;
+    bool const defense = is_hostile(victim, attacker);
+    bool const raid = raiding(attacker, victim);
+    bool const lawful =
+        defense || enforces(attacker, victim) || (is_hostile(attacker, victim) && !feud && !raid);
+    if (!lawful && !raid && !victim.dead() && !feud &&
+        (state.relation(f, g).status == DiplomaticStatus::Alliance ||
+         std::ranges::any_of(conflicts_, [&](auto const &entry) {
+             return entry.first.first == a->keyid() || entry.first.second == a->keyid();
+         }))) {
+        if (warnings_.try_emplace({x, y}, 5).second)
+            return;
+        warnings_.erase({x, y});
+    }
+    if (feud) {
+        if (!victim.dead() && !state.resents(y, x))
+            state.grudges.push_back({y, x});
+    }
+    else if (!enforces(attacker, victim) && !enforces(victim, attacker)) {
+        auto &conflict = conflicts_[std::minmax(a->keyid(), b->keyid())];
+        conflict.lost_contact = 0;
+        if (a->leader() == attacker.id())
+            conflict.engaged_leaders.insert(attacker.id());
+        if (b->leader() == victim.id())
+            conflict.engaged_leaders.insert(victim.id());
+    }
+    if (raid && victim.bag().quantity_of(game::moneta.keyid) && attacker.bag().add(game::moneta, 1))
+        victim.bag().remove(game::moneta, 1);
+    auto crime = std::ranges::find_if(state.crimes,
+                                      [&](auto c) { return c.offender == x && c.faction == g; });
+    if (lawful && !(victim.dead() && crime != state.crimes.end() && crime->fine > 0 &&
+                    !enforces(attacker, victim)))
+        return;
+    if (crime == state.crimes.end())
+        crime = state.crimes.insert(crime, {x, g});
+    if (victim.dead())
+        ++crime->murders;
+    else
+        ++crime->assaults;
+    crime->fine += victim.dead() ? 50 : 5;
+    if (f != g) {
+        auto relation = state.relation(f, g);
+        relation.opinion -= victim.dead() ? 25 : 5;
+        change_relation(relation);
+    }
+    if (victim.dead()) {
+        WorldCollision const collision{continent_, trees_, ore_nodes_, &terrain_};
+        for (auto *witness : character_roster_) {
+            if (witness == &attacker || witness->dead() || witness->party() != b ||
+                b->has_captive(witness->id()) ||
+                glm::distance(witness->position(), victim.position()) > 16 ||
+                collision.segment_blocked(witness->eye_position(), victim.eye_position(), 0))
+                continue;
+            if (!state.resents(witness->id().value, x))
+                state.grudges.push_back({witness->id().value, x});
+        }
+    }
+}
+} // namespace lc1

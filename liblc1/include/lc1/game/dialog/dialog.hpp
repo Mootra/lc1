@@ -1,5 +1,6 @@
 #pragma once
 
+#include "lc1/game/dialog/dialog-line.hpp"
 #include <rfl/DefaultVal.hpp>
 
 #include <cstdint>
@@ -18,10 +19,11 @@ namespace lc1 {
 class Character;
 
 enum class DialogRole { Talker, Target };
-enum class DialogCondition { Always, CanRecruit, CanBeRecruited, SameParty, CanCommand };
+enum class DialogCondition { Always, CanRecruit, CanBeRecruited, SameParty, WantsPay, CanCommand };
 enum class DialogAction {
     None,
     Recruit,
+    Dismiss,
     Follow,
     Wait,
     Craft,
@@ -34,7 +36,6 @@ enum class DialogTrigger { Interaction, Nearby };
 
 struct DialogChoice {
     std::string id;
-    std::string text;
     DialogCondition condition;
     DialogAction action;
     DialogRole recruiter;
@@ -49,7 +50,6 @@ struct DialogNode {
     std::string id;
     DialogRole speaker;
     DialogRole respondent;
-    std::string text;
     std::vector<DialogChoice> choices;
     rfl::DefaultVal<std::uint32_t> salvage_item{};
 };
@@ -69,6 +69,7 @@ struct DialogRule {
     std::uint32_t target;
     std::vector<DialogCondition> conditions; // All must match; first matching rule wins.
     std::string dialog;
+    rfl::DefaultVal<std::uint32_t> minimum_target_renown{0};
 };
 
 struct DialogSettings {
@@ -89,8 +90,8 @@ class DialogCatalog {
                             DialogTrigger trigger) const;
 
     DialogSettings const &settings() const;
-    // All node and choice text, including branches that are not currently active.
-    std::u32string codepoints() const;
+
+    auto const &scripts() const { return scripts_; }
 
   private:
     std::map<std::string, DialogScript, std::less<>> scripts_;
@@ -125,9 +126,9 @@ class Dialog {
 
     bool displaying_response() const;
 
-    std::string_view current_speech_text() const;
+    DialogLine line(std::string_view dialog_id) const;
 
-    std::vector<std::string> const &candidate_responses() const;
+    std::size_t response_count() const { return state_.visible_choices.size(); }
 
     std::string_view current_node_id() const;
     std::string_view response_id(std::size_t index) const;
@@ -138,8 +139,7 @@ class Dialog {
     Character *participant(DialogRole role) const;
     bool available(DialogChoice const &choice) const;
     void enter(std::string_view node_id);
-    void refresh();
-    std::string expand(std::string_view text) const;
+    void refresh(bool quantity_changed = false);
 
     struct DialogState {
         std::size_t node_index{};
@@ -149,8 +149,7 @@ class Dialog {
         // Non-owning participants; both must outlive the active conversation.
         Character *target{};
         Character *talker{};
-        std::string current_speech_text;
-        std::vector<std::string> candidate_responses;
+        std::vector<DialogDetail> details;
         std::uint32_t salvage_quantity{1}, salvage_held{}, salvage_reward{};
     };
 

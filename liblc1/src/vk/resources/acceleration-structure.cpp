@@ -86,11 +86,13 @@ void AccelerationStructure::build(vk::raii::CommandBuffer const &commands,
     auto info = build_info(geometry, vk::BuildAccelerationStructureModeKHR::eBuild);
     vk::AccelerationStructureBuildRangeInfoKHR const range{.primitiveCount = primitive_count};
     commands.buildAccelerationStructuresKHR(info, &range);
-    // BLAS -> TLAS build, and TLAS -> fragment ray query. Applies to later submits too.
+    // BLAS -> TLAS build, and TLAS -> fragment and compute ray queries. Applies to later submits
+    // too.
     vk::MemoryBarrier2 const barrier{
         .srcStageMask = vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR,
         .srcAccessMask = vk::AccessFlagBits2::eAccelerationStructureWriteKHR,
         .dstStageMask = vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR |
+                        vk::PipelineStageFlagBits2::eComputeShader |
                         vk::PipelineStageFlagBits2::eFragmentShader,
         .dstAccessMask = vk::AccessFlagBits2::eAccelerationStructureReadKHR,
     };

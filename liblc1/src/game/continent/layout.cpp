@@ -16,7 +16,7 @@ void finish_building(ContinentData &data, std::size_t first, Foundation foundati
         block.building = static_cast<std::uint32_t>(data.foundations.size());
 }
 
-void add_starter_buildings(ContinentData &data)
+void add_starter_buildings(ContinentData &data, bool stairs)
 {
     auto patch = [&](glm::vec2 min, glm::vec2 max, ContinentSurface surface) {
         data.patches.push_back({{min, max}, surface});
@@ -31,7 +31,7 @@ void add_starter_buildings(ContinentData &data)
     // wraps around a central stone core; each of the four sides rises 2.4 m, so one
     // full loop adds 9.6 m. Two loops give ground, 9.6 m and 19.2 m levels at the
     // same XZ columns, with upper flights stacked above lower ones.
-    {
+    if (stairs) {
         constexpr float stair_x = 28.0F;
         constexpr float stair_z = 58.0F;
         constexpr float step_rise = 0.3F;
@@ -118,9 +118,9 @@ void add_starter_buildings(ContinentData &data)
                       ContinentSurface::Stone, true, true);
             }
         }
+        finish_building(data, first, {{{28, 58}, {36, 66}}, 0});
     }
 
-    finish_building(data, first, {{{28, 58}, {36, 66}}, 0});
     // The city district includes the farms outside its inner curtain wall.
     patch({-6, -66}, {6, 0}, ContinentSurface::Road);
     patch({-21, -91}, {24, -58}, ContinentSurface::Stone);

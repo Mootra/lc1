@@ -30,7 +30,7 @@ void dialog_script_validation()
         change(copy);
         rejects([&] { copy.validate(); }, message);
     };
-    invalid([](auto &s) { s.version = 3; }, "unsupported script version is rejected");
+    invalid([](auto &s) { s.version = 2; }, "unsupported script version is rejected");
     invalid([](auto &s) { s.nodes[0].choices[0].action = lc1::DialogAction::Craft; },
             "Craft requires a recipe ID");
     invalid(
@@ -51,9 +51,6 @@ void dialog_script_validation()
             "a node needs an always available fallback");
     invalid([](auto &s) { s.nodes[0].choices.clear(); }, "empty choices are rejected");
     invalid([](auto &s) { s.nodes[0].choices.resize(5); }, "five choices are rejected");
-    invalid([](auto &s) { s.nodes[0].text = "Hello {unknown}"; },
-            "unknown placeholders are rejected");
-    invalid([](auto &s) { s.nodes[0].text = "Hello }"; }, "unmatched braces are rejected");
 
     struct TemporaryFile {
         std::filesystem::path path =
@@ -205,7 +202,7 @@ void companion_orders()
     dialog.respond(leader, response_index(dialog, "follow"));
     check(member.companion_order() == lc1::CompanionOrder::Wait && !dialog.displaying_response(),
           "stale command choices recheck authority before changing orders");
-    check(dialog.candidate_responses().size() == 2,
+    check(dialog.response_count() == 2,
           "unauthorized speakers see chat and goodbye without command choices");
     party.command(far_leader, member, lc1::CompanionOrder::Follow);
     party.change_leader(characters, member.id());
@@ -272,12 +269,10 @@ void recruitment_dialog()
     script.nodes[0].choices[0].next = "end";
     auto follow_up = script.nodes.front();
     follow_up.id = "details";
-    follow_up.text = "Welcome, {talker_name}.";
     std::ranges::reverse(follow_up.choices);
     script.nodes.push_back(std::move(follow_up));
     script.nodes[0].choices.insert(script.nodes[0].choices.begin(),
                                    {.id = "details",
-                                    .text = "Tell me more, {target_name}.",
                                     .condition = lc1::DialogCondition::Always,
                                     .action = lc1::DialogAction::None,
                                     .recruiter = lc1::DialogRole::Talker,
@@ -285,14 +280,11 @@ void recruitment_dialog()
                                     .next = "details"});
     lc1::Dialog branching{script};
     branching.start(player, npc);
-    check(branching.current_speech_text() == "Hello, I am Recruit!" &&
-              branching.candidate_responses()[0] == "Tell me more, Recruit.",
-          "target placeholders expand in speech and choices");
     check(branching.response_id(0) == "details" && branching.response_id(99).empty(),
           "visible choices retain stable ids and invalid indices are empty");
     choose(branching, player, 0);
     check(branching.current_node_id() == "details" &&
-              branching.current_speech_text() == "Welcome, Player." &&
+              branching.line("recruit").talker_name == "Player" &&
               branching.response_id(0) == "goodbye" && branching.response_id(1) == "recruit",
           "a choice jumps to its authored node and preserves authored choice order");
     choose(branching, player, 0);
@@ -302,7 +294,7 @@ void recruitment_dialog()
     auto const recruitment_script = lc1::DialogScript::load(fixtures / "dialogs/recruit.yaml");
     lc1::Dialog dialog{recruitment_script};
     dialog.start(player, npc);
-    check(dialog.target() == &npc && dialog.candidate_responses().size() == 2,
+    check(dialog.target() == &npc && dialog.response_count() == 2,
           "an own captive offers recruitment and goodbye");
     choose(dialog, player, -1);
     choose(dialog, player, 2);
@@ -310,8 +302,8 @@ void recruitment_dialog()
     check(party.members().empty() && dialog.target() == &npc,
           "invalid choices and other talkers cannot recruit or close the conversation");
     choose(dialog, player, 1);
-    check(!dialog.target() && dialog.candidate_responses().empty() &&
-              dialog.current_speech_text().empty() && party.captives().size() == 1 &&
+    check(!dialog.target() && dialog.response_count() == 0 &&
+              dialog.line("recruit").node_id.empty() && party.captives().size() == 1 &&
               npc.controller(),
           "goodbye clears all dialogue state without changing the NPC");
 
@@ -337,13 +329,13 @@ void recruitment_dialog()
               npc.party() == &party && npc.controller() &&
               npc.companion_order() == lc1::CompanionOrder::Follow,
           "recruiting releases an own captive, adds membership and stops the old patrol");
-    check(dialog.candidate_responses().size() == 1 && dialog.response_id(0) == "goodbye",
+    check(dialog.response_count() == 1 && dialog.response_id(0) == "goodbye",
           "successful recruitment advances to an acknowledgement round");
     choose(dialog, player, 0);
     check(!dialog.target(), "the final response closes the multi-round dialogue");
     choose(dialog, player, 0);
     dialog.start(player, npc);
-    check(dialog.candidate_responses().size() == 1, "an existing companion only offers goodbye");
+    check(dialog.response_count() == 1, "an existing companion only offers goodbye");
     choose(dialog, player, 0);
     check(party.members().size() == 1, "repeated responses cannot duplicate membership");
     rejects([&] { party.recruit(player, npc); }, "duplicate recruitment is rejected");
@@ -356,7 +348,7 @@ void recruitment_dialog()
     choose(dialog, player, 0);
     party.recruit(player, outsider);
     choose(dialog, player, 0);
-    check(dialog.target() == &outsider && dialog.candidate_responses().size() == 2 &&
+    check(dialog.target() == &outsider && dialog.response_count() == 2 &&
               dialog.current_node_id() == "offer" && party.members().size() == 2 &&
               other.members().size() == 1 && other.members().front() == reordered_recruit.id() &&
               outsider.party() == &party && other.leader() == stranger.id(),
@@ -387,7 +379,7 @@ void recruitment_dialog()
           "recruitment executes by authored action rather than visible index");
     reordered.start(player, reordered_recruit);
     choose(reordered, player, 0);
-    check(reordered.candidate_responses().size() == 1 && reordered.response_id(0) == "goodbye",
+    check(reordered.response_count() == 1 && reordered.response_id(0) == "goodbye",
           "an Always recruit choice still checks gameplay eligibility");
     reordered.clear();
 

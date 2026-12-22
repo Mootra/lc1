@@ -61,7 +61,10 @@ void ground_finish(float2 masks, float3 tint, float3 n, inout float4 albedo, ino
     float3 weathering = lerp(earth, meadow, turf);
     float stone = 1.0 - smoothstep(0.48, 0.88, abs(n.y));
     weathering = lerp(weathering, lerp(float3(0.73,0.76,0.79), float3(1.18,1.11,1.0), dry), stone);
-    albedo.rgb *= weathering * lerp(0.86,1.10,mottling);
+    // The cold, bright snow tint should not inherit the brown turf pattern.
+    float snow = saturate((tint.b - 0.34) / 1.51) * smoothstep(0.04, 0.25, tint.b - tint.r);
+    albedo.rgb = lerp(albedo.rgb * weathering * lerp(0.86,1.10,mottling),
+                      float3(0.86, 0.91, 0.96) * lerp(0.94, 1.0, mottling), snow);
     mr.g = clamp(mr.g - (1.0-dry)*(1.0-turf)*0.18 + turf*0.1, 0.55, 1.0);
 }
 

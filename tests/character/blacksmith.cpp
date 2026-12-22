@@ -42,7 +42,7 @@ void blacksmith_forging()
               bag.quantity_of(wood.keyid) == 1 && bag.quantity_of(moneta.keyid) == 4 &&
               bag.quantity_of(iron_helmet.keyid) == 0,
           "stale unaffordable choice consumes nothing");
-    check(dialog.candidate_responses().size() == 1 && dialog.response_id(0) == "cancel",
+    check(dialog.response_count() == 1 && dialog.response_id(0) == "cancel",
           "unaffordable crafting still allows exiting");
 
     check(bag.add(moneta, 1), "restore the missing coin");

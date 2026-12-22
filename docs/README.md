@@ -11,6 +11,7 @@ lc1 是 C++23 / Vulkan 1.4 的本地 RPG / 策略沙盒原型。已有可行走�
 | 理解整体架构、决定代码放哪 | [代码边界](code-layout.md) | [模块依赖图](module-dependencies.md) |
 | 跟踪待处理的代码结构问题 | [技术债务](design/technical-debt.md) | |
 | 核对尚待决定的 gameplay 规则 | [Gameplay 待确认项](design/gameplay-questions.md) | |
+| 修改外交、队伍敌对、决斗和通缉 | [势力关系与战斗 AI](character.md#势力关系与战斗-ai) | [关系与执法](save-data.md#关系与执法) |
 | 修改角色、移动、近战或视角 | [角色与坐标修正](character.md) | [大陆与相机设计](continent.md) |
 | 修改玩家身份、多玩家输入或观察者 | [玩家与多人模拟](players.md) | [代码边界](code-layout.md)、[存档](save-data.md) |
 | 修改设备输入、动作绑定或焦点行为 | [输入约定](input.md) | [会话时序](code-layout.md#每帧时序) |
@@ -18,6 +19,7 @@ lc1 是 C++23 / Vulkan 1.4 的本地 RPG / 策略沙盒原型。已有可行走�
 | 修改穿戴或手持工具 | [装备与手持物品](design/equipment.md) | [输入](input.md)、[存档](save-data.md) |
 | 修改资源加载、缓存或卸载 | [资源管理](resources.md) | [Vulkan 分层](vulkan-layers.md) |
 | 修改重力、角色碰撞或运动步长 | [角色物理](physics.md) | [角色与坐标修正](character.md) |
+| 查看大陆地貌、板块运动和水系 | [博宇大陆地形规划](map/geography.md) | [生成与检查](continent-outline.md#生成与检查) |
 | 修改地图内容或空间查询 | [世界地图结构](world-map.md) | [轮廓约定](continent-outline.md)、[地图工具](map/README.md) |
 | 查看地形挖填、坍塌与水循环的需求和进度 | [可编辑地形](continent.md#可编辑地形) | [角色物理](physics.md)、[地形存档](save-data.md#地形编辑) |
 | 修改对话、招募、跟随 | [对话与招募](dialog.md) | [存档格式](save-data.md) |

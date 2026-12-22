@@ -108,6 +108,8 @@ class Renderer {
   private:
     // The caller has waited for the resources' previous GPU use.
     void ensure_attachments(FrameResources &resources, vk::Extent2D extent) const;
+    void skin_geometry(CommandBuffer &cmd, FrameResources &resources, FrameScene const &scene,
+                       bool ray_queries) const;
     void prepare_materials(FrameResources &resources, std::span<DrawItem const> draws);
     void record_hdr(CommandBuffer &commands, FrameResources &resources, vk::Extent2D extent,
                     FrameScene const &scene, TextFrameInput const &text,
@@ -128,6 +130,7 @@ class Renderer {
     vk::Format color_format_;
     vk::Format depth_format_;
     GraphicsState main_state_;
+    ShaderObject skin_shader_;
     GraphicsShaders shaders_;
     GraphicsShaders water_shaders_;
     GraphicsState tone_map_state_{};

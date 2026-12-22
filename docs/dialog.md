@@ -7,7 +7,7 @@
 
 所有角色都可交谈，包括其他玩家控制的角色。靠近并面向对方按 F 发起，主键盘 1–4 选择回答。
 交谈过程中再按 F 结束，双方距离超过 5 米或会话超过 90 秒也会结束。
-受击和死亡中断对话；受击硬直期间和死亡角色不能发起或接受新对话，见[角色战斗规则](character.md#近战命中受击与死亡)。
+受击、死亡和 AI 进入追击或逃跑时中断对话。战斗中的 AI、受击硬直期间和死亡角色不能发起或接受新对话，见[角色战斗规则](character.md#近战命中受击与死亡)。
 失焦、Ui 输入上下文和 ImGui 键盘捕获会屏蔽玩家交互与回答按键；
 NPC 对话的时间仍随世界以固定 tick 推进。
 
@@ -28,6 +28,20 @@ NPC 可以向有资格招募自己的角色请求加入，对方是玩家时由�
 成功招募会停止示例巡逻并默认跟随新队长。NPC 与 NPC 的台词显示在当前说话者头顶；
 涉及本地观察者的对话显示在该观察者的 HUD，并且只在轮到玩家决策时显示编号选项。
 
+## 士兵服役
+
+种子存档 01 中，佣兵加雷斯在 Southfield Village 集市旁的双层旅店门前（X 30.5，Z 134），脚夫罗恩沿城南道路活动。面向角色按 F，邀请后查看报价。主动投奔由 `catalog.yaml` 的 Nearby 规则按 talker 编号单独开启。当前只有脚夫罗恩（530）会向声望达到 10 的队长主动请求入队。规则的 `minimum_target_renown` 限制发起对话时目标角色的声望，省略时为 0。玩家当面邀请仍使用角色的 `recruitment.minimum_renown`。
+
+普通同伴和本队俘虏沿用免费加入规则。配置为 Volunteer 或 Mercenary 的外队成员显示等级、签约金和周薪，有已登记的武器时还显示武器与攻击力。声望或 Moneta 不足时说明原因。确认时复查资格，签约金从队长的 Bag 扣除。合同生效后其他队伍不能直接招走该成员。
+
+每满 168 个游戏小时，从现任队长的 Bag 扣一次周薪。按签约顺序结算，每名士兵的欠款需要一次付清，资金充足时自动补发。费用作为军费消耗，不放入可由队长管理的士兵背包。Party 面板显示周薪、距离发薪的天数和欠款。
+
+- 欠一周时 HUD 提醒。
+- 欠两周时士兵有机会在附近交谈中索薪，HUD 提示下次发薪仍未付清就会离队。
+- 欠三周自动离队。队长也可以通过队员对话的 `Let's discuss your service.` → `You are released from service.` 解雇签约 AI 成员。
+
+离队时合同与欠款结束，角色回到原队名册，在当前位置解除命令，恢复自主行为。死亡或升任队长同样结束合同。合同存储见[存档格式](save-data.md)。
+
 ## 铁匠服务
 
 种子世界新增独立队伍的 `Blacksmith`（角色 4），出生在初始区域，使用普通 NPC 的
@@ -47,7 +61,7 @@ NPC 可以向有资格招募自己的角色请求加入，对方是玩家时由�
 
 ## 队员跟随与等待
 
-队长与普通队员交谈时，问候节点最多四项：闲聊、`Follow me.`、`Wait here.`、结束。
+队长与普通队员交谈时，问候节点最多四项：讨论服役、`Follow me.`、`Wait here.`、结束。
 条件 `CanCommand` 检查发起者是否为对方所在队伍的队长，且对方确实是普通成员；
 俘虏、其他队伍和非队长看不到命令。动作 `Follow`／`Wait` 仍会独立复查资格，
 过期选项不会执行；`recruiter` 对这两个动作表示命令发出方。
@@ -70,7 +84,7 @@ NPC 可以向有资格招募自己的角色请求加入，对方是玩家时由�
 
 这些类型位于游戏层，不依赖窗口、输入、渲染或 ImGui。
 `GameSession` 门控玩家输入并协调本地会话；`GameWorld` 把交互输入交给当前对话、
-暂停参与者的移动控制器，并推进 NPC 请求与冷却。`GameUi` 生成屏幕文字，`WorldPresentation` 生成头顶文字。
+仅暂停参与交谈的 NPC 的自主行动，并推进 NPC 请求与冷却。NPC 间的头顶台词不占用玩家输入，玩家仍能移动。`GameUi` 生成屏幕文字，`WorldPresentation` 生成头顶文字。
 这些仍是本地原型，没有加入未来服务器／客户端网络类。
 
 `Dialog` 的脚本和角色是非拥有指针，必须在会话使用期间存活。
@@ -118,7 +132,7 @@ rules:
 - `dialog`：选中的对话 ID。没有匹配时不发起交谈，不隐式加载后备脚本。
 
 种子角色 5 是“乞丐”，使用北极星使者_彗模型。玩家主动交互和乞丐主动发起附近对话分别使用
-`beggar` 与 `beggar_nearby`，两份脚本中的 NPC 台词都固定为“牛逼”。
+`beggar` 与 `beggar_nearby`，两份对话的简体中文台词都固定为“牛逼”。
 
 当前条件读取真实的角色和队伍状态：
 
@@ -126,45 +140,41 @@ rules:
 |---|---|
 | `Always` | 总是满足 |
 | `CanRecruit` | `talker` 所在队伍能否由 `talker` 招募 `target` |
-| `CanBeRecruited` | `target` 所在队伍能否由 `target` 招募 `talker` |
+| `CanBeRecruited` | `target` 所在队伍能否由 `target` 招募 `talker`，且满足声望与费用要求 |
+| `WantsPay` | `talker` 是向本队队长 `target` 索薪的 AI 成员，至少欠两周薪水 |
 | `SameParty` | 双方属于同一个非空队伍 |
 | `CanCommand` | `talker` 是队长且 `target` 是其普通成员 |
 
 生产目录还包含 `request_recruitment` 和 `small_talk`，对应 NPC 请求加入与闲聊。
-增加一份对话：编写 YAML → 加入 `scripts` → 在合适位置加入口规则。
+新增对话时，编写脚本、加入 `scripts` 并在合适位置添加入口规则，同时补齐下文的双语文件。
 同两个人在招募前后会选择不同对话。入口只在会话开始时计算，选定后不因状态变化而突然换脚本。
-任务、好感、性格、战斗忙碌状态和首次见面记录尚不存在，因此没有虚构相应条件或存档字段。
+任务、好感、性格和首次见面记录尚不存在，因此没有虚构相应条件或存档字段。
 以后实现真实状态后再扩展条件判断，入口与会话机制可复用。
 
 ## 多轮脚本与参与身份
 
-每份脚本定义一张对话图。脚本格式已从最初的 `version: 1` 升至 `version: 2`，
-新增了说话者、回答者、招募执行方和 NPC 选择优先级；旧格式会明确报错。
-除 `recipe`、`customer`、`show_unavailable` 与 `salvage_item` 外，所有字段必填、名称区分大小写；台词与选项支持 UTF-8，实际字形覆盖取决于字体。
-HUD 与头顶台词共用的固定图集预先收集整个目录的文本，见[文字渲染](text-rendering.md)。
+每份脚本定义一张对话图。`version: 3` 保留节点、选择、条件、动作和跳转，将台词和选项文字移到 client。旧版脚本会明确报错。目录本身仍为 `version: 1`。
+除 `recipe`、`customer`、`show_unavailable` 与 `salvage_item` 外，所有字段必填、名称区分大小写。
 
 `talker` 是发起交谈的角色，`target` 是被交谈的角色，整场会话中身份不变。
 节点用 `speaker` 指定当前台词的说话者，用 `respondent` 指定谁做下一次选择；
 两者都可取 `Talker` 或 `Target`，不由玩家／NPC 类型决定。
 
 ```yaml
-version: 2
+version: 3
 entry: request
 nodes:
   - id: request
     speaker: Talker
     respondent: Target
-    text: "{target_name}, may I join your party?"
     choices:
       - id: accept
-        text: "Yes, join us."
         condition: CanBeRecruited
         action: Recruit
         recruiter: Target
         npc_priority: 10
         next: joined
       - id: decline
-        text: "Not now."
         condition: Always
         action: None
         recruiter: Target
@@ -173,10 +183,8 @@ nodes:
   - id: joined
     speaker: Talker
     respondent: Target
-    text: "Thank you. I am now a member of your party."
     choices:
       - id: goodbye
-        text: "Welcome aboard."
         condition: Always
         action: None
         recruiter: Target
@@ -195,8 +203,23 @@ nodes:
 - 选项 `condition` 使用同一套真实状态条件，不满足时隐藏。`show_unavailable: true` 可保留不可执行的选项并置灰；选择时仍检查资格。
 - `next` 跳转到同一份脚本内的节点，或 `end`；允许返回和循环，不支持跨脚本跳转。
 - 每个节点至少有一项 `Always + None`，保证资格变化后仍有可用选择。
-- 台词与选项支持 `{talker_name}`、`{target_name}`；直接插入姓名，插入结果不再解释。
-  其他占位符、空文本或不匹配的花括号报错，不支持花括号转义。
+## 台词与翻译
+
+在 [locales](../runtime/client/locales) 的 `en-US` 和 `zh-CN` 目录中，`dialogs/<dialog ID>.yaml` 用节点 ID 和选项 ID 定位台词。
+例如 [request_recruitment.yaml](../runtime/client/locales/zh-CN/dialogs/request_recruitment.yaml) 对应上面的脚本，文件名取自目录中的 ID，保留下划线。
+
+```yaml
+request:
+  text: "{target_name}，我能加入你的队伍吗？"
+  choices:
+    accept: 好，加入我们吧。
+    decline: 暂时不行。
+```
+
+- 节点和选项可用 `{talker_name}`、`{target_name}` 和 `{salvage_reward}`。姓名原样插入一次。空文本、未知占位符、未配对的花括号或缺少脚本引用的条目都会使该语言加载失败。
+- `dialog.yaml` 提供交谈提示和服役、招募、打造、拆解的动态模板，按名称替换参数。`items.yaml` 用资源 ID 指定对话里的物品名。
+- `WorldSnapshot` 在当前说话者上保存 `DialogLine`，包含对话、节点和已选回答 ID、参与者 ID 与存档姓名、结算或报价数据。显示时按[角色名称规则](code-layout.md#角色与背包界面)解析说话者及占位符。玩家视图引用说话者 ID，并按输入顺序保存可见回答 ID 和可用性。切换语言不影响选项顺序、计时和结算。
+- `WorldPresentation` 在创建时加载两份 `DialogPresentation`，英文必需，中文加载失败时记录诊断并整套回退到英文。HUD 和头顶文字使用当前语言，共用预先收齐两种语言字形的[固定图集](text-rendering.md)。编辑文件后重建会话生效。
 
 玩家选中的回答和 NPC 选中的回答都会作为回答者的台词展示，再进入下一节点；
 展示回答时没有可选项，重复输入不会重复执行动作。
@@ -243,7 +266,7 @@ NPC 每轮选择当前可用选项中 `npc_priority` 最高的一项；相同时
   NPC 主动请求、玩家拒绝、明确的招募方、NPC 自动回答、并行互斥、初始延时、冷却、距离／时限退出、
   暂停巡逻保留物理，以及错误目录和脚本路径诊断。
 - `dialog.unicode_catalog` 用固定脚本检查目录是否收集了所有分支的 Unicode 码位。实际字形见[文字渲染测试](text-rendering.md)。
-- `runtime_dialog_data` 加载实际构建树内容，校验所有脚本与入口规则。
+- `runtime_dialog_data` 加载实际构建树内容，校验所有脚本、入口规则及两种语言的翻译覆盖。
 - `runtime_data.blacksmith_services` 按选项 ID 操作铁匠菜单，检查加工、打造和分解的实际结果。
 
 以上均为 CPU 测试，不能替代窗口内交互和 GPU 验证。

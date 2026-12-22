@@ -14,12 +14,14 @@
 #include "world.hpp"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <imgui.h>
 #include <imgui_freetype.h>
 #include <imgui_impl_vulkan.h>
 #include <optional>
+#include <thread>
 
 namespace tests::pbr {
 void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &loader,
@@ -47,6 +49,12 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
     std::array<lc1::app::CharacterPreviewRenderer::Frame, 2> portrait_frames;
     auto camera = preview.camera;
 
+    // The draw count should only change when the test adds or removes a drop.
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!presentation.update(0, {.first_person = true})) {
+        check(std::chrono::steady_clock::now() < deadline, "inventory terrain did not settle");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     auto const undropped = presentation.scene().draws();
     for (auto const *resource : lc1::game::resources) {
         auto item = presentation.item_preview(resource->keyid, -20, 1);
@@ -149,6 +157,9 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
             io.AddMousePosEvent(1000, 850);
         }
         if (frame == 12) {
+            ui.set_language(lc1::Language::SimplifiedChinese);
+            check(ui.language() == lc1::Language::SimplifiedChinese,
+                  "inventory switches to Chinese while open");
             device.wait_idle();
             check(imgui.prepare_swapchain(vk::Format::eR8G8B8A8Unorm, 2, 3),
                   "changed swapchain image count requires texture registration");
@@ -188,8 +199,30 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
                         check(graph.compile().has_value(), "compile inventory overlay");
                         graph.execute(commands);
                     });
-        if (frame == 23) {
-            save_capture(image, "artifacts/inventory.ppm");
+        if (frame == 11 || frame == 23) {
+            save_capture(image,
+                         frame == 11 ? "artifacts/inventory.ppm" : "artifacts/inventory-zh-CN.ppm");
+            auto &player = state.players.at(lc1::PlayerId{1});
+            player.pruning_progress.reset();
+            player.pickup_resource = lc1::game::wood.keyid;
+            auto labels = ui.screen_labels(state, lc1::PlayerId{1}, presentation, {1280, 900});
+            auto const &item =
+                presentation.dialogs(ui.language()).item_name(*player.pickup_resource);
+            check(std::ranges::any_of(labels,
+                                      [&](auto const &label) { return label.text.contains(item); }),
+                  "pickup uses inventory item names");
+            player.pickup_resource.reset();
+            player.pruning_progress = .5F;
+            auto const roster = lc1::format_text(ui.text().hud.party,
+                                                 state.party(wearer.party_id).members().size());
+            check(std::ranges::any_of(
+                      labels, [&](auto const &label) { return label.text.starts_with(roster); }),
+                  "HUD follows active inventory language");
+            auto const hud =
+                capture(device, renderer, frames[frame % 2], camera, backdrop, {1280, 900}, {},
+                        vk::Format::eR8G8B8A8Unorm,
+                        {.font = &presentation.font(), .world = {}, .screen = std::move(labels)});
+            save_capture(hud, frame == 11 ? "artifacts/hud.ppm" : "artifacts/hud-zh-CN.ppm");
         }
     }
     device.wait_idle();

@@ -25,6 +25,7 @@ class GpuBuffer {
     vk::DeviceAddress device_address() const;
 
     // Requires eMapped at allocation time; VMA owns the persistent mapping.
+    bool is_mapped() const;
     void *mapped_address() const;
     void flush(vk::DeviceSize offset, vk::DeviceSize size) const;
 

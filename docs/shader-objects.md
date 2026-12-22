@@ -6,6 +6,17 @@ ImGui 官方 Vulkan 后端仍管理自己的 pipeline、pipeline layout 和 desc
 
 ## 资源与状态
 
+`Renderer` 持有 `skinning.spv` 的 `skinMain` compute shader object。
+Push data 是当前一批任务的 64 位 device address。每组 128 个线程处理同一 mesh 的连续顶点，
+按 32 字节的任务记录读取绑定数据、输出和 palette 地址以及有效顶点数。每次 dispatch 最多 65535 组。
+每个 palette 矩阵按列保存 12 个 float；输出沿用 Vertex 的 60 字节步长，供光栅、BLAS 和 ray hit 共用。
+输入与帧槽生命周期见[骨骼蒙皮](resources.md#骨骼蒙皮)。
+
+`RayQueryShadows` 单独持有 compute shader object，绑定 `traceMain` 后 dispatch。
+`shadow-trace.slang` 通过原生 heap 访问 RWTexture2D，Slang 生成 Unknown image format，
+因此应用和渲染测试启用 `shaderStorageImageReadWithoutFormat` 和 `shaderStorageImageWriteWithoutFormat`。
+同一 RGBA32Uint image 的 storage 和 sampled descriptor 各占一个独立 slot。
+
 `resources/ShaderObject` 从文件读取对齐的 SPIR-V words，检查长度、magic 和入口名称，
 创建并拥有 `vk::raii::ShaderEXT`。创建使用 `eDescriptorHeap`，descriptor set layout 和
 push constant range 均为空；资源索引仍通过原生 descriptor heap 与 push data 提交。

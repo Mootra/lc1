@@ -29,6 +29,8 @@ inline Device make_render_device(Instance const &instance, vk::SurfaceKHR surfac
         .features =
             {
                 &vk::PhysicalDeviceFeatures::sampleRateShading,
+                &vk::PhysicalDeviceFeatures::shaderStorageImageReadWithoutFormat,
+                &vk::PhysicalDeviceFeatures::shaderStorageImageWriteWithoutFormat,
                 &vk::PhysicalDeviceFeatures::samplerAnisotropy,
                 // Slang loads heap acceleration-structure addresses as 64-bit integers.
                 &vk::PhysicalDeviceFeatures::shaderInt64,

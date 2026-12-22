@@ -1,20 +1,17 @@
-version: 2
+version: 3
 entry: greeting
 nodes:
   - id: greeting
     speaker: Target
     respondent: Talker
-    text: "Hello, {talker_name}. What brings you here?"
     choices:
       - id: chat
-        text: "How are things here?"
         condition: Always
         action: None
         recruiter: Talker
         npc_priority: 10
         next: news
       - id: goodbye
-        text: "Goodbye."
         condition: Always
         action: None
         recruiter: Talker
@@ -23,10 +20,8 @@ nodes:
   - id: news
     speaker: Target
     respondent: Talker
-    text: "It has been a quiet day. Safe travels."
     choices:
       - id: goodbye
-        text: "You too."
         condition: Always
         action: None
         recruiter: Talker

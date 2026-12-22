@@ -5,6 +5,7 @@
 #include <vector>
 
 namespace lc1 {
+struct MusicText;
 
 // In-session music tool. The borrowed audio context must outlive this immovable browser.
 class MusicBrowser {
@@ -14,8 +15,8 @@ class MusicBrowser {
     MusicBrowser &operator=(MusicBrowser const &) = delete;
     MusicBrowser(MusicBrowser &&) = delete;
     MusicBrowser &operator=(MusicBrowser &&) = delete;
-    void controls();
-    void update();
+    void controls(MusicText const &text);
+    void update(MusicText const &text);
 
   private:
     void navigate(std::filesystem::path path);

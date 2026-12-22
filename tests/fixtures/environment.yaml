@@ -12,7 +12,7 @@
       sounds:
         - {clip: test.wav, anchor: Listener, offset: [0, 1, 0], gain: 0.8, reference_distance: 2}
   sphere_lights:
-    - {anchor: Spawn, offset: [1, 2, 3], color: [0, 1, 0], intensity: 5, radius: 2, shadow_samples: 1}
+    - {anchor: Spawn, offset: [1, 2, 3], color: [0, 1, 0], intensity: 5, radius: 2, range: 15, shadow_samples: 1}
   effects:
     - {effect: Smoke, anchor: World, offset: [2, 1, 0]}
     - {effect: Smoke, anchor: Waterfall, offset: [2, 1, 0]}

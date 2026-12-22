@@ -22,7 +22,8 @@
 | Skinned geometry | `frame.inputs` | `geometry.ready` |
 | Ray-query scene | `frame.inputs`、`geometry.ready` | `ray.scene` |
 | Shadow frame preparation | `frame.inputs` | `shadow.frame`、`shadow.history` |
-| Shadow visibility | `frame.inputs`、`frame.uniforms`、`ray.scene`、`shadow.frame` | `shadow.raw_visibility`、`scene.surface` |
+| Shadow receivers | `frame.uniforms`、`geometry.ready`、`shadow.frame` | `shadow.receivers`、`scene.surface` |
+| Shadow visibility | `shadow.receivers`、`scene.surface`、`frame.uniforms`、`ray.scene`、`shadow.frame` | `shadow.raw_visibility` 覆盖 `shadow.receivers` |
 | Temporal shadow resolve | `frame.inputs`、`shadow.raw_visibility`、`scene.surface`、`shadow.history`、`shadow.frame` | `shadow.temporal_visibility`、`shadow.temporal_surface` |
 | Spatial shadow filter | `shadow.temporal_visibility`、`scene.surface`、`frame.uniforms` | `shadow.filtered_visibility` 覆盖 `shadow.raw_visibility` |
 | Material preparation | `frame.inputs` | `material.frame` |
@@ -45,7 +46,7 @@ Cloud composite 也读取它来识别天空像素。Renderer 在注册 Bloom 和
 `frame.uniforms` 表示已经上传到当前 frame slot 的 camera（含 fog）、lights 和 object transforms。
 Ray-query scene 在 skinned BLAS 更新后准备当前 frame slot 的 TLAS（`ray.scene`）。Shadow visibility、DDGI 和带可见水面的 HDR lighting 分别声明读取它。
 Shadow frame preparation 准备 shadow attachments、history image 和本帧的 temporal UBO（`shadow.frame`）。
-Shadow visibility 在同一次 rasterization 中写出 raw visibility 和 `scene.surface`。
+Shadow receivers 一次 rasterization 写出接收表面信息和 `scene.surface`。Shadow visibility 通过 storage image 在 GENERAL layout 下原地写回，随后切回 shader-read-only 供 temporal resolve 采样。
 `scene.surface.xyz` 保存像素中心的 world position，`.w` 保存 24-bit packed normal，背景的 clear value 为 −1。
 零是有效的 normal 编码。DDGI resolve 用这张 image 判断 coverage，因此可以在 Spatial shadow filter 之前执行。
 HDR 对半分辨率 irradiance 做 upsampling 时也读取 `scene.surface`。关闭 DDGI 的帧在执行时使 probe history 失效。该帧没有 `ddgi.irradiance` producer，即使 frame slot 保留着早先分配的 image。
@@ -76,9 +77,9 @@ Tone mapping 则会覆盖整个输出目标。单纯覆盖不会让 graph 保留
 上述声明用于安排录制顺序。各 pass 继续遵守该资源的 layout 和 barrier 约定，
 使用 transfer 做 readback 的 pass 要在返回前恢复后续使用的 layout。
 
-Shadow visibility、HDR lighting 和两个 Cloud pass 通过 `add_attachment_pass()` 注册供 fragment shader 采样的整张 attachment。
+Shadow receivers、HDR lighting 和两个 Cloud pass 通过 `add_attachment_pass()` 注册整张 attachment，后续 compute 和 fragment shader 均可采样。
 `compile()` 逐个检查 output。只要有一个 reader，recorder 就用 `eStore` 保留该 output。
-`execute()` 在 producer 之后为它录制一次从 attachment write 到 fragment sampled read 的 barrier，
+`execute()` 在 producer 之后为它录制一次从 attachment write 到 fragment 和 compute sampled read 的 barrier，
 所有 reader 共享 `SHADER_READ_ONLY_OPTIMAL`。没有 reader 的 output 使用 `eDontCare`，跳过这次 barrier。
 例如，只读 HDR color 的帧会丢弃 depth，即使同一个 pass 同时写入两张 image。
 当 readback 是唯一 reader 时，需要把它注册为 pass 来保留 output。它可以在回调中将 image 转到
@@ -178,7 +179,7 @@ all-submissions wait requirement. VSync changes recreate the swapchain on the ne
 VSync off uses the existing Mailbox/FIFO fallback policy; FPS limit zero disables the CPU limiter.
 
 The render graph registers `Ray-query scene` when shadows, scene DDGI or visible water need it. Water reflection and refraction use the TLAS even with shadows and DDGI disabled. Dynamic
-vertex uploads still run for rasterization, but their BLAS builds/updates are skipped without ray
+vertex deformation compute dispatches still run for rasterization, but their BLAS builds/updates are skipped without ray
 consumers. Static BLASes are built lazily when a ray scene first references them. Existing BLAS/TLAS
 allocations may remain cached when disabled. A later enable uses the current deformation and updates
 TLAS before the first query. Mesh ownership and GPU completion constraints remain unchanged.

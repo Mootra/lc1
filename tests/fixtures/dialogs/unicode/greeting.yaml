@@ -1,15 +1,13 @@
-version: 2
+version: 3
 entry: greeting
 nodes:
   - id: greeting
     speaker: Target
     respondent: Talker
-    text: "你好，{talker_name}。"
     choices:
-      - {id: chat, text: "继续", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: news}
+      - {id: chat, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: news}
   - id: news
     speaker: Target
     respondent: Talker
-    text: "牛逼"
     choices:
-      - {id: goodbye, text: "再见", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: end}
+      - {id: goodbye, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: end}

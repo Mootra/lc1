@@ -111,15 +111,18 @@ WorldSnapshot capture_world(GameWorld const &world, float time_rate)
                            .world_hours = world.local_hour(),
                            .time_rate = time_rate,
                            .definitions = world.definitions()};
+    snapshot.relations = world.relations();
+    for (auto const &[id, faction] : world.factions())
+        snapshot.factions.emplace(id, faction->name());
     snapshot.trees.assign(world.trees().begin(), world.trees().end());
     snapshot.ore_nodes.assign(world.ore_nodes().begin(), world.ore_nodes().end());
     snapshot.dropped_items.assign(world.dropped_items().begin(), world.dropped_items().end());
     snapshot.characters.reserve(world.characters().size());
     for (auto const *character : world.characters()) {
-        std::string speech;
+        std::optional<DialogLine> speech;
         auto const *dialog = world.dialogs().find(*character);
         if (dialog && dialog->speaker() == character)
-            speech = dialog->current_speech_text();
+            speech = dialog->line(world.dialogs().dialog_id(*character));
         snapshot.characters.push_back(
             {.keyid = character->id().value,
              .name = character->name(),
@@ -183,27 +186,26 @@ WorldSnapshot capture_world(GameWorld const &world, float time_rate)
                 glm::dot(glm::normalize(flat), actor.body_heading()) < 0.70710678F)
                 continue;
             if (node.instance.remaining)
-                view.ore_hint = "Iron deposit - use a pickaxe";
+                view.ore_hint = OreHint{OreHint::State::Mine};
             else if (std::ranges::any_of(node.instance.drops, [](bool v) { return v; }))
-                view.ore_hint = "Collect the remaining pig iron";
+                view.ore_hint = OreHint{OreHint::State::Collect};
             else
-                view.ore_hint = std::format(
-                    "Iron deposit recovers in {:.0f}s",
-                    std::ceil(node.definition.respawn_seconds - node.instance.recovery));
+                view.ore_hint = OreHint{OreHint::State::Recovering,
+                                        node.definition.respawn_seconds - node.instance.recovery};
             break;
         }
         if (player.pruning)
             view.pruning_progress = player.pruning->elapsed / Tree::prune_duration;
         if (player.interaction_target)
-            view.interaction_target = player.interaction_target->name();
+            view.interaction_target = player.interaction_target->id();
         if (auto const *dialog = world.dialogs().find(actor)) {
-            view.dialog = DialogSnapshot{.speaker = dialog->speaker()->name(),
-                                         .speech = std::string{dialog->current_speech_text()},
-                                         .responses = dialog->respondent() == &actor
-                                                          ? dialog->candidate_responses()
-                                                          : std::vector<std::string>{}};
-            for (std::size_t i = 0; i < view.dialog->responses.size(); ++i)
-                view.dialog->response_enabled.push_back(dialog->response_available(i));
+            view.dialog = DialogSnapshot{.speaker = dialog->speaker()->id(), .responses = {}};
+            if (dialog->respondent() == &actor) {
+                for (std::size_t i = 0; i < dialog->response_count(); ++i) {
+                    view.dialog->responses.emplace_back(dialog->response_id(i));
+                    view.dialog->response_enabled.push_back(dialog->response_available(i));
+                }
+            }
         }
     }
     return snapshot;

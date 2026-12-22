@@ -7,8 +7,9 @@
 #include <utility>
 
 namespace lc1 {
+enum class CombatBehavior { Passive, Defensive, Aggressive };
 enum class AttackDirection { Overhead, Left, Right, Thrust };
-}
+} // namespace lc1
 
 namespace lc1::combat {
 // Normalized attack timeline, matching the default Swing clip.

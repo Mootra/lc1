@@ -1,7 +1,7 @@
 #include "lc1/game/dialog/dialog.hpp"
-#include "lc1/text/utf8.hpp"
 
 #include "lc1/error.hpp"
+#include "lc1/game/character/ai-character-controller.hpp"
 #include "lc1/game/character/character.hpp"
 #include "lc1/game/party/party.hpp"
 #include "lc1/game/resources/catalog.hpp"
@@ -43,7 +43,8 @@ bool valid_condition(DialogCondition condition)
 {
     return condition == DialogCondition::Always || condition == DialogCondition::CanRecruit ||
            condition == DialogCondition::CanBeRecruited ||
-           condition == DialogCondition::SameParty || condition == DialogCondition::CanCommand;
+           condition == DialogCondition::SameParty || condition == DialogCondition::WantsPay ||
+           condition == DialogCondition::CanCommand;
 }
 
 bool can_recruit(Character const &recruiter, Character const &candidate)
@@ -60,7 +61,12 @@ bool matches(DialogCondition condition, Character const &talker, Character const
     case DialogCondition::CanRecruit:
         return can_recruit(talker, target);
     case DialogCondition::CanBeRecruited:
-        return can_recruit(target, talker);
+        return can_recruit(target, talker) && target.party()->can_afford(target, talker);
+    case DialogCondition::WantsPay: {
+        auto *party = target.party();
+        auto *contract = party ? party->contract(talker.id()) : nullptr;
+        return contract && contract->missed_weeks >= 2 && party->can_command(target, talker);
+    }
     case DialogCondition::CanCommand:
         return talker.party() && talker.party()->can_command(talker, target);
     case DialogCondition::SameParty:
@@ -70,26 +76,6 @@ bool matches(DialogCondition condition, Character const &talker, Character const
 }
 
 // Substitutions are literal; names are never evaluated as code or format strings.
-void validate_text(std::string_view text)
-{
-    if (text.empty())
-        throw Error("dialog text must not be empty");
-    while (!text.empty()) {
-        auto const pos = text.find_first_of("{}");
-        if (pos == std::string_view::npos)
-            break;
-        text.remove_prefix(pos);
-        if (text.starts_with("{target_name}"))
-            text.remove_prefix(std::string_view{"{target_name}"}.size());
-        else if (text.starts_with("{talker_name}"))
-            text.remove_prefix(std::string_view{"{talker_name}"}.size());
-        else if (text.starts_with("{salvage_reward}"))
-            text.remove_prefix(std::string_view{"{salvage_reward}"}.size());
-        else
-            throw Error("unknown or malformed dialog placeholder: {}", text);
-    }
-}
-
 template <typename T> T read_yaml(std::filesystem::path const &path)
 {
     auto stream = std::ifstream{path};
@@ -130,7 +116,7 @@ DialogScript DialogScript::load(std::filesystem::path const &path)
 
 void DialogScript::validate() const
 {
-    if (version != 2)
+    if (version != 3)
         throw Error("unsupported dialog script version {}", version);
     std::unordered_set<std::string> ids;
     for (auto const &node : nodes) {
@@ -142,7 +128,6 @@ void DialogScript::validate() const
     for (auto const &node : nodes) {
         if (!valid_role(node.speaker) || !valid_role(node.respondent))
             throw Error("unknown participant role in node '{}'", node.id);
-        validate_text(node.text);
         if (node.choices.empty() || node.choices.size() > 4)
             throw Error("dialog node '{}' must have 1 to 4 choices", node.id);
         if (auto const resource_id = node.salvage_item.value(); resource_id != 0) {
@@ -157,7 +142,6 @@ void DialogScript::validate() const
         for (auto const &choice : node.choices) {
             if (choice.id.empty() || !choices.insert(choice.id).second)
                 throw Error("invalid or duplicate choice id '{}' in node '{}'", choice.id, node.id);
-            validate_text(choice.text);
             if (choice.next != "end" && !ids.contains(choice.next))
                 throw Error("unknown target '{}' in node '{}' choice '{}'", choice.next, node.id,
                             choice.id);
@@ -169,7 +153,8 @@ void DialogScript::validate() const
                                         choice.action == DialogAction::Salvage;
             if (choice.action != DialogAction::None && choice.action != DialogAction::Recruit &&
                 choice.action != DialogAction::Follow && choice.action != DialogAction::Wait &&
-                choice.action != DialogAction::Craft && !salvage_action)
+                choice.action != DialogAction::Dismiss && choice.action != DialogAction::Craft &&
+                !salvage_action)
                 throw Error("unknown dialog action in node '{}'", node.id);
             if (salvage_action && node.salvage_item.value() == 0)
                 throw Error("salvage action in dialog node '{}' requires salvage_item", node.id);
@@ -237,19 +222,6 @@ DialogCatalog::DialogCatalog(std::filesystem::path const &path)
     }
 }
 
-std::u32string DialogCatalog::codepoints() const
-{
-    std::u32string result;
-    for (auto const &[id, script] : scripts_) {
-        for (auto const &node : script.nodes) {
-            result.append(text::decode_utf8(node.text));
-            for (auto const &choice : node.choices)
-                result.append(text::decode_utf8(choice.text));
-        }
-    }
-    return result;
-}
-
 DialogScript const &DialogCatalog::script(std::string_view id) const
 {
     auto const found = scripts_.find(id);
@@ -264,6 +236,7 @@ std::string_view DialogCatalog::select(Character const &talker, Character const 
     for (auto const &rule : rules_) {
         if (rule.trigger == trigger && (rule.talker == 0 || rule.talker == talker.id().value) &&
             (rule.target == 0 || rule.target == target.id().value) &&
+            target.renown() >= rule.minimum_target_renown.value() &&
             std::ranges::all_of(rule.conditions,
                                 [&](auto condition) { return matches(condition, talker, target); }))
             return rule.dialog;
@@ -334,7 +307,13 @@ bool Dialog::available(DialogChoice const &choice) const
         auto const *recruiter = participant(choice.recruiter);
         auto const *candidate = participant(
             choice.recruiter == DialogRole::Talker ? DialogRole::Target : DialogRole::Talker);
-        return can_recruit(*recruiter, *candidate);
+        return can_recruit(*recruiter, *candidate) &&
+               recruiter->party()->can_afford(*recruiter, *candidate);
+    }
+    if (choice.action == DialogAction::Dismiss) {
+        auto *party = state_.talker->party();
+        return party && party->can_command(*state_.talker, *state_.target) &&
+               party->contract(state_.target->id());
     }
     if (choice.action == DialogAction::Follow || choice.action == DialogAction::Wait) {
         auto const *commander = participant(choice.recruiter);
@@ -355,8 +334,7 @@ void Dialog::respond(Character &character, int response_index)
     auto const item_id = script_->nodes[state_.node_index].salvage_item.value();
     if (item_id != 0 && choice.action != DialogAction::None &&
         state_.talker->bag().quantity_of(item_id) != state_.salvage_held) {
-        refresh();
-        state_.current_speech_text += "\nBag quantity changed. Review the updated selection.";
+        refresh(true);
         return;
     }
     // Resolve the previously displayed choice before checking its current eligibility.
@@ -372,7 +350,6 @@ void Dialog::respond(Character &character, int response_index)
         refresh();
         return;
     }
-    auto response = expand(choice.text);
     if (choice.action == DialogAction::Salvage) {
         auto const &item = *game::find_resource(item_id);
         auto const recipe = salvage_recipe(item, state_.salvage_quantity);
@@ -404,9 +381,10 @@ void Dialog::respond(Character &character, int response_index)
             return;
         }
     }
+    if (choice.action == DialogAction::Dismiss)
+        state_.talker->party()->dismiss(*state_.talker, *state_.target);
     state_.pending_choice = choice_index;
-    state_.current_speech_text = std::move(response);
-    state_.candidate_responses.clear();
+    state_.details.clear();
     state_.visible_choices.clear();
     state_.elapsed = 0.0F;
 }
@@ -450,86 +428,64 @@ void Dialog::enter(std::string_view node_id)
     refresh();
 }
 
-std::string Dialog::expand(std::string_view text) const
-{
-    std::string result;
-    while (!text.empty()) {
-        if (text.starts_with("{target_name}")) {
-            result += state_.target->name();
-            text.remove_prefix(std::string_view{"{target_name}"}.size());
-        }
-        else if (text.starts_with("{talker_name}")) {
-            result += state_.talker->name();
-            text.remove_prefix(std::string_view{"{talker_name}"}.size());
-        }
-        else if (text.starts_with("{salvage_reward}")) {
-            result += std::to_string(state_.salvage_reward);
-            text.remove_prefix(std::string_view{"{salvage_reward}"}.size());
-        }
-        else {
-            result += text.front();
-            text.remove_prefix(1);
-        }
-    }
-    return result;
-}
-
-void Dialog::refresh()
+void Dialog::refresh(bool quantity_changed)
 {
     auto const &node = script_->nodes[state_.node_index];
-    state_.current_speech_text = expand(node.text);
+    auto &details = state_.details;
+    details.clear();
+    for (auto const &choice : node.choices) {
+        if (choice.action == DialogAction::Dismiss && available(choice)) {
+            auto &c = *state_.talker->party()->contract(state_.target->id());
+            details.emplace_back(DialogWages{c.weekly_wage, c.arrears()});
+        }
+        if (choice.action != DialogAction::Recruit)
+            continue;
+        auto &leader = *participant(choice.recruiter);
+        auto &candidate = &leader == state_.talker ? *state_.target : *state_.talker;
+        auto const &terms = candidate.recruitment();
+        if (terms.type == ServiceType::Companion || !can_recruit(leader, candidate) ||
+            leader.party()->has_captive(candidate.id()))
+            continue;
+        DialogRecruitment offer{terms, candidate.level().value(), leader.renown(),
+                                leader.party()->can_afford(leader, candidate)};
+        if (auto const *weapon = candidate.main_hand()) {
+            auto const &definition = weapon->definition();
+            if (game::find_resource(definition.keyid()))
+                offer.weapon =
+                    DialogRecruitment::Weapon{definition.keyid(), definition.property().attack};
+        }
+        details.emplace_back(offer);
+    }
     if (auto const item_id = node.salvage_item.value(); item_id != 0) {
         auto const &item = *game::find_resource(item_id);
         auto const &bag = state_.talker->bag();
         state_.salvage_held = bag.quantity_of(item_id);
         state_.salvage_quantity =
             std::min(state_.salvage_quantity, std::max(1u, state_.salvage_held));
-        if (state_.salvage_held == 0)
-            state_.current_speech_text += "\nNo salvageable equipment in your bag.";
-        else {
-            auto const reward =
-                static_cast<std::uint64_t>(item.salvage_moneta) * state_.salvage_quantity;
-            state_.current_speech_text += std::format(
-                "\n{} {}/{} at {} Moneta each. Receive {} Moneta.", item.name,
-                state_.salvage_quantity, state_.salvage_held, item.salvage_moneta, reward);
-            auto const recipe = salvage_recipe(item, state_.salvage_quantity);
-            if (!recipe || !game::can_craft(bag, *recipe))
-                state_.current_speech_text += "\nNot enough room for the Moneta after salvage.";
-        }
+        auto const recipe = salvage_recipe(item, state_.salvage_quantity);
+        details.emplace_back(DialogSalvage{
+            item_id, state_.salvage_quantity, state_.salvage_held, item.salvage_moneta,
+            static_cast<std::uint64_t>(item.salvage_moneta) * state_.salvage_quantity,
+            !recipe || !game::can_craft(bag, *recipe), quantity_changed});
     }
-    for (auto const &choice : node.choices)
-        if (choice.action == DialogAction::Craft) {
-            auto const &recipe = *game::find_recipe(choice.recipe.value());
-            auto const &bag = participant(choice.customer.value())->bag();
-            state_.current_speech_text += "\nRequired: ";
-            for (auto const &input : recipe.inputs)
-                state_.current_speech_text +=
-                    std::format("{} {}/{}; ", input.resource->name,
-                                bag.quantity_of(input.resource->keyid), input.quantity);
-            state_.current_speech_text += "\nReceive: ";
-            for (auto const &output : recipe.outputs)
-                state_.current_speech_text +=
-                    std::format("{} x{}; ", output.resource->name, output.quantity);
-            if (!game::can_craft(bag, recipe)) {
-                bool missing = false;
-                for (auto const &input : recipe.inputs)
-                    if (auto const held = bag.quantity_of(input.resource->keyid);
-                        held < input.quantity) {
-                        missing = true;
-                        state_.current_speech_text += std::format(
-                            "\nMissing {} x{}.", input.resource->name, input.quantity - held);
-                    }
-                if (!missing)
-                    state_.current_speech_text += "\nBag capacity exceeded.";
-            }
-        }
-    state_.candidate_responses.clear();
+    for (auto const &choice : node.choices) {
+        if (choice.action != DialogAction::Craft)
+            continue;
+        auto const &recipe = *game::find_recipe(choice.recipe.value());
+        auto const &bag = participant(choice.customer.value())->bag();
+        DialogCraft craft{.inputs = {}, .outputs = {}, .can_craft = game::can_craft(bag, recipe)};
+        for (auto const &input : recipe.inputs)
+            craft.inputs.push_back(
+                {input.resource->keyid, bag.quantity_of(input.resource->keyid), input.quantity});
+        for (auto const &output : recipe.outputs)
+            craft.outputs.push_back({output.resource->keyid, output.quantity});
+        details.emplace_back(std::move(craft));
+    }
     state_.visible_choices.clear();
     state_.elapsed = 0.0F;
     for (std::size_t i = 0; i < node.choices.size(); ++i) {
         if (available(node.choices[i]) || node.choices[i].show_unavailable.value()) {
             state_.visible_choices.push_back(i);
-            state_.candidate_responses.push_back(expand(node.choices[i].text));
         }
     }
 }
@@ -601,8 +557,13 @@ bool DialogSystem::cooling_down(Character const &character) const
 bool DialogSystem::can_start(Character const &talker, Character const &target,
                              DialogTrigger trigger) const
 {
-    return &talker != &target && !talker.dead() && !target.dead() && !talker.reacting_to_hit() &&
-           !target.reacting_to_hit() && !find(talker) && !find(target) &&
+    auto const available = [](Character const &actor) {
+        auto const *ai = actor.ai_controller();
+        return !actor.detained() && !actor.dead() && !actor.reacting_to_hit() &&
+               (!ai || !ai->engaged());
+    };
+    return &talker != &target && available(talker) && available(target) && !find(talker) &&
+           !find(target) &&
            glm::distance(talker.position(), target.position()) <=
                catalog_.settings().start_distance &&
            (trigger != DialogTrigger::Nearby ||
@@ -773,14 +734,21 @@ bool Dialog::displaying_response() const
     return state_.pending_choice.has_value();
 }
 
-std::string_view Dialog::current_speech_text() const
+DialogLine Dialog::line(std::string_view dialog_id) const
 {
-    return state_.current_speech_text;
-}
-
-std::vector<std::string> const &Dialog::candidate_responses() const
-{
-    return state_.candidate_responses;
+    if (!state_.target)
+        return {};
+    auto const &node = script_->nodes[state_.node_index];
+    return {.dialog_id = std::string{dialog_id},
+            .node_id = node.id,
+            .choice_id =
+                state_.pending_choice ? node.choices[*state_.pending_choice].id : std::string{},
+            .talker_id = state_.talker->id(),
+            .target_id = state_.target->id(),
+            .talker_name = state_.talker->name(),
+            .target_name = state_.target->name(),
+            .salvage_reward = state_.salvage_reward,
+            .details = state_.details};
 }
 
 } // namespace lc1

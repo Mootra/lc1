@@ -90,8 +90,7 @@ void Continent::validate_identity(ContinentIdentity const &identity)
 {
     if (identity.id != "present" && identity.id != "prototype")
         throw Error("unknown continent id {}", identity.id);
-    if (identity.version != 1 &&
-        !(identity.id == "present" && identity.version == present_continent_version))
+    if (identity.version != (identity.id == "present" ? present_continent_version : 1U))
         throw Error("unsupported continent {} version {}", identity.id, identity.version);
 }
 
@@ -99,8 +98,7 @@ Continent Continent::load(ContinentIdentity const &identity,
                           std::span<ContinentBlock const> spawn_blocks)
 {
     validate_identity(identity);
-    return identity.id == "present" ? make_present(spawn_blocks, identity.version)
-                                    : make_prototype(spawn_blocks);
+    return identity.id == "present" ? make_present(spawn_blocks) : make_prototype(spawn_blocks);
 }
 
 Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_blocks)
@@ -175,6 +173,19 @@ Continent::Continent(ContinentData data, std::span<ContinentBlock const> spawn_b
     chunk_count_ = {(columns() + chunk_tiles - 1) / chunk_tiles,
                     (rows() + chunk_tiles - 1) / chunk_tiles};
     chunks_.resize(chunk_count_.x * chunk_count_.y);
+    // Shared corner samples affect the chunks on both sides of a boundary.
+    for (std::size_t z = 0; z < rows(); ++z)
+        for (std::size_t x = 0; x < columns(); ++x) {
+            auto const &tile = data_.tiles[z][x];
+            if (tile.elevation == 0 && tile.water_depth == 0)
+                continue;
+            for (auto j = (z ? z - 1 : 0) / chunk_tiles; j <= z / chunk_tiles; ++j)
+                for (auto i = (x ? x - 1 : 0) / chunk_tiles; i <= x / chunk_tiles; ++i) {
+                    auto &chunk = chunks_[j * chunk_count_.x + i];
+                    chunk.elevated = true;
+                    chunk.inland_water |= tile.water_depth > 0;
+                }
+        }
     for (std::size_t i = 0; i < data_.foundations.size(); ++i) {
         auto const &foundation = data_.foundations[i];
         if (foundation.appearance.model.empty())
@@ -358,6 +369,30 @@ std::optional<TileData> Continent::tile_at(glm::vec2 position) const
     return data_.tiles[z][x];
 }
 
+glm::vec2 Continent::geography(glm::vec2 point) const
+{
+    auto const p = glm::clamp((point - data_.origin) / tile_size(), glm::vec2{0},
+                              glm::vec2{columns() - 1, rows() - 1});
+    auto const x = static_cast<std::size_t>(p.x), z = static_cast<std::size_t>(p.y);
+    auto const next = std::min(x + 1, columns() - 1);
+    auto const row = [&](std::size_t j) {
+        auto const &tiles = data_.tiles[j];
+        return glm::mix(glm::vec2{tiles[x].elevation, tiles[x].water_depth},
+                        glm::vec2{tiles[next].elevation, tiles[next].water_depth}, p.x - x);
+    };
+    return glm::mix(row(z), row(std::min(z + 1, rows() - 1)), p.y - z);
+}
+
+bool Continent::touches_elevation(GroundBounds bounds) const
+{
+    auto const first = chunk_cell(bounds.min), last = chunk_cell(bounds.max);
+    for (int z = first.y; z <= last.y; ++z)
+        for (int x = first.x; x <= last.x; ++x)
+            if (chunks_[z * chunk_count_.x + x].elevated)
+                return true;
+    return false;
+}
+
 bool Continent::touches_trail(GroundBounds area) const
 {
     return !data_.pilgrim_path.empty() &&
@@ -407,9 +442,14 @@ std::optional<GroundSample> Continent::exterior(glm::vec2 position) const
         return std::nullopt;
 
     float const height = Terrain::relief(*this, position);
-    float const h = Terrain::spacing;
-    float const dx = (Terrain::relief(*this, position + glm::vec2(h, 0)) - height) / h;
-    float const dz = (Terrain::relief(*this, position + glm::vec2(0, h)) - height) / h;
+    // A one-sided derivative switches slope abruptly at every atlas sample.
+    // Centre the footprint on the vertex, spanning one native height sample.
+    float const h = chunk_at(position).elevated ? tile_size() * .5F : Terrain::spacing;
+    auto const derivative = [&](glm::vec2 step) {
+        return (Terrain::relief(*this, position + step) - Terrain::relief(*this, position - step)) /
+               (2 * h);
+    };
+    float const dx = derivative({h, 0}), dz = derivative({0, h});
     return GroundSample{height, terrain_normal(dx, dz)};
 }
 

@@ -6,9 +6,11 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <cstring>
 #include <functional>
 #include <future>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <thread>
 
@@ -238,7 +240,8 @@ bool Scene::has_visible_water(glm::mat4 const &view_projection) const
     });
 }
 
-std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, bool ray_queries) const
+std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, bool ray_queries,
+                                   Skinning skinning) const
 {
     struct PreparedModel {
         ModelEntry *entry;
@@ -252,6 +255,30 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, boo
         std::size_t index;
     };
 
+    // The skin owns bind data and topology. Only its mesh node and joints
+    // contribute to the palette. Instance placement is applied after skinning.
+    struct SkinPose {
+        SkinnedMesh const *skin;
+        std::span<glm::mat4 const> matrices;
+
+        bool operator<(SkinPose const &other) const
+        {
+            if (skin != other.skin)
+                return std::less<>{}(skin, other.skin);
+            auto compare = [&](std::size_t node) {
+                return std::memcmp(&matrices[node], &other.matrices[node], sizeof(glm::mat4));
+            };
+            if (auto order = compare(skin->node))
+                return order < 0;
+            for (auto node : skin->skin.joints)
+                if (auto order = compare(node))
+                    return order < 0;
+            return false;
+        }
+    };
+
+    std::map<SkinPose, SkinResult *> poses;
+    std::vector<std::pair<SkinResult *, SkinResult const *>> shared;
     std::vector<PreparedModel> prepared;
     prepared.reserve(models_.size());
     std::vector<SkinWork> work;
@@ -280,10 +307,21 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, boo
             if (item.skins_outside)
                 continue;
         }
-        if (!skins.empty() &&
-            (entry->skin_source != model.asset || entry->skin_matrices != item.matrices)) {
+        if (skins.empty())
+            continue;
+        bool const cached =
+            entry->skin_source == model.asset && entry->skin_matrices == item.matrices &&
+            bool(entry->skinned_vertices.front().palette) == (skinning == Skinning::Compute);
+        if (!cached)
             item.vertices.resize(skins.size());
-            for (std::size_t i = 0; i < skins.size(); ++i) {
+        for (std::size_t i = 0; i < skins.size(); ++i) {
+            auto &result = cached ? entry->skinned_vertices[i] : item.vertices[i];
+            auto const [it, inserted] =
+                poses.try_emplace(SkinPose{&skins[i], item.matrices}, &result);
+            if (!inserted) {
+                shared.emplace_back(&result, it->second);
+            }
+            else if (!cached) {
                 work.push_back({&item, i});
                 vertex_count += skins[i].vertices.size();
             }
@@ -299,6 +337,35 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, boo
              i = next.fetch_add(1, std::memory_order_relaxed)) {
             auto &item = *work[i].model;
             auto const &model = item.entry->model;
+            if (skinning == Skinning::Compute) {
+                auto const index = work[i].index;
+                auto const &skin = model.asset->skins()[index];
+                auto const &binding = model.asset->skin_binding(index);
+                auto palette = std::make_shared<std::vector<glm::mat4x3> const>(
+                    ModelState::skin_palette(skin, item.matrices));
+                for (auto const &blend : binding.blends)
+                    ModelState::skin_transform(blend, *palette);
+                // Convex blends lie in the union's AABB. Transform each bind box by
+                // its own palette matrix, including reflection and non-uniform scale.
+                std::array bounds{glm::vec3{std::numeric_limits<float>::max()},
+                                  glm::vec3{std::numeric_limits<float>::lowest()}};
+                for (auto const &joint : binding.bounds) {
+                    auto const &[lo, hi] = joint.bounds;
+                    auto const &m = (*palette)[joint.node];
+                    auto const center = m * glm::vec4{(lo + hi) * 0.5F, 1};
+                    auto const radius = glm::mat3{glm::abs(m[0]), glm::abs(m[1]), glm::abs(m[2])} *
+                                        ((hi - lo) * 0.5F);
+                    bounds[0] = glm::min(bounds[0], center - radius);
+                    bounds[1] = glm::max(bounds[1], center + radius);
+                }
+                item.vertices[index] = {
+                    {},
+                    bounds,
+                    model.asset->meshes()[*model.state.definition().nodes()[skin.node].mesh_index]
+                        .has_tangents(),
+                    std::move(palette)};
+                continue;
+            }
             auto vertices = std::make_shared<std::vector<Vertex> const>(
                 model.state.skin_vertices(model.asset->skins()[work[i].index], item.matrices));
             std::array bounds{glm::vec3{std::numeric_limits<float>::max()},
@@ -321,6 +388,10 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, boo
     }
     else
         deform();
+
+    // Publish aliases only after every worker has finished successfully.
+    for (auto [target, source] : shared)
+        *target = *source;
 
     std::vector<DrawItem> result;
     result.reserve(draw_count());
@@ -367,6 +438,10 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, boo
                         }
                         auto const &skin_result = entry->skinned_vertices[skin_index];
                         result.back().skinned_vertices = skin_result.vertices;
+                        result.back().skin_palette = skin_result.palette;
+                        if (skin_result.palette)
+                            result.back().skin_input =
+                                &model->asset->skin_binding(skin_index).input;
                         result.back().skinned_bounds = skin_result.bounds;
                         result.back().skinned_has_tangents = skin_result.has_tangents;
                         result.back().skin_indices = skin.indices;
@@ -374,6 +449,17 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, boo
                             result.back().view_index_count = skin.view_index_count;
                         break;
                     }
+                }
+                auto &draw = result.back();
+                // Water vertices are displaced in the shader. Keep its page bounds.
+                // Ray queries still see the complete draw list, including off-camera casters.
+                if (view_projection && !draw.outside_view && !draw.water.grid &&
+                    draw.view_index_count != 0) {
+                    auto const &bounds = (draw.skinned_vertices || draw.skin_palette)
+                                             ? draw.skinned_bounds
+                                             : draw.mesh->bounds();
+                    draw.outside_view =
+                        outside_planes(*view_projection * draw.model_matrix, bounds) != 0;
                 }
             }
         }

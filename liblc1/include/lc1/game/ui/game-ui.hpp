@@ -3,6 +3,7 @@
 #include "lc1/game/player/drop-request.hpp"
 #include "lc1/game/player/equipment-request.hpp"
 #include "lc1/game/player/player-character-controller.hpp"
+#include "lc1/game/ui/translations.hpp"
 #include "lc1/game/world/world-snapshot.hpp"
 #include "lc1/platform/window.hpp"
 #include "lc1/vk/render/text-pass.hpp"
@@ -51,6 +52,7 @@ struct GameUiActions {
     std::optional<DropRequest> drop;
     std::optional<CharacterId> control_target;
     std::optional<ProportionsRequest> proportions;
+    std::optional<SocialRequest> social{};
 };
 
 struct CharacterPreviewRequest {
@@ -87,7 +89,15 @@ class GameUi {
     // mode, because gameplay_enabled() is false.
     void toggle_menu();
 
-    void set_save_status(std::string status);
+    enum class SaveStatus { Hint, Saved, SaveFailed, LoadFailed, ListFailed };
+    void set_save_status(SaveStatus status, std::string detail = {});
+    std::string save_status() const;
+
+    Language language() const { return language_; }
+
+    Translations const &text() const { return text_; }
+
+    void set_language(Language language);
 
     std::vector<ScreenTextItem> screen_labels(WorldSnapshot const &world, PlayerId observer,
                                               WorldPresentation const &presentation,
@@ -95,7 +105,8 @@ class GameUi {
 
   private:
     void player_info(GameUiContext const &info, GameUiActions &actions);
-    void persist_ui_scale() const;
+    void load_language(Language language);
+    void persist_settings() const;
 
     enum class State { MainMenu, InSettings, InGame };
     std::filesystem::path settings_file_;
@@ -106,7 +117,10 @@ class GameUi {
     float brush_distance_ = 1.5F;
     float brush_height_ = 0;
     float brush_power_ = 5;
-    std::string save_status_ = "F6: Save game | F9: Load game";
+    Language language_ = Language::English;
+    Translations text_;
+    SaveStatus save_status_ = SaveStatus::Hint;
+    std::string save_detail_;
     std::array<char, 129> save_name_{};
     bool save_open_ = false;
     bool load_open_ = false;

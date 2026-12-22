@@ -235,7 +235,8 @@ void RenderGraph::execute(CommandBuffer &commands) const
                                           : vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                                     depth ? vk::AccessFlagBits2::eDepthStencilAttachmentWrite
                                           : vk::AccessFlagBits2::eColorAttachmentWrite,
-                                    vk::PipelineStageFlagBits2::eFragmentShader,
+                                    vk::PipelineStageFlagBits2::eComputeShader |
+                                        vk::PipelineStageFlagBits2::eFragmentShader,
                                     vk::AccessFlagBits2::eShaderSampledRead);
         }
         commands.end_timing(timing);

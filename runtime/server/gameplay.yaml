@@ -13,6 +13,8 @@ character:
   prone_speed_scale: 0.15
   companion_stop_distance: 2.0
   attack_cooldown_seconds: 2.0
+  unarmed_damage: 3.0
+  unarmed_reach: 0.8
   preparation_move_scale: 0.2
 
 interaction:

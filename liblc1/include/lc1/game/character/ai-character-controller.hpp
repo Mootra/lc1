@@ -8,12 +8,23 @@
 
 namespace lc1 {
 class DialogSystem;
+class WorldCollision;
+enum class CombatResponse { Fight, Flee, Arrest, Support };
 
 // Common dialog and party-order handling; subclasses supply autonomous NPC decisions.
 class AiCharacterController : public CharacterController {
   public:
     explicit AiCharacterController(DialogSystem const &dialogs, CharacterLookup characters);
+
+    bool engaged() const { return combat_intent_.has_value(); }
+
+    void disengage() { combat_intent_.reset(); }
+
+    void engage(Character const &target, CombatResponse response, WorldCollision const &collision);
     void set_order(CompanionOrder order);
+
+    void resume_behavior() { order_.reset(); }
+
     CharacterIntent decide(float delta_seconds) final;
     virtual bool patrolling() const;
     std::optional<CompanionOrder> companion_order() const;
@@ -29,5 +40,6 @@ class AiCharacterController : public CharacterController {
     CharacterLookup characters_;
     // No order runs the subclass behavior. Explicit None discards it and stays idle.
     std::optional<CompanionOrder> order_;
+    std::optional<CharacterIntent> combat_intent_;
 };
 } // namespace lc1

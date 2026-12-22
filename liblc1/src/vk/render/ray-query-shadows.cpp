@@ -17,27 +17,34 @@ namespace {
 // Matches the push constant block in visibility.slang.
 struct VisibilityPushData {
     HeapIndex camera;
-    HeapIndex lights;
     HeapIndex object;
-    HeapIndex temporal;
-    vk::DeviceAddress scene;
     std::uint32_t surface_id;
     std::uint32_t moving;
 };
 
-static_assert(sizeof(VisibilityPushData) == 32 && offsetof(VisibilityPushData, scene) == 16 &&
-              offsetof(VisibilityPushData, surface_id) == 24);
+struct ShadowTraceData {
+    HeapIndex surface;
+    HeapIndex receivers;
+    HeapIndex lights;
+    HeapIndex temporal;
+    vk::DeviceAddress scene;
+};
 
-GraphicsShaders make_shadow_visibility_shaders(Device const &device)
+static_assert(sizeof(VisibilityPushData) == 16);
+static_assert(sizeof(ShadowTraceData) == 24 && offsetof(ShadowTraceData, scene) == 16);
+
+ShaderObject make_shadow_trace_shader(Device const &device)
 {
-    auto const required =
-        vk::FormatFeatureFlagBits::eColorAttachment | vk::FormatFeatureFlagBits::eSampledImage;
+    auto const required = vk::FormatFeatureFlagBits::eColorAttachment |
+                          vk::FormatFeatureFlagBits::eSampledImage |
+                          vk::FormatFeatureFlagBits::eStorageImage;
     if ((device.raii_physical()
              .getFormatProperties(vk::Format::eR32G32B32A32Uint)
              .optimalTilingFeatures &
          required) != required)
         throw Error("RGBA32Uint shadow visibility attachments are unsupported");
-    return {device, "shaders/visibility.spv", "vertMain", "visibilityMain"};
+    return ShaderObject::load_from_file(device, "shaders/shadow-trace.spv", "traceMain",
+                                        vk::ShaderStageFlagBits::eCompute, {});
 }
 
 GraphicsShaders make_shadow_temporal_shaders(Device const &device)
@@ -55,18 +62,8 @@ GraphicsShaders make_shadow_temporal_shaders(Device const &device)
 } // namespace
 
 RayQueryShadows::RayQueryShadows(Device const &device, vk::Format depth_format)
-    : device_{&device},
-      // Preserve D32 depth precision; devices without the matching stencil format retain
-      // the original single-pass path.
-      depth_format_{depth_format == vk::Format::eD32Sfloat &&
-                            bool(device.raii_physical()
-                                     .getFormatProperties(vk::Format::eD32SfloatS8Uint)
-                                     .optimalTilingFeatures &
-                                 vk::FormatFeatureFlagBits::eDepthStencilAttachment)
-                        ? vk::Format::eD32SfloatS8Uint
-                        : depth_format},
-      visibility_shaders_{make_shadow_visibility_shaders(device)},
-      depth_shaders_{device, "shaders/visibility.spv", "vertMain", ""},
+    : device_{&device}, depth_format_{depth_format},
+      trace_shader_{make_shadow_trace_shader(device)},
       surface_shaders_{device, "shaders/visibility.spv", "vertMain", "surfaceMain"},
       temporal_shaders_{make_shadow_temporal_shaders(device)},
       spatial_shaders_{device, "shaders/spatial-shadows.spv", "spatialVert", "spatialFrag"}
@@ -101,8 +98,8 @@ void RayQueryShadows::add_passes(RenderGraph &graph, FrameResources &resources, 
             [this, &resources, extent, scene](CommandBuffer &cmd,
                                               std::span<vk::AttachmentStoreOp const> stores) {
                 cmd.bind_descriptor_heap(*resources.descriptor_heap);
-                record_visibility(cmd, resources, extent, scene->draws,
-                                  vk::AttachmentStoreOp::eDontCare, stores[0], false);
+                record_surface(cmd, resources, extent, scene->draws,
+                               vk::AttachmentStoreOp::eDontCare, stores[0]);
             });
         return;
     }
@@ -111,13 +108,47 @@ void RayQueryShadows::add_passes(RenderGraph &graph, FrameResources &resources, 
                        prepare_frame(cmd, resources, extent, scene->lights, scene->draws);
                    });
     graph.add_attachment_pass(
-        "Shadow visibility", {"frame.inputs", "frame.uniforms", "ray.scene", "shadow.frame"},
-        {{"shadow.raw_visibility", resources.shadow.visibility},
+        "Shadow receivers", {"frame.uniforms", "geometry.ready", "shadow.frame"},
+        {{"shadow.receivers", resources.shadow.visibility},
          {"scene.surface", resources.scene_surface}},
         [this, &resources, extent, scene](CommandBuffer &cmd,
                                           std::span<vk::AttachmentStoreOp const> stores) {
             cmd.bind_descriptor_heap(*resources.descriptor_heap);
-            record_visibility(cmd, resources, extent, scene->draws, stores[0], stores[1], true);
+            record_surface(cmd, resources, extent, scene->draws, stores[0], stores[1]);
+        });
+    graph.add_in_place_pass(
+        "Shadow visibility",
+        {"shadow.receivers", "scene.surface", "frame.uniforms", "ray.scene", "shadow.frame"},
+        "shadow.receivers", "shadow.raw_visibility",
+        [this, &resources, extent](CommandBuffer &cmd) {
+            auto const &image = *resources.shadow.visibility;
+            auto &slot = resources.shadow.storage_index;
+            if (slot)
+                resources.descriptor_heap->write_image(*slot, image, vk::ImageLayout::eGeneral,
+                                                       vk::DescriptorType::eStorageImage);
+            else
+                slot = resources.descriptor_heap->allocate_image(image, vk::ImageLayout::eGeneral,
+                                                                 vk::DescriptorType::eStorageImage);
+            image.transition_layout(
+                cmd.raii(), vk::ImageLayout::eShaderReadOnlyOptimal, vk::ImageLayout::eGeneral,
+                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                vk::AccessFlagBits2::eColorAttachmentWrite,
+                vk::PipelineStageFlagBits2::eComputeShader,
+                vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite);
+            cmd.bind_descriptor_heap(*resources.descriptor_heap);
+            cmd.bind_shaders(std::array{vk::ShaderStageFlagBits::eCompute},
+                             std::array{*trace_shader_.raii()});
+            ShadowTraceData const data{resources.pass_data.current_surface, *slot,
+                                       resources.lights_index, resources.pass_data.temporal,
+                                       resources.ray_scene.address()};
+            cmd.push_data(std::span{&data, 1});
+            cmd.raii().dispatch((extent.width + 7) / 8, (extent.height + 7) / 8, 1);
+            image.transition_layout(cmd.raii(), vk::ImageLayout::eGeneral,
+                                    vk::ImageLayout::eShaderReadOnlyOptimal,
+                                    vk::PipelineStageFlagBits2::eComputeShader,
+                                    vk::AccessFlagBits2::eShaderStorageWrite,
+                                    vk::PipelineStageFlagBits2::eFragmentShader,
+                                    vk::AccessFlagBits2::eShaderSampledRead);
         });
     graph.add_pass("Temporal shadow resolve",
                    {"frame.inputs", "shadow.raw_visibility", "scene.surface", "shadow.history",
@@ -152,7 +183,8 @@ void RayQueryShadows::ensure_attachments(FrameResources &resources, vk::Extent2D
         }
         resources.shadow.visibility.emplace(
             *device_, vk::Format::eR32G32B32A32Uint, extent, 1, vk::SampleCountFlagBits::e1,
-            vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,
+            vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+                vk::ImageUsageFlagBits::eStorage,
             vk::ImageAspectFlagBits::eColor);
         resources.scene_surface.emplace(
             *device_, vk::Format::eR32G32B32A32Sfloat, extent, 1, vk::SampleCountFlagBits::e1,
@@ -164,18 +196,15 @@ void RayQueryShadows::ensure_attachments(FrameResources &resources, vk::Extent2D
     }
 }
 
-void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &resources,
-                                        vk::Extent2D extent, std::span<DrawItem const> draws,
-                                        vk::AttachmentStoreOp visibility_store,
-                                        vk::AttachmentStoreOp surface_store, bool shadows) const
+void RayQueryShadows::record_surface(CommandBuffer &cmd, FrameResources &resources,
+                                     vk::Extent2D extent, std::span<DrawItem const> draws,
+                                     vk::AttachmentStoreOp visibility_store,
+                                     vk::AttachmentStoreOp surface_store) const
 {
     auto const &commands = cmd.raii();
     auto const &visibility = *resources.shadow.visibility;
     auto const &depth = *resources.shadow.depth;
     auto const &surface = *resources.scene_surface;
-    bool const has_stencil = depth_format_ == vk::Format::eD32SfloatS8Uint ||
-                             depth_format_ == vk::Format::eD24UnormS8Uint;
-    bool const prepass = shadows && has_stencil;
     constexpr auto depth_stages = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                   vk::PipelineStageFlagBits2::eLateFragmentTests;
     visibility.transition_layout(
@@ -217,7 +246,6 @@ void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &reso
         .renderArea = {.offset = {0, 0}, .extent = extent},
         .layerCount = 1,
         .pDepthAttachment = &depth_attachment,
-        .pStencilAttachment = has_stencil ? &depth_attachment : nullptr,
     };
     vk::RenderingAttachmentInfo const surface_attachment{
         .imageView = *surface.view(),
@@ -238,58 +266,27 @@ void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &reso
         .maxDepth = 1.0F,
     });
     commands.setScissorWithCount(vk::Rect2D{.offset = {0, 0}, .extent = extent});
-    if (prepass) {
-        commands.setStencilTestEnable(true);
-        commands.setStencilCompareMask(vk::StencilFaceFlagBits::eFrontAndBack, 0xff);
-        commands.setStencilWriteMask(vk::StencilFaceFlagBits::eFrontAndBack, 0xff);
-        commands.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, 1);
-    }
-    for (unsigned phase = prepass ? 0U : 1U; phase < 2; ++phase) {
-        bool const depth_only = phase == 0;
-        (depth_only ? depth_shaders_
-         : shadows  ? visibility_shaders_
-                    : surface_shaders_)
-            .bind_to_command_buffer(cmd);
-        commands.setDepthCompareOp(prepass && !depth_only ? vk::CompareOp::eEqual
-                                                          : vk::CompareOp::eLess);
-        commands.setDepthWriteEnable(depth_only || !prepass);
-        if (prepass) {
-            // Prepass marks covered pixels. The first nearest fragment consumes the
-            // mark, preserving LESS tie-breaking even within one mesh and at far depth.
-            commands.setStencilOp(vk::StencilFaceFlagBits::eFrontAndBack, vk::StencilOp::eKeep,
-                                  depth_only ? vk::StencilOp::eReplace : vk::StencilOp::eZero,
-                                  vk::StencilOp::eKeep,
-                                  depth_only ? vk::CompareOp::eAlways : vk::CompareOp::eEqual);
-        }
-        auto const mask = depth_only
-                              ? vk::ColorComponentFlags{}
-                              : vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG |
-                                    vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA;
-        commands.setColorWriteMaskEXT(0, mask);
-        commands.setColorWriteMaskEXT(1, mask);
-        for (std::size_t i = 0; i < draws.size(); ++i) {
-            auto const &item = draws[i];
-            // Transparent water must not replace the opaque receiver behind it.
-            if (item.water.grid || item.outside_view || item.view_index_count == 0)
-                continue;
-            commands.setFrontFace(glm::determinant(glm::mat3{item.model_matrix}) < 0.0F
-                                      ? vk::FrontFace::eClockwise
-                                      : vk::FrontFace::eCounterClockwise);
-            bool const moving = item.skinned_vertices || i >= previous_draws_.size() ||
-                                previous_draws_[i].geometry != item.geometry_identity() ||
-                                previous_draws_[i].model_matrix != item.model_matrix;
-            VisibilityPushData const pass{
-                .camera = resources.camera_index,
-                .lights = resources.lights_index,
-                .object = resources.object_indices[i],
-                .temporal = resources.pass_data.temporal,
-                .scene = shadows ? resources.ray_scene.address() : 0,
-                .surface_id = static_cast<std::uint32_t>(i + 1),
-                .moving = moving ? 1U : 0U,
-            };
-            cmd.push_data(std::span{&pass, 1});
-            item.mesh->draw(commands, item.view_index_count);
-        }
+    // LESS resolves coplanar ties before any rays are dispatched.
+    surface_shaders_.bind_to_command_buffer(cmd);
+    for (std::size_t i = 0; i < draws.size(); ++i) {
+        auto const &item = draws[i];
+        // Transparent water must not replace the opaque receiver behind it.
+        if (item.water.grid || item.outside_view || item.view_index_count == 0)
+            continue;
+        commands.setFrontFace(glm::determinant(glm::mat3{item.model_matrix}) < 0.0F
+                                  ? vk::FrontFace::eClockwise
+                                  : vk::FrontFace::eCounterClockwise);
+        bool const moving = item.skin_palette || i >= previous_draws_.size() ||
+                            previous_draws_[i].geometry != item.geometry_identity() ||
+                            previous_draws_[i].model_matrix != item.model_matrix;
+        VisibilityPushData const pass{
+            .camera = resources.camera_index,
+            .object = resources.object_indices[i],
+            .surface_id = static_cast<std::uint32_t>(i + 1),
+            .moving = moving ? 1U : 0U,
+        };
+        cmd.push_data(std::span{&pass, 1});
+        item.mesh->draw(commands, item.view_index_count);
     }
     commands.endRendering();
 }

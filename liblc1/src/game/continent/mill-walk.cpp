@@ -205,10 +205,9 @@ void add_mill_walk(ContinentData &data)
         }
     }
     finish_building(data, first, {{{-220, 92}, {-208, 101}}, 164});
-    data.labels.push_back({"When the bell rings, leave the river.", {-40, 2.4F, 65}, .32F, 0, 10});
-    data.labels.push_back(
-        {"The flood took the span. The watch kept ringing.", {-132, 72, 90.5F}, .38F, 0, 13});
-    data.labels.push_back({"The village survived. No keeper came down.",
+    data.labels.push_back({"bell_warning", {-40, 2.4F, 65}, .32F, 0, 10});
+    data.labels.push_back({"washed_out_bridge", {-132, 72, 90.5F}, .38F, 0, 13});
+    data.labels.push_back({"lost_keepers",
                            {-214, 169.5F, 96},
                            .46F,
                            static_cast<std::uint32_t>(data.foundations.size()),

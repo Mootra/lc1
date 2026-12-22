@@ -94,10 +94,12 @@ void iron_helmet_salvage()
     update_world(world, 0, {.interact = true, .player_input_enabled = true});
     respond(response_index(dialog(), "salvage"));
     advance();
+    auto const quote = [&] {
+        return std::get<DialogSalvage>(dialog().line("blacksmith").details.at(0));
+    };
     auto const review = response_index(dialog(), "review");
     check(!dialog().response_available(review) &&
-              player.equipment().contains(EquipmentType::Head) &&
-              dialog().current_speech_text().contains("No salvageable equipment"),
+              player.equipment().contains(EquipmentType::Head) && quote().held == 0,
           "an equipped helmet cannot be selected");
     world.update(0, {}, {{PlayerId{1}, {player.id(), iron_helmet.keyid, false}}});
     check(bag.add(iron_helmet, 3) && bag.add(moneta, 1),
@@ -108,20 +110,18 @@ void iron_helmet_salvage()
     respond(response_index(dialog(), "more"));
     respond(response_index(dialog(), "review"));
     advance();
-    check(dialog().current_speech_text().contains("Receive 4 Moneta"),
-          "confirmation shows the actual reward for two helmets");
+    check(quote().reward == 4, "confirmation shows the actual reward for two helmets");
     respond(response_index(dialog(), "cancel"));
     advance();
-    check(dialog().current_speech_text().contains("Receive 4 Moneta") &&
-              bag.quantity_of(iron_helmet.keyid) == 4 && bag.quantity_of(moneta.keyid) == 1,
+    check(quote().reward == 4 && bag.quantity_of(iron_helmet.keyid) == 4 &&
+              bag.quantity_of(moneta.keyid) == 1,
           "cancelling keeps the selected quantity without exchanging any items");
     respond(response_index(dialog(), "review"));
     advance();
     auto const stale = response_index(dialog(), "confirm");
     check(bag.remove(iron_helmet, 1), "change the held quantity after the confirmation is shown");
     respond(stale);
-    check(!dialog().displaying_response() &&
-              dialog().current_speech_text().contains("quantity changed") &&
+    check(!dialog().displaying_response() && quote().quantity_changed &&
               bag.quantity_of(iron_helmet.keyid) == 3 && bag.quantity_of(moneta.keyid) == 1,
           "even a still-affordable stale confirmation requires review before settlement");
     bag = Bag{3 * iron_helmet.weight + moneta.weight};
@@ -133,8 +133,7 @@ void iron_helmet_salvage()
     check(bag.quantity_of(iron_helmet.keyid) == 1 && bag.quantity_of(moneta.keyid) == 5,
           "one confirmation consumes the selected batch and pays once even in a full bag");
     advance();
-    check(dialog().current_speech_text().contains("received 4 Moneta"),
-          "receipt shows the actual payment");
+    check(dialog().line("blacksmith").salvage_reward == 4, "receipt shows the actual payment");
     respond(response_index(dialog(), "again"));
     advance();
     respond(response_index(dialog(), "review"));

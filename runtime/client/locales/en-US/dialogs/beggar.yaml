@@ -1,0 +1,9 @@
+greeting:
+  text: Badass!
+  choices:
+    repeat: Say it again.
+    goodbye: Goodbye.
+repeat:
+  text: Badass!
+  choices:
+    goodbye: Goodbye.

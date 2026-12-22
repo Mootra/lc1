@@ -216,8 +216,8 @@ void settle(std::span<glm::ivec3 const> modified, bool cut, float bottom, auto c
 
 float Terrain::relief(Continent const &continent, glm::vec2 point)
 {
-    float height = 0;
     auto const &chunk = continent.chunk_at(point);
+    float height = chunk.elevated ? continent.geography(point).x : 0.F;
     for (auto index : chunk.hills) {
         auto const &hill = continent.hills()[index];
         if (height >= hill.peak)

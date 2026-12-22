@@ -30,6 +30,7 @@ struct Sphere {
     glm::vec3 color;
     float intensity;
     float radius;
+    float range;
     std::uint32_t shadow_samples;
 };
 
@@ -106,12 +107,16 @@ EnvironmentDefinition EnvironmentDefinition::load(std::filesystem::path const &p
                                      follow, sound.gain, sound.reference_distance, index});
         }
     }
-    for (auto const &light : found->sphere_lights)
+    for (auto const &light : found->sphere_lights) {
+        if (!std::isfinite(light.range) || light.range <= 0)
+            throw Error("invalid local light range at {}", light.anchor);
         result.lights.push_back(to_light(
             scene::SphereLight{.base = {.color = light.color, .intensity = light.intensity},
                                .position = origin(light.anchor) + light.offset,
                                .radius = light.radius,
-                               .shadow_sample_count = light.shadow_samples}));
+                               .shadow_sample_count = light.shadow_samples,
+                               .range = light.range}));
+    }
     for (auto const &effect : found->effects)
         result.effects.push_back({effect.effect, origin(effect.anchor) + effect.offset});
     return result;

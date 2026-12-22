@@ -18,6 +18,9 @@ SerializedCharacter serialize_character(Character const &character)
         .age = character.age(),
         .party = character.party()->keyid(),
         .level = character.level(),
+        .recruitment = character.recruitment(),
+        .renown = character.renown(),
+        .combat_behavior = character.combat_behavior(),
         .equipment = {},
         .main_hand = character.main_hand() ? character.main_hand()->definition().keyid() : 0,
         .model = character.model_config(),
@@ -56,7 +59,8 @@ SerializedParty serialize_party(Party const &party)
                            .faction = party.faction(),
                            .leader = party.leader() ? party.leader()->value : 0,
                            .members = {},
-                           .captives = {}};
+                           .captives = {},
+                           .contracts = party.contracts()};
     for (auto member : party.members())
         record.members.push_back(member.value);
     for (auto captive : party.captives())
@@ -74,6 +78,7 @@ SerializedWorld GameWorld::snapshot() const
         .weapons = {},
         .parties = {},
         .characters = {}};
+    world.session.relations = relations_;
     world.session.terrain = terrain_.records();
     world.session.ruins = terrain_.ruins();
     if (!hydrology_.pristine())

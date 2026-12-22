@@ -1,4 +1,5 @@
 #pragma once
+#include "lc1/game/world/relations.hpp"
 
 #include "lc1/game/actions.hpp"
 #include "lc1/game/character/character-controller.hpp"
@@ -56,6 +57,7 @@ struct PlayerControls {
     bool interact = false;
     int response_index = -1;
     std::optional<ProportionsRequest> proportions{};
+    std::optional<SocialRequest> social{};
 };
 
 // Turns player actions into a CharacterIntent. It owns device-to-action mapping, mouse

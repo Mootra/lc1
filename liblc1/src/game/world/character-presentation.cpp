@@ -229,7 +229,7 @@ void CharacterPresentation::prepare_animation()
         if (sequence != models.attack_sequence) {
             if (models.weapon && models.weapon->attack_animation)
                 models.weapon->model->state.play_animation(*models.weapon->attack_animation, false);
-            if (body_attack)
+            if (state.main_hand && body_attack)
                 models.character->state.play_animation(*body_attack, false);
             models.attack_sequence = sequence;
         }
@@ -284,7 +284,8 @@ void CharacterPresentation::finish_animation(float delta_seconds)
             }
         }
         auto const body_attack = models.animation(CharacterAnimation::Attack);
-        if (!sampled_timed_animation && !state.dead && body_attack && state.attack_progress < 1) {
+        if (state.main_hand && !sampled_timed_animation && !state.dead && body_attack &&
+            state.attack_progress < 1) {
             auto &pose = models.character->state;
             pose.play_animation(*body_attack, false);
             pose.update_animation(state.attack_progress *
@@ -348,6 +349,9 @@ void CharacterPresentation::finish_animation(float delta_seconds)
                                              state.prone_amount == 0 && state.attack_progress >= 1,
                                          state.dead, state.pointing && state.prone_amount == 0,
                                          state.point_direction, state.prone_amount);
+        if (!state.dead && !state.main_hand && state.attack_progress < 1)
+            apply_punch(models.character->state, state.attack_direction, state.attack_phase,
+                        models.proportion_pose);
     }
     for (std::size_t i = 0; i < character_models_.size(); ++i) {
         auto &models = character_models_[i];

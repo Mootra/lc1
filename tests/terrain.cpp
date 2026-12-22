@@ -6,6 +6,7 @@
 #include "lc1/game/world/world-snapshot.hpp"
 #include "support/check.hpp"
 #include "support/save-slot.hpp"
+#include "support/valley.hpp"
 #include <algorithm>
 #include <bit>
 #include <fstream>
@@ -194,7 +195,7 @@ void pit_rim()
 
 void ridge_traversal()
 {
-    auto const continent = Continent::make_present();
+    auto const continent = valley_fixture();
     WorldCollision const collision{continent};
     CharacterBody body;
     glm::vec3 p{183, 0, 70};
@@ -254,7 +255,7 @@ void cave_traversal()
 
 void terrain_generated()
 {
-    auto const world = Continent::make_present();
+    auto const world = valley_fixture();
     Terrain const terrain;
     WorldCollision collision{world};
     check(terrain.empty(), "authored caves require no edited Bricks");

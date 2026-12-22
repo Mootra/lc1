@@ -18,7 +18,17 @@ void showcase_test(lc1::Device const &device)
 {
     lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Srgb}, vk::SampleCountFlagBits::e4};
     auto const blocks = lc1::demo::PbrShowcase::spawn_blocks();
-    auto const continent = lc1::Continent::make_prototype(blocks);
+    // Preserve the exhibit reference geometry independently of the patrol scenario.
+    auto const continent = lc1::Continent::make_prototype(blocks, /*with_patrol_house=*/false);
+    {
+        lc1::demo::ShowcasePresentation exhibit{device, continent};
+        lc1::scene::Scene attached;
+        std::vector<lc1::scene::SceneLight *> sources;
+        exhibit.attach(attached, sources);
+        check(exhibit.animated(), "enabled showcase starts animated");
+        exhibit.update(0, true);
+        check(!exhibit.animated(), "showcase motion pauses independently");
+    }
     for (int z = -25; z <= 25; z += 2)
         check(lc1::WorldCollision{continent}.can_stand(continent.spawn() + glm::vec3{0, 0, z}, 0.3F,
                                                        1.8F),

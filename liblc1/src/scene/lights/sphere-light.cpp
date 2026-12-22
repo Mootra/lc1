@@ -9,7 +9,8 @@ Light to_light(SphereLight const &light)
             .radius = light.radius,
             .color = light.base.color,
             .intensity = light.base.intensity,
-            .shadow_sample_count = light.shadow_sample_count};
+            .shadow_sample_count = light.shadow_sample_count,
+            .range = light.range};
 }
 
 } // namespace lc1::scene

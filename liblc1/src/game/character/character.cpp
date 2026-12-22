@@ -65,8 +65,9 @@ Character::Character(Continent const &continent, scene::Transform transform, Cha
                      CharacterBody body, CharacterMotionSettings motion_settings,
                      float crouch_amount, CharacterProportions proportions, Terrain const *terrain)
     : keyid_(config.keyid), name_(std::move(config.name)), sex_(config.sex), age_(config.age),
-      party_(config.party), level_(config.level), equipment_(std::move(config.equipment)),
-      main_hand_(config.main_hand),
+      party_(config.party), level_(config.level), recruitment_(config.recruitment),
+      renown_(config.renown), combat_behavior_(config.combat_behavior),
+      equipment_(std::move(config.equipment)), main_hand_(config.main_hand),
       model_(std::make_shared<ModelConfig const>(std::move(config.model))),
       animation_motion_(std::move(config.animation_motion)), control_style_(config.control_style),
       health_lost_(config.health_lost), settings_(config.settings),
@@ -169,11 +170,17 @@ void Character::apply_intent(float delta_seconds, CharacterIntent const &intent)
             weapon_attack_cooldown_ = 0;
         }
     }
-    if (intent.swing_weapon && main_hand_) {
+    if (intent.swing_weapon) {
         auto const previous = attack_sequence_;
-        main_hand_->use(*this);
+        if (main_hand_ && !intent.unarmed)
+            main_hand_->use(*this);
+        else
+            begin_melee_attack(
+                {.attack = settings_.unarmed_damage, .range = settings_.unarmed_reach});
         if (attack_sequence_ != previous) {
-            if (main_hand_->definition().action() == WeaponAction::DigTerrain)
+            unarmed_attack_ = intent.unarmed;
+            if (!unarmed_attack_ && main_hand_ &&
+                main_hand_->definition().action() == WeaponAction::DigTerrain)
                 shovel_fill_ = intent.fill_soil;
             attack_direction_ = intent.attack_direction.value_or(AttackDirection::Overhead);
             attack_direction_locked_ = intent.attack_direction.has_value();
@@ -259,12 +266,16 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
     }
     auto const from = position();
     float from_yaw = body_yaw();
-    bool const blocked = dead() || reacting_to_hit();
+    bool const blocked = detained_ || dead() || reacting_to_hit();
     reaction_time_ = std::min(reaction_limit(), reaction_time_ + delta_seconds);
-    auto const intent =
-        !blocked && controller_ ? controller_->decide(delta_seconds) : CharacterIntent{};
+    auto intent = !blocked && controller_ ? controller_->decide(delta_seconds) : CharacterIntent{};
+    if (!debug_flying()) {
+        auto const inward = glm::dot(intent.move, blocked_approach_);
+        if (inward > 0)
+            intent.move -= blocked_approach_ * inward;
+    }
     pointing_ = intent.point;
-    if (pointing_ || (intent.swing_weapon && main_hand_ &&
+    if (pointing_ || (intent.swing_weapon && !intent.unarmed && main_hand_ &&
                       main_hand_->definition().action() == WeaponAction::DigTerrain)) {
         if (!std::isfinite(intent.point_direction.x) || !std::isfinite(intent.point_direction.y) ||
             !std::isfinite(intent.point_direction.z) || glm::length(intent.point_direction) == 0)
@@ -628,6 +639,16 @@ void Character::set_flashlight_on(bool on)
     flashlight_on_ = on;
 }
 
+void Character::set_detained(bool value)
+{
+    if (value && !detained_) {
+        preparing_attack_ = false;
+        attack_elapsed_ = combat::swing_duration;
+        attack_sweep_.reset();
+    }
+    detained_ = value;
+}
+
 void Character::take_damage(float amount)
 {
     if (!std::isfinite(amount) || amount < 0)
@@ -744,14 +765,19 @@ std::optional<glm::vec2> Character::attack_x_bounds() const
                      std::max(sweep.from.x, sweep.to.x) + margin};
 }
 
-void Character::resolve_attack(std::span<Character *const> targets, Continent const &continent,
-                               std::span<Tree> trees, std::span<OreNode> ore_nodes)
+std::span<CharacterId const> Character::resolve_attack(std::span<Character *const> targets,
+                                                       Continent const &continent,
+                                                       std::span<Tree> trees,
+                                                       std::span<OreNode> ore_nodes,
+                                                       std::optional<CharacterId> duel_opponent)
 {
+    auto const *weapon = unarmed_attack_ ? nullptr : main_hand_;
     auto const pending = std::exchange(attack_sweep_, std::nullopt);
-    if (main_hand_ && main_hand_->definition().action() == WeaponAction::DigTerrain)
-        return;
+    if (weapon && weapon->definition().action() == WeaponAction::DigTerrain)
+        return {};
     if (!pending || dead())
-        return;
+        return {};
+    auto const previous_hits = attack_victims_.size();
     auto const &sweep = *pending;
     float const windup = attack_windup();
     float const active_end = attack_active_end();
@@ -766,8 +792,7 @@ void Character::resolve_attack(std::span<Character *const> targets, Continent co
         (finish - start) * ((attack_direction_ == AttackDirection::Overhead ? 205.0F : 150.0F) /
                             (active_end - windup)) +
         std::abs(yaw_delta) * (last - first);
-    bool const ground_chop = main_hand_ &&
-                             main_hand_->definition().action() == WeaponAction::ChopTree &&
+    bool const ground_chop = weapon && weapon->definition().action() == WeaponAction::ChopTree &&
                              attack_direction_ == AttackDirection::Overhead;
     float const travel =
         glm::length(sweep.to - sweep.from) * (last - first) +
@@ -797,7 +822,7 @@ void Character::resolve_attack(std::span<Character *const> targets, Continent co
         auto const tip =
             origin + attack_property_.range *
                          (right * blade.x + glm::vec3{0, blade.y, 0} - heading * blade.z);
-        if (main_hand_ && main_hand_->definition().action() == WeaponAction::ChopTree) {
+        if (weapon && weapon->definition().action() == WeaponAction::ChopTree) {
             for (auto &tree : trees) {
                 if (std::ranges::contains(attack_trees_, tree.keyid))
                     continue;
@@ -842,7 +867,7 @@ void Character::resolve_attack(std::span<Character *const> targets, Continent co
                 }
             }
         }
-        if (main_hand_ && main_hand_->definition().action() == WeaponAction::MineOre) {
+        if (weapon && weapon->definition().action() == WeaponAction::MineOre) {
             for (auto &node : ore_nodes) {
                 if (!node.instance.remaining || std::ranges::contains(attack_ores_, node.keyid))
                     continue;
@@ -875,9 +900,13 @@ void Character::resolve_attack(std::span<Character *const> targets, Continent co
             if (!hit || collision.segment_blocked(origin, glm::mix(origin, tip, *hit), radius))
                 continue;
             attack_victims_.push_back(target->id());
-            target->take_damage(attack_property_.attack);
+            auto damage = attack_property_.attack;
+            if (duel_opponent == target->id())
+                damage = std::min(damage, std::max(0.F, target->health() - 1.F));
+            target->take_damage(damage);
         }
     }
+    return std::span{attack_victims_}.subspan(previous_hits);
 }
 
 std::string const &Character::name() const

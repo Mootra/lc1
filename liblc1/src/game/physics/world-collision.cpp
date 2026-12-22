@@ -78,10 +78,13 @@ std::optional<TerrainHit> terrain_sweep(TerrainSurface const &surface, glm::vec3
     auto low = glm::min(start, start + delta) - radius;
     auto high = glm::max(start, start + delta) + radius;
     // The unmodified half-space has an exact, constant-time box sweep.
-    bool const has_detail = terrain.overlaps(low, high) ||
-                            continent.touches_trail({{low.x, low.z}, {high.x, high.z}}) ||
-                            continent.touches_river({glm::vec2(low.x, low.z) - Terrain::spacing,
-                                                     glm::vec2(high.x, high.z) + Terrain::spacing});
+    bool const has_detail =
+        terrain.overlaps(low, high) ||
+        continent.touches_elevation({glm::vec2(low.x, low.z) - Terrain::spacing,
+                                     glm::vec2(high.x, high.z) + Terrain::spacing}) ||
+        continent.touches_trail({{low.x, low.z}, {high.x, high.z}}) ||
+        continent.touches_river({glm::vec2(low.x, low.z) - Terrain::spacing,
+                                 glm::vec2(high.x, high.z) + Terrain::spacing});
     if (!has_detail) {
         float max_grade = 0;
         // The sampled cells reach one lattice interval past the swept body.
@@ -297,7 +300,7 @@ std::optional<GroundSample> WorldCollision::terrain_below(glm::vec3 feet, float 
 {
     float travel = distance;
     if (distance > 4) {
-        float bottom = terrain_.lowest_edit();
+        float bottom = std::min(terrain_.lowest_edit(), continent_->geography({feet.x, feet.z}).x);
         for (auto const &r : continent_->rivers())
             bottom = std::min(bottom, -r.depth - Terrain::spacing);
         for (auto const &t : continent_->tunnels())

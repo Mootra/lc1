@@ -22,7 +22,7 @@ struct InputStamp {
 class GameSimulation {
   public:
     explicit GameSimulation(Save const &save, std::filesystem::path const &dialog_catalog,
-                            std::filesystem::path const &server_root, bool debug_showcase = false,
+                            std::filesystem::path const &server_root,
                             SimulationSettings settings = {});
 
     GameSimulation(GameSimulation const &) = delete;
@@ -56,8 +56,6 @@ class GameSimulation {
     void set_time_rate(float rate);
     Continent const &continent() const;
 
-    bool debug_showcase() const { return debug_showcase_; }
-
     DialogCatalog const &dialog_catalog() const;
 
   private:
@@ -74,7 +72,6 @@ class GameSimulation {
     };
 
     WorldSettings const clock_;
-    bool const debug_showcase_;
     GameWorld world_;
     mutable std::mutex mutex_;
     std::condition_variable_any wake_;

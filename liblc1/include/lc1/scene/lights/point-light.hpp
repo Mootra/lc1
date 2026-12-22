@@ -10,7 +10,7 @@ namespace lc1::scene {
 struct PointLight {
     LightBase base;
     glm::vec3 position{0.0F}; // World space, in metres.
-    // Unbounded inverse-square distance attenuation.
+    float range = default_light_range;
 };
 
 Light to_light(PointLight const &light);

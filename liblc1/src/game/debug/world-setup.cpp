@@ -58,7 +58,7 @@ std::unique_ptr<AiCharacterController> make_example_controller(Continent const &
                                                                glm::vec3 position)
 {
     std::vector<Waypoint> route;
-    if (continent.identity().id == "present") {
+    if (continent.identity().id == "prototype") {
         for (auto const point : patrol_house_route())
             route.push_back({.position = point,
                              .wait_seconds = point == glm::vec3{36, 7.8F, 23} ? 2.0F : 0.0F});

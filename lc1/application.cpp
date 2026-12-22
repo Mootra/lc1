@@ -49,7 +49,6 @@ ApplicationConfig read_config(int argc, char const *const *argv)
     };
 
     struct ServerFile {
-        rfl::DefaultVal<bool> debug_showcase{false};
         std::string dialog_root;
         std::string save_root;
         std::string default_save;
@@ -107,7 +106,6 @@ ApplicationConfig read_config(int argc, char const *const *argv)
             },
         .server =
             {
-                .debug_showcase = server.debug_showcase.value(),
                 .server_root = server_root,
                 .simulation = SimulationSettings::load(server_root),
                 .dialog_root = path_from_utf8(server.dialog_root),
@@ -236,6 +234,8 @@ Device make_device(Instance const &instance, Surface const &surface, std::string
         .features =
             {
                 &vk::PhysicalDeviceFeatures::sampleRateShading,
+                &vk::PhysicalDeviceFeatures::shaderStorageImageReadWithoutFormat,
+                &vk::PhysicalDeviceFeatures::shaderStorageImageWriteWithoutFormat,
                 &vk::PhysicalDeviceFeatures::samplerAnisotropy,
                 // Slang loads heap acceleration-structure addresses as 64-bit integers.
                 &vk::PhysicalDeviceFeatures::shaderInt64,
@@ -292,10 +292,9 @@ Application::Application(int argc, char const *const *argv)
                 std::min(device_.max_sample_count(), vk::SampleCountFlagBits::e4)},
       preview_renderer_{device_, output_settings(surface_format_.format).encoding},
       simulation_{
-          std::make_unique<GameSimulation>(
-              Save{config_.server.initial_save_directory},
-              config_.server.dialog_root / "catalog.yaml", config_.server.server_root,
-              config_.server.debug_showcase, config_.server.simulation),
+          std::make_unique<GameSimulation>(Save{config_.server.initial_save_directory},
+                                           config_.server.dialog_root / "catalog.yaml",
+                                           config_.server.server_root, config_.server.simulation),
       },
       game_{
           std::make_unique<GameSession>(
@@ -369,11 +368,11 @@ void Application::save_game(std::filesystem::path const &directory)
     }
     catch (Error const &error) {
         spdlog::error("[save] {}", error.diagnostic());
-        game_->save_failed(std::format("Save failed: {}", error.what()));
+        game_->save_failed(error.what());
     }
     catch (std::exception const &error) {
         spdlog::error("[save] {}", error.what());
-        game_->save_failed(std::format("Save failed: {}", error.what()));
+        game_->save_failed(error.what());
     }
 }
 
@@ -384,7 +383,7 @@ void Application::load_game(std::filesystem::path const &directory)
     try {
         auto simulation = std::make_unique<GameSimulation>(
             Save{directory}, config_.server.dialog_root / "catalog.yaml",
-            config_.server.server_root, config_.server.debug_showcase, config_.server.simulation);
+            config_.server.server_root, config_.server.simulation);
         auto next = std::make_unique<GameSession>(
             device_, config_.client.asset_root, config_.client.presentation_root, *simulation,
             directory, game_->world_presentation().output(), &window_, config_.local_player,
@@ -409,14 +408,14 @@ void Application::load_game(std::filesystem::path const &directory)
     }
     catch (Error const &error) {
         spdlog::error("[load] {}", error.diagnostic());
-        game_->load_failed(std::format("Load failed: {}", error.what()));
+        game_->load_failed(error.what());
     }
     catch (vk::SystemError const &) {
         throw;
     }
     catch (std::exception const &error) {
         spdlog::error("[load] {}", error.what());
-        game_->load_failed(std::format("Load failed: {}", error.what()));
+        game_->load_failed(error.what());
     }
 }
 
@@ -444,7 +443,7 @@ void Application::run_loop(std::function<bool()> const &stop_requested)
             // Text items own their strings and remain alive until graph.execute() returns.
             TextFrameInput const text{
                 .font = &presentation.font(),
-                .world = presentation.world_labels(camera),
+                .world = presentation.world_labels(camera, game_->ui().language()),
                 .screen = game_->ui().screen_labels(game_->world(), game_->player_id(),
                                                     presentation, window_.framebuffer_extent()),
             };
@@ -500,7 +499,8 @@ void Application::run_loop(std::function<bool()> const &stop_requested)
         }
         if (game_->ui().settings_open() &&
             graphics_settings_ui(graphics_draft_, graphics_settings_, graphics_presets_,
-                                 static_cast<unsigned>(renderer_.sample_count()))) {
+                                 static_cast<unsigned>(renderer_.sample_count()),
+                                 game_->ui().text().graphics)) {
             save_graphics_settings(graphics_settings_file_, graphics_draft_);
             auto const apply_started = std::chrono::steady_clock::now();
             if (config_.performance)

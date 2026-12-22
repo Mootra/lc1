@@ -147,7 +147,7 @@ CharacterIntent PlayerCharacterController::decide(float)
             intent.attack_direction =
                 look_delta.y < 0 ? AttackDirection::Overhead : AttackDirection::Thrust;
     }
-    if (mode != ViewMode::FirstPerson && (character.preparing_attack() || intent.swing_weapon)) {
+    if (mode == ViewMode::ThirdPerson && (character.preparing_attack() || intent.swing_weapon)) {
         intent.body_direction = view_heading;
         intent.face_movement = false;
         intent.look = glm::vec2{};

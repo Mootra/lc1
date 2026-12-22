@@ -116,9 +116,17 @@ void material_tests(lc1::Device const &device, vk::SampleCountFlagBits samples)
                                                    .outer_angle = 0.5F}),
         lc1::scene::to_light(lc1::scene::SphereLight{
             .base = {.intensity = 16}, .position = {0, 0, 4}, .radius = 0})};
-    for (auto const &light : local_lights)
-        near(render_material(info, std::span{&light, 1}).center().r, direct.r,
-             "light attenuation applied once");
+    for (auto light : local_lights) {
+        auto const red = [&] { return render_material(info, std::span{&light, 1}).center().r; };
+        light.range = 5;
+        near(red(), direct.r, "inverse square falloff up to the start of the fade");
+        light.range = 4.F / 0.9F;
+        near(red(), direct.r * 0.5F, "local light at the midpoint of the fade");
+        light.range = 4;
+        near(red(), 0, "local light reaches zero at its range");
+        light.range = 3;
+        near(red(), 0, "local light beyond its range");
+    }
     lights[0].direction = {0, 0, 1};
     near(render_material(info, lights).center().r, 0, "back light contributes no BRDF");
     lights[0] = sun;
@@ -245,6 +253,26 @@ void normal_map_tests(lc1::Device const &device, vk::SampleCountFlagBits samples
     auto const projected = render(no_tangents, info).center();
     for (int c = 0; c < 3; ++c)
         near(projected[c], tilted[c], "world projection preserves normal map orientation");
+    // The visible face of a convex ridge can share a shading normal with
+    // the far slope. A mapped normal can also cross the horizon on its own.
+    {
+        auto slope = vertices;
+        auto terrain = info;
+        terrain.normal.texture = nullptr;
+        camera.set_position({-4, 0, 1});
+        camera.look_at({0, 0, 0});
+        auto const face = render(no_tangents, terrain).center().r;
+        check(face > 0, "grazing reference face is directly lit");
+        for (auto &v : slope)
+            v.normal = glm::normalize(glm::vec3{.5F, 0, 1});
+        lc1::scene::GpuModel ridge{lc1::GpuMesh{device, slope, indices}};
+        near(render(ridge, terrain).center().r, face,
+             "visible ridge retains direct light when its smooth normal faces away");
+        near(render(no_tangents, info).center().r, face,
+             "grazing projected detail cannot cut a dark rim into a lit face");
+        camera.set_position({0, 0, 4});
+        camera.look_at({0, 0, 0});
+    }
     info.triplanar_scale = 0;
     info.normal.texture = &wrong_space;
     rejects([&] { lc1::validate_material(info); }, "normal texture must be linear");

@@ -37,7 +37,6 @@ struct ApplicationConfig {
     } client;
 
     struct ServerConfig {
-        bool debug_showcase;
         std::filesystem::path server_root;
         SimulationSettings simulation;
         std::filesystem::path dialog_root;

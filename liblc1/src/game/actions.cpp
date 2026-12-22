@@ -39,7 +39,6 @@ std::vector<GameBinding> default_game_bindings()
         {GameInputContext::Gameplay, GameAction::ToggleCameraLock, Key::Y},
         {GameInputContext::Gameplay, GameAction::RecenterCamera, Key::Space},
         {GameInputContext::Gameplay, GameAction::CycleLighting, Key::F4},
-        {GameInputContext::Gameplay, GameAction::ToggleShowcaseMotion, Key::F5},
         {GameInputContext::Gameplay, GameAction::IncreaseExposure, Key::PageUp},
         {GameInputContext::Gameplay, GameAction::DecreaseExposure, Key::PageDown},
         // NOLINTEND

@@ -72,6 +72,8 @@ Renderer::Renderer(Device const &device, std::vector<vk::Format> const &color_at
       main_state_{.vertex_input = VertexInput::Mesh,
                   .samples = hdr_sample_count(device, depth_format_, samples),
                   .depth_test = true},
+      skin_shader_{ShaderObject::load_from_file(device, "shaders/skinning.spv", "skinMain",
+                                                vk::ShaderStageFlagBits::eCompute, {})},
       shaders_{device, "shaders/shader.spv"}, water_shaders_{device, "shaders/water.spv"},
       tone_map_shaders_{device, "shaders/tone-map.spv"},
       particle_shaders_{device, "shaders/particles.spv"},
@@ -123,12 +125,12 @@ FrameResources Renderer::make_frame_resources(std::uint32_t object_capacity) con
             .get<vk::PhysicalDeviceDescriptorHeapPropertiesEXT>();
     // Material draws share samplers by configuration; the default cache, font,
     // DDGI, Bloom and clouds also need samplers. Images include five material slots
-    // per draw, HDR/shadow histories, font atlas, DDGI, two Bloom images and the
+    // per draw, HDR/shadow histories, shadow storage, font atlas, DDGI, two Bloom images and the
     // cloud pass's five slots. Buffers include three per draw, shared frame
     // uniforms, the DDGI UBO and cloud parameters.
     auto const capacities = frame_descriptor_heap_capacities(
         heap_properties,
-        5ULL * object_capacity + 15 + std::tuple_size_v<decltype(FrameResources::ddgi_images)>,
+        5ULL * object_capacity + 16 + std::tuple_size_v<decltype(FrameResources::ddgi_images)>,
         3ULL * object_capacity + 7);
     auto heap = std::make_unique<DescriptorHeap>(*device_, capacities.samplers, capacities.images,
                                                  capacities.buffers, 0);
@@ -234,38 +236,50 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     // Off-screen skins can appear in reflections even with shadows and GI disabled.
     bool const water = input.has_visible_water(vp);
     bool const ray_queries = settings_.shadows || gi || water;
-    auto draws = input.draws(vp, ray_queries);
+    auto draws = input.draws(vp, ray_queries, scene::Scene::Skinning::Compute);
     validate_draws(resources, target.extent, draws);
     // Streaming can shift every draw index at once. Keep matches in place and
-    // redistribute displaced allocations by bind mesh within this idle frame slot.
-    std::unordered_map<GpuMesh const *, std::vector<std::unique_ptr<GpuMesh>>> displaced;
+    // redistribute displaced allocations by skin binding within this idle frame slot.
+    std::unordered_map<GpuBuffer const *, std::vector<std::unique_ptr<GpuMesh>>> displaced;
     auto &slots = resources.skinned_geometry;
     for (std::size_t i = 0; i < slots.size(); ++i) {
         auto &slot = slots[i];
-        if (!slot.mesh || (i < draws.size() && slot.source == draws[i].mesh))
+        if (!slot.mesh || (i < draws.size() && slot.source == draws[i].skin_input))
             continue;
         displaced[slot.source].push_back(std::move(slot.mesh));
         slot.source = nullptr;
     }
     slots.resize(draws.size());
+    // Scene shares immutable palettes only within the same skin binding.
+    std::unordered_map<std::vector<glm::mat4x3> const *, GpuMesh *> poses;
+    std::vector<MeshDeformation> updates;
     for (std::size_t i = 0; i < draws.size(); ++i) {
         auto &draw = draws[i];
-        if (!draw.skinned_vertices)
+        if (!draw.skin_palette)
             continue;
+        draw.source_mesh = draw.mesh;
+        auto const [pose, inserted] = poses.try_emplace(draw.skin_palette.get());
+        if (!inserted) {
+            draw.mesh = pose->second;
+            continue;
+        }
         auto &geometry = slots[i];
         if (!geometry.mesh) {
-            auto found = displaced.find(draw.mesh);
+            auto found = displaced.find(draw.skin_input);
             if (found != displaced.end() && !found->second.empty()) {
                 geometry.mesh = std::move(found->second.back());
                 found->second.pop_back();
             }
             else
-                geometry.mesh = std::make_unique<GpuMesh>(*device_, draw.skinned_vertices->size(),
-                                                          draw.skin_indices);
-            geometry.source = draw.mesh;
+                geometry.mesh = std::make_unique<GpuMesh>(
+                    *device_, draw.skin_input->size() / sizeof(scene::SkinVertex),
+                    draw.skin_indices);
+            geometry.source = draw.skin_input;
         }
-        draw.source_mesh = draw.mesh;
         draw.mesh = geometry.mesh.get();
+        pose->second = geometry.mesh.get();
+        updates.push_back({geometry.mesh.get(), draw.skin_input, *draw.skin_palette,
+                           draw.skinned_bounds, draw.skinned_has_tangents});
     }
     if (lights.size() > max_num_lights)
         throw Error("light count exceeds supported capacity {}", max_num_lights);
@@ -284,6 +298,7 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         .camera = camera,
         .lights = std::move(lights),
         .draws = std::move(draws),
+        .deformations = std::move(updates),
         .diffuse_gi = settings_.ddgi ? input.diffuse_gi() : std::nullopt,
         .sky_radiance = input.diffuse_gi() ? input.diffuse_gi()->sky_radiance : glm::vec3{0},
         .sky_color = input.sky() ? input.sky()->color : scene::Sky{}.color,
@@ -300,13 +315,7 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
                    });
     graph.add_pass("Skinned geometry", {"frame.inputs"}, {"geometry.ready"},
                    [this, &resources, scene, ray_queries](CommandBuffer &cmd) {
-                       std::vector<MeshDeformation> updates;
-                       for (std::size_t i = 0; i < scene->draws.size(); ++i)
-                           if (auto const &vertices = scene->draws[i].skinned_vertices)
-                               updates.push_back({resources.skinned_geometry[i].mesh.get(),
-                                                  *vertices, scene->draws[i].skinned_bounds,
-                                                  scene->draws[i].skinned_has_tangents});
-                       GpuMesh::update_vertices(*device_, cmd.raii(), updates, ray_queries);
+                       skin_geometry(cmd, resources, *scene, ray_queries);
                    });
     if (ray_queries)
         graph.add_pass("Ray-query scene", {"frame.inputs", "geometry.ready"}, {"ray.scene"},

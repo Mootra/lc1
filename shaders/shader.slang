@@ -210,6 +210,23 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
     float roughness = saturate(material.roughtness_factor * mr.g);
     float3 to_view = camera.position.xyz - input.world_position;
     float3 view_direction = to_view * rsqrt(max(dot(to_view, to_view), 1e-8));
+    float3 facing_normal = surface_normal;
+#ifndef LC1_WATER
+    if (projected) {
+        // At a convex crest, interpolated and mapped normals can point past
+        // the silhouette even on a front-facing triangle. Recover its plane
+        // for grazing views, retaining the visibility pass's light-side test.
+        float3 plane = cross(ddx(input.world_position), ddy(input.world_position));
+        if (dot(plane, view_direction) < 0.0)
+            plane = -plane;
+        float area_squared = dot(plane, plane);
+        if (area_squared > 0.0) {
+            facing_normal = plane * rsqrt(area_squared);
+            float facing = smoothstep(0.0, 0.12, dot(normal, view_direction));
+            normal = normalize(lerp(facing_normal, normal, facing));
+        }
+    }
+#endif
     // Direct lighting until IBL is added. Emission is independent of shadows.
     float3 color =
         material.emissive_texture.Sample(material.emissive_texture_sampler, input.uv).rgb *
@@ -236,14 +253,14 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
         light.intensity = lights.lights[i].intensity;
         light.spot_angles = lights.lights[i].spot_angles;
         light.shadow_sample_count = lights.lights[i].shadow_sample_count;
-        light.padding = 0;
+        light.range = lights.lights[i].range;
         LightSample sample = sample_light(light, input.world_position);
         float n_dot_l = saturate(dot(normal, sample.direction));
         // Visibility uses the unperturbed normal. Do not let a normal map light
         // the back of that surface using a skipped/default-white shadow value.
         if (!any(sample.radiance > 0.0) || n_dot_l <= 0.0 ||
             dot(surface_normal, sample.direction) <= 0.0 ||
-            dot(surface_normal, view_direction) <= 0.0)
+            dot(facing_normal, view_direction) <= 0.0)
             continue;
 
 #ifdef LC1_WATER

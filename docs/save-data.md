@@ -54,8 +54,35 @@ Save 负责 YAML 与 binary 记录、文件读写及引用校验；GameWorld 负
 |---|---|
 | `keyid` | 势力编号 |
 | `name` | 势力名称 |
+| `wars` | 可选的敌对势力编号列表，每对仅在一端记录一次，未列出默认 Peace |
+
+例如在 Empire（1）下写入 `wars: [2]`，即可与 North Tribe（2）双向交战。读取时拒绝自指、未知编号和重复声明。Party 之间的临时敌对不写入存档。
 
 设计里的“独立势力”是分类而不是势力，因此每个具体势力各自一条记录、各自一个编号。
+
+### 关系与执法
+
+`session.yaml` 的 `relations` 可整体省略，默认没有任何记录。下面是一个独立示例，
+使用 01 中的编号。游戏规则见[势力关系与战斗 AI](character.md#势力关系与战斗-ai)。
+
+```yaml
+relations:
+  diplomacy:
+    - {first: 1, second: 2, opinion: -60, status: War}
+    - {first: 1, second: 3, opinion: 70, status: Alliance}
+  grudges: [{holder: 4, target: 1}]
+  crimes: [{offender: 1, faction: 3, assaults: 1, murders: 0, fine: 5, sentence: 0}]
+  duels: []
+  guards: [416]
+  raids: [{raider: 424, faction: 3}]
+```
+
+- `diplomacy` 使用势力编号。每对只记录一次，状态为 Peace、Alliance、Truce 或 War。
+  `factions.yaml` 的 `wars` 是零好感 War 的简写，不能与此处重复声明。世界存档统一写入 `diplomacy`。
+- `grudges` 从 holder 指向 target。`duels` 中 first 和 second 为角色编号，每名角色最多参加一场。
+- `crimes` 按角色与执法势力保存累计伤人、杀人次数、未缴罚金及剩余拘留秒数。fine 大于零代表通缉中。
+- `guards` 为守卫角色编号列表，按角色当前队伍所属势力执法。`raids` 记录劫掠者角色与目标势力。
+- 临时冲突、误伤宽容倒计时、当前 AI 目标不存档。移除 NPC 时清理所有引用该角色的关系。
 
 ### 装备 `equipments.yaml`
 
@@ -96,6 +123,9 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 | `leader` | 队长角色编号；`0` 表示暂时没有队长 |
 | `members` | 普通成员角色编号列表，不含队长 |
 | `captives` | 俘虏角色编号列表 |
+| `contracts` | 可选，按签约顺序保存的服役合同，默认空列表 |
+
+一份合同记录普通成员 `member`、离队后返回的其他队伍 `home_party`、签约时的 `type` 和 `weekly_wage`、距发薪剩余的游戏小时 `hours_remaining`（大于 0 且不超过 168）与连续欠薪周数 `missed_weeks`（0 至 2）。一个成员最多一份合同。读档不重新签约或扣签约金。
 
 队伍保存的是具体角色的编号，不保存“士兵数量”；每个角色仍然只保存自己那一份数据。
 队长单独放在 `leader` 中，不得同时出现在 `members` 或 `captives`。
@@ -112,6 +142,9 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 | `keyid` | 角色编号，非零且唯一 |
 | `name`、`sex`、`age` | 基础信息 |
 | `party` | 所属队伍编号 |
+| `combat_behavior` | 可选，默认 `Passive`，另支持 `Defensive` 和 `Aggressive`。见[战斗 AI](character.md#势力关系与战斗-ai) |
+| `renown` | 角色声望，默认 0 |
+| `recruitment` | 可选，省略时按普通同伴处理。示例 `{type: Mercenary, signing_bonus: 4, weekly_wage: 3, minimum_renown: 0}`。类型为 Companion、Volunteer 或 Mercenary。详见[士兵服役](dialog.md#士兵服役) |
 | `level` | 整数等级，最小为 1；`CharacterLevel` 默认值为 1，读取或赋值小于 1 的值会报错 |
 | `equipment` | 装备槽位，每项为 `[装备类型, 装备编号]` 对 |
 | `main_hand` | 唯一主手的资源编号，`0` 表示空 |
@@ -299,7 +332,7 @@ example: 2
 玩家角色仍由玩家控制；入口拒绝为玩家角色恢复 AI 队员命令。招募玩家只变更队伍关系，不替换控制器或添加跟随命令。
 
 当前不保存跳跃速度、巡逻当前路点、对话和相机模式／缩放；重启默认使用斜视角，空中角色以
-零初始速度继续下落，现世房屋巡逻从最近的三维路点接回路线，未启用最近路点恢复的场景巡逻从初始路点重新开始；具体路线见[大陆设计](continent.md#可进入的巡逻房屋)。
+零初始速度继续下落，原型图房屋巡逻从最近的三维路点接回路线，未启用最近路点恢复的场景巡逻从初始路点重新开始；具体路线见[大陆设计](continent.md#可进入的巡逻房屋)。
 
 写入先校验完整快照，再写入七个 `.yaml.tmp` 和 `terrain.bin.tmp`。全部成功关闭后，`Save` 创建 `.save-ready` 标记，再逐个替换正式文件。全部替换完成后移除标记。
 进程在替换途中退出时，下次读档或覆盖会先完成余下的替换，然后读取同一次保存的全部文件。没有标记的临时文件来自未提交的写入，读档忽略它们。
@@ -355,14 +388,13 @@ Brick 之后依次为 uint64 水文步数、uint64 已推进的水流纳秒数�
 
 ```yaml
 id: present
-version: 2
+version: 3
 ```
 
 保存进度时仍写入 `continent.yaml`。`id` 是内容标识，不是显示名称；
-内容版本不依赖存档文件布局。`prototype` 保留 version 1。`present` 支持两个版本。
-旧槽位继续使用 `present-v1.yaml` 和 `present-v1-land.yaml`，地图范围与流域网格保持不变。
-version 2 使用 `present.yaml` 和 `present-land.yaml`，配套的初始角色位置在 `runtime/server/saves/01/`。
-两个版本的角色坐标、地形修改和流域水量对应不同的地理布局，单改版本号不能迁移存档。
+内容版本不依赖存档文件布局。`prototype` 保留 version 1，`present` 只接受 version 3。
+新版使用 `present.yaml` 和 `present-terrain.png`，配套角色位置在 `runtime/server/saves/01/`。
+旧地图上的建筑编号、角色高度、流域和挖填记录不适用于新地图，不提供旧版迁移。
 未知标识、不支持的内容版本和缺失字段明确报错，不回退到默认地图。
 
 `GameWorld` 按存档标识构造并拥有大陆，快照从实际大陆读取标识。

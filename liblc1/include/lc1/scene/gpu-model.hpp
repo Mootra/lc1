@@ -39,6 +39,15 @@ class GpuModel {
 
     std::span<JointBounds const> joint_bounds() const { return joint_bounds_; }
 
+    struct SkinBinding {
+        GpuBuffer input;
+        // Bind-space boxes indexed by palette entry. Only influenced joints contribute.
+        std::vector<JointBounds> bounds;
+        std::vector<VertexInfluences> blends;
+    };
+
+    SkinBinding const &skin_binding(std::size_t index) const { return skin_bindings_[index]; }
+
     bool has_embedded_materials() const;
     MaterialInfo const &embedded_material(std::size_t mesh_index) const;
 
@@ -51,6 +60,7 @@ class GpuModel {
     ModelDefinition definition_;
     std::vector<SkinnedMesh> skins_;
     std::vector<JointBounds> joint_bounds_;
+    std::vector<SkinBinding> skin_bindings_;
     std::vector<std::unique_ptr<GpuTexture>> material_textures_;
     std::vector<MaterialInfo> materials_;
     std::vector<std::size_t> mesh_materials_;

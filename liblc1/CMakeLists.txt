@@ -78,6 +78,7 @@ add_library(lc1_engine STATIC
     src/vk/render/bloom.cpp
     src/vk/render/descriptor-heap-capacity.cpp
     src/vk/render/renderer.cpp
+    src/vk/render/skinning.cpp
     src/vk/render/temporal-shadows.cpp
     src/vk/render/text-pass.cpp
     src/vk/render/tone-mapping.cpp
@@ -206,6 +207,7 @@ add_library(lc1_game STATIC
     src/game/world/world-snapshot.cpp
     src/game/world/tree.cpp
     src/game/world/game-world.cpp
+    src/game/world/relations.cpp
     src/game/world/building-models.cpp
     src/game/world/world-presentation.cpp
     src/game/world/tree-presentation.cpp
@@ -225,10 +227,10 @@ add_library(lc1_game STATIC
     src/game/session/game-session.cpp
     src/game/session/save.cpp
 
+    src/game/ui/dialog-presentation.cpp
     src/game/ui/game-ui.cpp
     src/game/ui/music-browser.cpp
 
-    src/game/debug/pbr-showcase.cpp
     src/game/debug/world-setup.cpp
 )
 find_package(Threads REQUIRED)

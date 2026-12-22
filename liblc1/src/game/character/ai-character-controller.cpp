@@ -4,6 +4,7 @@
 #include "lc1/game/character/character.hpp"
 #include "lc1/game/dialog/dialog.hpp"
 #include "lc1/game/party/party.hpp"
+#include "lc1/game/physics/world-collision.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -23,8 +24,63 @@ void AiCharacterController::set_order(CompanionOrder order)
     order_ = order;
 }
 
+void AiCharacterController::engage(Character const &target, CombatResponse response,
+                                   WorldCollision const &collision)
+{
+    auto const &actor = character();
+    auto &intent = combat_intent_.emplace();
+    auto offset = target.position() - actor.position();
+    offset.y = 0;
+    float const distance = glm::length(offset);
+    auto const direction = distance > 0 ? offset / distance : actor.body_heading();
+    auto const *weapon = actor.main_hand();
+    bool const arrest = response == CombatResponse::Arrest;
+    bool const non_melee = weapon && weapon->definition().action() != WeaponAction::MeleeAttack;
+    bool const flee =
+        response == CombatResponse::Flee || (non_melee && response == CombatResponse::Fight);
+    auto heading = flee ? -direction : direction;
+    // Test both legs of a local detour before moving around a low obstacle.
+    auto const center = actor.position() + glm::vec3{0, actor.height() * 0.5F, 0};
+    auto const goal = center + heading * (flee ? 3.F : distance);
+    auto const width = actor.half_width();
+    bool const blocked = collision.segment_blocked(center, goal, width);
+    if (blocked) {
+        auto const lateral = glm::vec3{-heading.z, 0, heading.x};
+        for (float step = 1; step <= 6; step += 1) {
+            bool found = false;
+            for (float side : {1.F, -1.F}) {
+                auto const waypoint =
+                    center + lateral * (step * side) + heading * std::min(0.5F, distance * 0.5F);
+                if (collision.segment_blocked(center, waypoint, width) ||
+                    collision.segment_blocked(waypoint, goal, width))
+                    continue;
+                heading = glm::normalize(waypoint - center);
+                found = true;
+                break;
+            }
+            if (found)
+                break;
+        }
+    }
+    intent.body_direction = heading;
+    intent.look = glm::vec2{};
+    float const reach =
+        weapon && !non_melee ? weapon->definition().property().range : actor.unarmed_reach();
+    if (arrest || blocked || flee || distance > reach * 0.85F + target.half_width()) {
+        intent.move = {heading.x, heading.z};
+        intent.sprint = true;
+    }
+    else if (glm::dot(direction, actor.body_heading()) > 0.95F) {
+        intent.swing_weapon = true;
+        intent.unarmed = non_melee;
+        intent.attack_direction = AttackDirection::Thrust;
+    }
+}
+
 CharacterIntent AiCharacterController::decide(float delta_seconds)
 {
+    if (combat_intent_)
+        return *combat_intent_;
     auto const &character = this->character();
     if (auto const *dialog = dialogs_->find(character)) {
         CharacterIntent intent;

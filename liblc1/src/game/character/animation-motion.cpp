@@ -96,6 +96,8 @@ std::optional<TimedCharacterAnimation> Character::timed_animation() const
     }
     if (!timed_motion_ || debug_flying())
         return std::nullopt;
+    if (attack_progress() < 1 && !main_hand_)
+        return std::nullopt; // Punches use the attack phase directly.
     if (attack_progress() < 1)
         return TimedCharacterAnimation{CharacterAnimation::Attack,
                                        attack_progress() * attack_duration_, attack_duration_};

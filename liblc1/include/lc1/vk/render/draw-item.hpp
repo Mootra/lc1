@@ -13,6 +13,7 @@
 namespace lc1 {
 
 class GpuMesh;
+class GpuBuffer;
 struct MaterialInfo;
 
 // One entry of "what to draw this frame", rebuilt every frame. Non-owning: the
@@ -32,6 +33,8 @@ struct DrawItem {
     std::optional<std::uint32_t> view_index_count{};
     // Owned deformation snapshot; bind indices borrow the model asset, like mesh.
     std::shared_ptr<std::vector<Vertex> const> skinned_vertices{};
+    std::shared_ptr<std::vector<glm::mat4x3> const> skin_palette{};
+    GpuBuffer const *skin_input = nullptr; // Borrowed from GpuModel for GPU snapshots.
     std::array<glm::vec3, 2> skinned_bounds{};
     bool skinned_has_tangents = false;
     std::span<std::uint32_t const> skin_indices{};

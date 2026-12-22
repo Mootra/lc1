@@ -173,7 +173,7 @@ directory. `make run` uses the build directory, including for Release.
 - `local_player` selects the [local player binding](docs/players.md). `device_filter`
   matches a substring of the GPU name. An empty string allows all usable devices.
 - `game_config` sets the asset root, [presentation root](runtime/client/presentation) (`presentation_root`) and UI settings file.
-- Server configuration selects the dialogue root, [save root and initial slot](docs/save-data.md) and debug showcase.
+- Server configuration selects the dialogue root, [save root and initial slot](docs/save-data.md).
   [simulation.yaml](runtime/server/simulation.yaml) controls scheduling and [gameplay.yaml](runtime/server/gameplay.yaml) defines world rules.
 
 `--device SUBSTRING` filters GPUs by device name. Pass options through `make run`
@@ -307,7 +307,8 @@ cd build/linux-x86_64/Debug
 
 `./lc1_pbr_tests --inventory` checks every catalog item for visible 3D geometry and transparent background, then renders
 the character/item preview through the real ImGui Vulkan backend
-and writes `artifacts/inventory.ppm` for layout review. It requires the normal validation-enabled GPU environment.
+and writes English and Simplified Chinese captures under `artifacts/` for layout review
+(`inventory.ppm`, `inventory-zh-CN.ppm`, `hud.ppm`, `hud-zh-CN.ppm`). It requires the normal validation-enabled GPU environment.
 
 `./lc1_pbr_tests --materials` checks material mutation, texture sampling and normal maps at 1x and 4x MSAA.
 

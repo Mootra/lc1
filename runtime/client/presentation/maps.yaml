@@ -23,8 +23,8 @@
         - {clip: audio/village/hammer.wav, anchor: Hearth, offset: [0, 0, 0], gain: 0.7, reference_distance: 8}
         - {clip: audio/village/bell.wav, anchor: Tower, offset: [0, 17, 0], gain: 0.8, reference_distance: 18}
   sphere_lights:
-    - {anchor: Spawn, offset: [3, 10, 0], color: [1, 0.5, 0.5], intensity: 128, radius: 1, shadow_samples: 2}
-    - {anchor: Hearth, offset: [0, 0.35, 0], color: [1, 0.28, 0.045], intensity: 28, radius: 0.4, shadow_samples: 2}
+    - {anchor: Spawn, offset: [3, 10, 0], color: [1, 0.5, 0.5], intensity: 128, radius: 1, range: 48, shadow_samples: 2}
+    - {anchor: Hearth, offset: [0, 0.35, 0], color: [1, 0.28, 0.045], intensity: 28, radius: 0.4, range: 20, shadow_samples: 2}
   effects:
     - {effect: Furnace, anchor: Hearth, offset: [0, 0, 0]}
     - {effect: Smoke, anchor: Chimney, offset: [0, 0, 0]}

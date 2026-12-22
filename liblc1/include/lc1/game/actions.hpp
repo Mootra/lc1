@@ -30,7 +30,6 @@ enum class GameAction : std::uint8_t {
     Interact,
     ToggleCameraView,
     CycleLighting,
-    ToggleShowcaseMotion,
     IncreaseExposure,
     DecreaseExposure,
     ToggleCameraLock,

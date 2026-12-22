@@ -1,6 +1,5 @@
 #include "lc1/game/session/game-simulation.hpp"
 #include "lc1/error.hpp"
-#include "lc1/game/debug/world-setup.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -11,13 +10,9 @@
 
 namespace lc1 {
 GameSimulation::GameSimulation(Save const &save, std::filesystem::path const &dialog_catalog,
-                               std::filesystem::path const &server_root, bool debug_showcase,
+                               std::filesystem::path const &server_root,
                                SimulationSettings settings)
-    : clock_(settings.world), debug_showcase_(debug_showcase),
-      world_(save, dialog_catalog, server_root,
-             debug_showcase ? demo::showcase_blocks(save.continent())
-                            : std::vector<ContinentBlock>{},
-             settings),
+    : clock_(settings.world), world_(save, dialog_catalog, server_root, {}, settings),
       time_rate_(clock_.time_scale),
       snapshot_(std::make_shared<WorldSnapshot const>(capture_world(world_, time_rate_))),
       previous_snapshot_(snapshot_)
@@ -120,6 +115,8 @@ InputStamp GameSimulation::submit(PlayerId id, PlayerControls input,
         input.release_attack |= previous.release_attack;
         input.nod |= previous.nod;
         input.interact |= previous.interact;
+        if (!input.social)
+            input.social = previous.social;
         if (!input.proportions)
             input.proportions = previous.proportions;
         if (input.response_index < 0)

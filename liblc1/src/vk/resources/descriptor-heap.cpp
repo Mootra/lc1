@@ -119,13 +119,14 @@ ResourceHeap::ResourceHeap(Device const &device, vk::DeviceSize image_capacity,
 {
 }
 
-HeapIndex ResourceHeap::allocate_image(GpuImage const &image, vk::ImageLayout layout)
+HeapIndex ResourceHeap::allocate_image(GpuImage const &image, vk::ImageLayout layout,
+                                       vk::DescriptorType type)
 {
     if (image_size_ == image_capacity_)
         throw Error("DescriptorHeap: image heap is full");
     auto const index = static_cast<HeapIndex>(image_offset_ / image_stride_ + image_size_++);
     try {
-        write_image(index, image, layout);
+        write_image(index, image, layout, type);
     }
     catch (...) {
         --image_size_;
@@ -134,7 +135,8 @@ HeapIndex ResourceHeap::allocate_image(GpuImage const &image, vk::ImageLayout la
     return index;
 }
 
-void ResourceHeap::write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout)
+void ResourceHeap::write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout,
+                               vk::DescriptorType type)
 {
     auto const base = image_offset_ / image_stride_;
     if (index < base || index - base >= image_size_)
@@ -145,7 +147,7 @@ void ResourceHeap::write_image(HeapIndex index, GpuImage const &image, vk::Image
         .layout = layout,
     };
     vk::ResourceDescriptorInfoEXT const info{
-        .type = vk::DescriptorType::eSampledImage,
+        .type = type,
         .data = vk::ResourceDescriptorDataEXT{&image_info},
     };
     auto const offset = vk::DeviceSize{index} * image_stride_;
@@ -409,9 +411,10 @@ HeapIndex DescriptorHeap::allocate_sampler()
     return sampler_heap_.allocate_sampler();
 }
 
-HeapIndex DescriptorHeap::allocate_image(GpuImage const &image, vk::ImageLayout layout)
+HeapIndex DescriptorHeap::allocate_image(GpuImage const &image, vk::ImageLayout layout,
+                                         vk::DescriptorType type)
 {
-    return resource_heap_.allocate_image(image, layout);
+    return resource_heap_.allocate_image(image, layout, type);
 }
 
 HeapIndex DescriptorHeap::allocate_buffer(GpuBuffer const &buffer)
@@ -429,9 +432,10 @@ void DescriptorHeap::write_sampler(HeapIndex index, vk::SamplerCreateInfo const 
     sampler_heap_.write_sampler(index, info);
 }
 
-void DescriptorHeap::write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout)
+void DescriptorHeap::write_image(HeapIndex index, GpuImage const &image, vk::ImageLayout layout,
+                                 vk::DescriptorType type)
 {
-    resource_heap_.write_image(index, image, layout);
+    resource_heap_.write_image(index, image, layout, type);
 }
 
 HeapIndex ResourceHeap::allocate_acceleration_structure(vk::DeviceAddress address)

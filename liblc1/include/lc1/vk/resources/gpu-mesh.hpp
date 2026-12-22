@@ -23,10 +23,11 @@ class Device;
 class GpuMesh;
 
 struct MeshDeformation {
-    // Non-null borrow; mesh and vertices must survive this call, GPU resources survive submission.
+    // Borrowed from the idle frame slot, asset and draw snapshot respectively.
     GpuMesh *mesh;
-    std::span<Vertex const> vertices;
-    // Computed from the same immutable vertices before GPU recording.
+    GpuBuffer const *input;
+    std::span<glm::mat4x3 const> palette;
+    // Conservative pose metadata remains available without GPU readback.
     std::array<glm::vec3, 2> bounds;
     bool has_tangents;
 };
@@ -64,8 +65,8 @@ class GpuMesh {
 
     // Each mesh must come from the deformable constructor and occur once in this batch.
     // Current frame slot must be idle. Staging and geometry survive GPU execution.
-    static void update_vertices(Device const &device, vk::raii::CommandBuffer const &commands,
-                                std::span<MeshDeformation const> updates, bool ray_queries);
+    static void finish_deformations(Device const &device, vk::raii::CommandBuffer const &commands,
+                                    std::span<MeshDeformation const> updates, bool ray_queries);
     // Lazy static BLAS: record before its first ray consumer on the same queue.
     void ensure_acceleration_structure(Device const &device,
                                        vk::raii::CommandBuffer const &commands) const;
@@ -78,6 +79,9 @@ class GpuMesh {
 
     vk::DeviceAddress acceleration_structure_address() const;
     vk::DeviceAddress vertex_address() const;
+
+    vk::raii::Buffer const &vertex_buffer() const { return vertices_.raii(); }
+
     vk::DeviceAddress index_address() const;
     std::uint32_t index_stride() const;
 
@@ -87,7 +91,6 @@ class GpuMesh {
     vk::AccelerationStructureGeometryKHR acceleration_geometry() const;
 
     GpuBuffer vertices_;
-    std::optional<GpuBuffer> vertex_staging_;
     std::optional<GpuBuffer> index_staging_;
     std::uint32_t vertex_count_;
     GpuBuffer indices_;

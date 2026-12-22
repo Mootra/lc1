@@ -2,21 +2,14 @@
 
 ## 现世地貌
 
-默认游戏现在使用 `Continent::make_present()`：海陆轮廓来自
-`runtime/client/assets/unused/textures/continent-present.png` 对应的 `docs/map/continent-present.svg`。
-主大陆、南部海湾和东侧群岛已经成为地形数据，陆地可以行走，海面阻挡步行。
-
-导出器按现世 SVG 的地貌色块和山脉描边分区。中部为平原，西部为荒原，东部有大片森林，北部为冻原和山脉。北方林带用针叶林，东侧群岛单独标记。
-地貌层取自 `gen_continent.py` 的 `layer_washes`。修改这些色值或 filter 时同步更新导出器。
-势力边界不参与分区。地形高度、河床和隧道由 [地图参数](map/README.md) 控制，SVG 中的河湖图例不直接生成水体。
-城池仍为实际尺寸的体块建筑，进入城池不切换视角或比例。
+游戏从 `runtime/server/maps/present.yaml` 装配城镇、角色作息和道路，从 `present-terrain.png` 读取地貌、高程和水深。地形和水系设计见[博宇大陆地形规划](map/geography.md)。
 
 ## 坐标与采样
 
 | 项目 | 当前值 |
 |---|---|
 | SVG 画布 | 2400×1600，左上角为原点 |
-| PNG 尺寸 | 7500×5000；仅作为布局素材，不决定世界尺寸 |
+| 运行时数据 | 2250×1500 RGBA8，每像素一个地形格 |
 | 世界范围 | 36 000 × 24 000 米，保持 3:2 |
 | 地形格 | 2250 × 1500，每格 16 米 |
 | 世界原点 | X = −18752、Z = −15744 米 |
@@ -24,13 +17,12 @@
 | 换算 | X = −18752 + SVG 横坐标 × 15，Z = −15744 + SVG 纵坐标 × 15 |
 
 长风城南门仍在 (0,0)。世界原点对齐 16 m 格线，南门接近原图的 (1250,1050)。
-长风城含外围农田为 320 × 384 米，南田村为 128 × 116 米。扩大地图时保留了城门、磨坊、古道、村屋和隧道的局部尺寸。
-远方聚落按新海岸和山系重新定位，居民起点和作息点随所属聚落平移。
+长风城含外围农田为 320 × 384 米，南田村为 128 × 116 米。城门和村屋沿用同一米制尺度。
+聚落入口周围和长风城南路保留平地，向外平滑过渡到自然地形。
 
-离线导出器读取 SVG 的 `landshape`，只接受项目使用的闭合绝对 M/L/Z 多边形。
-按格子中心采样后，把每行连续同区域的陆地记录为“行号、起始列、结束列（不含）、RegionId”，
-没有记录的格子为海域。33 个原始轮廓均有陆地格，共 1,513,363 个陆地格、7,941 段，陆地面积约 387.42 km²。
-岸线精度为 16 米，细小岬角可能断开为独立格子；显示与碰撞共用这份采样结果。
+导出器从 [continent-present.svg](map/continent-present.svg) 的 `landshape` 读取闭合 M/L/Z 多边形，按格子中心采样。33 个原始轮廓覆盖 1,513,363 格，包含内陆水体。森林、冻原和荒原来自地貌色块，岛屿单独分区。高山按实际高程划分。势力边界不影响地形。
+
+每格的 R 通道是 RegionId。G、B 是以分米计的高程的高、低字节。水深为 `(255 − A) × 0.05 m`，干地 A 为 255。高程减水深得到格子西北角的地面或河床海拔。空间查询对四个角的高度与水深做双线性插值，最东和最南边缘沿用末列、末行的值。地表、碰撞和流域使用同一份基础高程。运行时数据是数值纹理，不能做调色、预乘或有损压缩。
 
 ## 从城门走到海岸
 
@@ -42,7 +34,7 @@
                                 南湾海岸 (−16,1632)
 ```
 
-运行 `make run`，玩家出生于 (0,32)，保留城门外的材质展示区。
+运行 `make run`，玩家出生于 (0,32)。
 游戏内三个地点名称分别显示为 `Longwind City`、`Southfield Village`、`South Bay Coast`，
 界面和日志使用英文；本文保留中文说明。
 沿道路向南穿过村庄，经丘陵抵达海湾。从海岸入口沿 X=−16 继续向南，角色中心在 Z≈1663.7 米处停住，
@@ -56,16 +48,11 @@ WASD、Shift、滚轮、Y、空格和 M 的操作保持原有行为。
 ## 生成与检查
 
 ```bash
-python3 docs/map/export_continent.py
-python3 docs/map/export_continent.py --check
-python3 docs/map/export_continent.py --preview build/linux-x86_64/Debug/artifacts/continent-outline.svg
+uv run --python 3.12 docs/map/export_continent.py
+uv run --python 3.12 docs/map/export_continent.py --check
 ```
 
-导出器仅依赖 Python 标准库，输出为已提交的
-`runtime/server/maps/present-land.yaml`，包含源 SVG 的 SHA256 和格数 `size: [columns, rows]`。
-普通构建和运行直接使用该数据，不需要 Python、SVG 解析库或原图文件。
-修改 SVG 轮廓后应重新导出，`--check` 可以发现源图或导出结果过期。
-预览图用白线叠加原始海岸，用黄色标记出生点，便于核对方向和地点尺度。
+脚本声明了 NumPy、SciPy、Pillow 和 PyYAML 的版本。输入为现世 SVG、[构造参数](map/tectonics.json)和现世 YAML。普通运行同时生成 [terrain.png](map/terrain.png) 和 [present-terrain.png](../runtime/server/maps/present-terrain.png)。`--check` 逐像素核对两份输出。仅在导出时需要 Python 环境和 Git LFS 中的地图素材。运行时地图随普通 Git 文件分发。
 
 ## 性能与验证
 

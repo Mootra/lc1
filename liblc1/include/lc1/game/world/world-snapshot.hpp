@@ -1,4 +1,6 @@
 #pragma once
+#include "lc1/game/dialog/dialog-line.hpp"
+#include "lc1/game/world/relations.hpp"
 
 #include "lc1/game/terrain/hydrology.hpp"
 
@@ -52,7 +54,7 @@ struct CharacterSnapshot {
     float reaction_time = combat::death_duration;
     std::optional<TimedCharacterAnimation> timed_animation;
     // Full world speech; each observer decides whether to show it overhead or in the HUD.
-    std::string speech;
+    std::optional<DialogLine> speech;
     std::optional<std::uint32_t> dialog_partner;
     int age;
     int level;
@@ -67,22 +69,27 @@ struct CharacterSnapshot {
 };
 
 struct DialogSnapshot {
-    std::string speaker;
-    std::string speech;
-    std::vector<std::string> responses;
+    CharacterId speaker;
+    std::vector<std::string> responses; // Visible choice IDs in input order.
     std::vector<bool> response_enabled{};
+};
+
+struct OreHint {
+    enum class State { Mine, Collect, Recovering };
+    State state;
+    float seconds_remaining{};
 };
 
 struct PlayerSnapshot {
     CharacterId character_id;
     std::uint64_t input_sequence = 0;
     std::uint64_t input_tick = 0;
-    std::string interaction_target{};
+    std::optional<CharacterId> interaction_target{};
     std::optional<DialogSnapshot> dialog{};
     std::optional<TreeInteraction> tree_target{};
     std::optional<OrePickup> ore_target{};
     std::optional<std::uint32_t> pickup_resource{};
-    std::string ore_hint{};
+    std::optional<OreHint> ore_hint{};
     std::optional<float> pruning_progress{};
 };
 
@@ -94,6 +101,8 @@ struct WorldDefinitions {
 // Values and shared immutable definitions only. Public character state and per-player state have
 // separate identities. This local exchange is not a network replication or visibility policy.
 struct WorldSnapshot {
+    Relations relations{};
+    std::map<std::uint32_t, std::string> factions{};
     Terrain terrain{};
     std::shared_ptr<WaterSurface const> water{};
     std::uint64_t ab = 0;

@@ -19,6 +19,7 @@ class GpuMesh;
 struct FrameScene;
 
 struct ShadowAttachments {
+    std::optional<HeapIndex> storage_index;
     std::optional<GpuImage> visibility;
     std::optional<GpuImage> depth;
 };
@@ -40,11 +41,13 @@ struct FrameResources {
 
     // Independent dynamic geometry/BLAS per frame slot, reused after its fence.
     struct SkinnedGeometry {
-        GpuMesh const *source = nullptr;
+        GpuBuffer const *source = nullptr; // Identity of the skin binding, including topology.
         std::unique_ptr<GpuMesh> mesh;
     };
 
     std::vector<SkinnedGeometry> skinned_geometry;
+    std::optional<GpuBuffer> skin_parameters;
+    std::optional<GpuBuffer> skin_staging;
 
     struct WaterBuffer {
         GpuBuffer buffer;
@@ -56,7 +59,8 @@ struct FrameResources {
     std::shared_ptr<WaterField const> uploaded_field;
     RayQueryScene ray_scene;
     ShadowAttachments shadow;
-    // Written alongside raw visibility. xyz is world position; w is packed normal or -1 for sky.
+    // Written alongside shadow receiver metadata. xyz is world position; w is packed normal or -1
+    // for sky.
     std::optional<GpuImage> scene_surface;
     std::optional<GpuBuffer> ddgi_uniform;
     std::optional<GpuBuffer> ray_geometry;

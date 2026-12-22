@@ -740,6 +740,8 @@ void invalid_continents()
                    "unknown continent id");
     check_rejected("unknown-continent-version", "continent.yaml",
                    "id: present\nversion: 4294967295\n", "unsupported continent");
+    check_rejected("retired-continent", "continent.yaml", "id: present\nversion: 2\n",
+                   "unsupported continent");
     check_rejected("missing-continent-version", "continent.yaml", "id: present\n",
                    "cannot read save file");
 }

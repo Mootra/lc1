@@ -1,3 +1,10 @@
+relations:
+  diplomacy: []
+  grudges: []
+  crimes: []
+  duels: []
+  guards: [416, 424, 434, 440, 443, 457, 465, 474, 494, 501, 505, 525, 527]
+  raids: []
 players:
 - keyid: 1
   character: 1

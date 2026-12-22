@@ -14,7 +14,7 @@
 namespace lc1::app {
 namespace {
 // The imgui Vulkan backend is compiled with IMGUI_IMPL_VULKAN_NO_PROTOTYPES (see
-// third-party/CMakeLists.txt): every vk* it calls goes through a function-pointer
+// third-party/ImGuiBackends.cmake): every vk* it calls goes through a function-pointer
 // table it asks us to fill in. Fill it from the same dlopened loader the raii
 // dispatchers come from -- the loader's trampolines answer for device-level
 // commands too, so one instance-level lookup covers the backend's whole map.

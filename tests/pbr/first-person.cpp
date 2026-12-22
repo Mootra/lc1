@@ -4,8 +4,10 @@
 #include "world.hpp"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <format>
+#include <thread>
 
 namespace tests::pbr {
 void first_person_test(lc1::Device const &device)
@@ -13,15 +15,22 @@ void first_person_test(lc1::Device const &device)
     auto world = load_world();
     auto state = lc1::capture_world(world);
     auto presentation = make_presentation(device, world, state, {}, lc1::PlayerId{1});
+    // Changing the observer must exercise the view mask without changing terrain residency.
+    auto const focus = state.player(lc1::PlayerId{1}).pose.position();
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!presentation.update(0, {.map_focus = focus})) {
+        check(std::chrono::steady_clock::now() < deadline, "first-person terrain did not settle");
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     auto const capacity = presentation.object_capacity();
     lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e4};
     std::array frames{renderer.make_frame_resources(capacity),
                       renderer.make_frame_resources(capacity)};
     for (auto const &actor : state.characters) {
         state.players.at(lc1::PlayerId{1}).character_id = lc1::CharacterId{actor.keyid};
-        presentation.update(0, {});
+        presentation.update(0, {.map_focus = focus});
         auto const complete = presentation.scene().draws();
-        presentation.update(0, {.first_person = true});
+        presentation.update(0, {.first_person = true, .map_focus = focus});
         auto const concealed = presentation.scene().draws();
         check(complete.size() == concealed.size() && presentation.object_capacity() == capacity,
               "first person retains complete scene and frame capacity");
@@ -62,7 +71,7 @@ void first_person_test(lc1::Device const &device)
             capture(device, renderer, frames[actor.keyid % 2], camera, presentation.scene(),
                     {.width = 800, .height = 600}, presentation.output());
         save_capture(image, std::format("artifacts/first-person-{}.ppm", actor.keyid));
-        presentation.update(0, {});
+        presentation.update(0, {.map_focus = focus});
         check(std::ranges::none_of(
                   presentation.scene().draws(),
                   [](auto const &draw) { return draw.view_index_count.has_value(); }),

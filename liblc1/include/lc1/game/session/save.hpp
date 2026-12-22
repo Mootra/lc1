@@ -1,4 +1,7 @@
 #pragma once
+#include "lc1/game/world/relations.hpp"
+
+#include "lc1/game/party/service.hpp"
 
 #include "lc1/game/terrain/hydrology.hpp"
 
@@ -11,6 +14,7 @@
 #include "lc1/game/character/character-body.hpp"
 #include "lc1/game/character/character-level.hpp"
 #include "lc1/game/character/character-proportions.hpp"
+#include "lc1/game/character/combat.hpp"
 #include "lc1/game/character/equipment.hpp"
 #include "lc1/game/character/weapon.hpp"
 #include "lc1/game/continent/identity.hpp"
@@ -47,6 +51,7 @@ namespace lc1 {
 struct SerializedFaction {
     std::uint32_t keyid;
     std::string name;
+    rfl::DefaultVal<std::vector<std::uint32_t>> wars{};
 };
 
 struct SerializedEquipment {
@@ -70,6 +75,7 @@ struct SerializedParty {
     std::uint32_t leader;               // 0 means the party has no leader yet.
     std::vector<std::uint32_t> members; // Ordinary members only; excludes the leader.
     std::vector<std::uint32_t> captives;
+    rfl::DefaultVal<std::vector<ServiceContract>> contracts{};
 };
 
 struct SerializedPlayer {
@@ -85,6 +91,7 @@ struct AmbientPatrolBinding {
 // Persistent bindings, independent of which local client is viewing the world.
 // An empty player list is valid for an NPC-only world.
 struct SerializedSession {
+    rfl::DefaultVal<Relations> relations{};
     std::vector<SerializedPlayer> players;
     std::uint32_t example; // 0 means this save has no AI demonstration.
     rfl::DefaultVal<std::vector<Tree>> trees{};
@@ -104,6 +111,9 @@ struct SerializedCharacter {
     int age;
     std::uint32_t party;
     CharacterLevel level;
+    rfl::DefaultVal<Recruitment> recruitment{};
+    rfl::DefaultVal<std::uint32_t> renown{0};
+    rfl::DefaultVal<CombatBehavior> combat_behavior{CombatBehavior::Passive};
     // An enum cannot be a YAML mapping key, so reflect-cpp writes each map as a sequence
     // of [key, value] pairs: "- [Head, 10]".
     std::map<EquipmentType, std::uint32_t> equipment;
@@ -166,6 +176,8 @@ class Save {
     std::span<DroppedItem const> dropped_items() const { return session_.dropped_items.value(); }
 
     std::filesystem::path const &directory() const;
+
+    Relations const &relations() const { return session_.relations.value(); }
 
     auto const &water() const { return session_.water.value(); }
 

@@ -47,6 +47,7 @@ struct CharacterIntent {
     bool crouch = false;
     bool toggle_prone = false;
     bool swing_weapon = false;
+    bool unarmed = false;
     bool fill_soil = false;
     bool hold_attack = false;
     bool release_attack = false;

@@ -56,6 +56,11 @@ class ModelState {
     std::vector<Vertex> skin_vertices(SkinnedMesh const &mesh,
                                       std::span<glm::mat4 const> matrices) const;
 
+    static std::vector<glm::mat4x3> skin_palette(SkinnedMesh const &mesh,
+                                                 std::span<glm::mat4 const> matrices);
+    static glm::mat4x3 skin_transform(VertexInfluences const &influence,
+                                      std::span<glm::mat4x3 const> palette);
+
     // Model-space matrices exclude placement, so moving an object does not change skinning.
     std::vector<glm::mat4> model_matrices() const;
     // Query any node, including mesh-less mounts.

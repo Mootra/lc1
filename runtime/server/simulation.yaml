@@ -14,5 +14,5 @@ villager:
 
 hydrology:
   # Scales water flow only. Weather and evaporation continue at world speed.
-  time_scale: 8.0
+  time_scale: 1.0
   tick_rate: 4

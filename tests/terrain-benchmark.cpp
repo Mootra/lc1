@@ -21,15 +21,14 @@ void terrain_benchmark(Device const &device, GpuTexture const &white)
     auto ms = [](Clock::time_point start) {
         return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     };
-    // Same material, simulation state and camera on both sides. GPU timestamps
-    // cover the renderer only, not upload, readback or saving the screenshots.
     constexpr auto format = vk::Format::eR8G8B8A8Srgb;
     Renderer renderer{device, {format}, vk::SampleCountFlagBits::e1};
     renderer.cloud_settings().enabled = true;
     ModelResources resources{device, "runtime/client/assets", {}};
     auto const forest =
         TreeModels::load("runtime/client/presentation/trees.yaml").forest(resources);
-    for (auto version : {1U, present_continent_version}) {
+    {
+        constexpr auto version = present_continent_version;
         auto const start = Clock::now();
         auto const continent = Continent::load({"present", version});
         auto const map_ms = ms(start);
@@ -95,12 +94,20 @@ void terrain_benchmark(Device const &device, GpuTexture const &white)
                        name, stream_ms, draws.size(), triangles, samples[samples.size() / 2])
                 << std::endl;
         };
+        // A grazing view over a convex ridge exposes silhouette shading errors.
+        auto const crest = continent.exterior({-3040, -11152})->height;
+        visit("crest", {-3040, crest, -11152}, {-3040, crest + 2, -11165}, {-3040, crest, -11152});
         visit("gate", continent.spawn(), {0, 1.65F, 32}, {-140, 53, 76});
-        if (version == 1)
-            continue;
-        visit("valley", {-192, 155, 101}, {-214, 196, 108}, {54, 95, 43});
-        visit("summit", {-1370, 920, 490}, {-1380, 1100, 495}, {-415, 665, 142});
+        visit("south-road", {0, 0, 65}, {36, 48, 115}, {0, 1, 38});
+        visit("summit", {-5130, 484, -70}, {-5100, 850, 780}, {-5420, 362, -230});
         visit("divide", {-2932, 1210, -11127}, {-2980, 1400, -11111}, {-5200, 772, -10120});
+        visit("snow-ribs", {-3040, crest, -11152}, {-2580, crest + 330, -10260},
+              {-3180, crest - 90, -11152});
+        visit("dry-canyon", {-11777, 0, -4449}, {-11420, 410, -3940}, {-12150, 45, -4560});
+        visit("rift", {4393, 73, -6369}, {5200, 405, -6030}, {4160, 55, -6680});
+        visit("caldera", {12898, 360, -4599}, {13000, 850, -4050}, {12898, 295, -4599});
+        visit("north-lake", {2548, 50, -12264}, {2620, 1150, -13400}, {2548, 50, -12264});
+        visit("west-shore", {-2552, 10, 4506}, {-2080, 1150, 4960}, {-4200, 100, 3250});
         visit("coast", {-16, 0, 1632}, {-48, 46, 1663}, {80, 35, 1454});
         for (auto const &place : continent.locations()) {
             if (place.type != LocationType::Port && place.type != LocationType::Fortress)
@@ -111,11 +118,11 @@ void terrain_benchmark(Device const &device, GpuTexture const &white)
         visit("forest", {6937, 0, -3637}, {6937, 1.65F, -3637}, {6920, 5, -3646});
         visit("glade", {6955, 0, -3610}, {6955, 2.5F, -3610}, {6930, 6, -3631});
         visit("canopy", {6937, 0, -3637}, {6969, 30, -3605}, {6937, 2, -3637});
-        visit("bank", {-18, 0, 36}, {-18, 1.65F, 36}, {-42, 7, 37});
+        visit("lake-shore", {2548, 50, -12264}, {2660, 145, -12500}, {2548, 50, -12264});
         visit("return", continent.spawn(), {0, 1.65F, 32}, {-140, 53, 76});
         visit("high-street", {0, 0, -12}, {-1, 2, -9}, {-5, 4, -37});
         visit("southfield", {0, 0, 103}, {5, 3, 96}, {-21, 3, 120});
-        visit("mill", {-24, 0, 54}, {-40, 3, 57}, {-28, 2.6F, 47});
+        visit("confluence", {-3212, 6, -2814}, {-3050, 310, -2660}, {-3212, 6, -2814});
     }
     device.wait_idle();
 }

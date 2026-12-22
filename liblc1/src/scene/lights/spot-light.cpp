@@ -9,7 +9,8 @@ Light to_light(SpotLight const &light)
             .direction = light.direction,
             .color = light.base.color,
             .intensity = light.base.intensity,
-            .spot_angles = {light.inner_angle, light.outer_angle}};
+            .spot_angles = {light.inner_angle, light.outer_angle},
+            .range = light.range};
 }
 
 } // namespace lc1::scene

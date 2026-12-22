@@ -34,6 +34,11 @@ void GpuBuffer::upload(std::span<std::byte const> data)
     buffer_.getAllocation().copyFromMemory(data.data(), 0, data.size());
 }
 
+bool GpuBuffer::is_mapped() const
+{
+    return buffer_.getAllocation().getInfo().pMappedData != nullptr;
+}
+
 void *GpuBuffer::mapped_address() const
 {
     auto *address = buffer_.getAllocation().getInfo().pMappedData;

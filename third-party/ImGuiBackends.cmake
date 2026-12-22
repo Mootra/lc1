@@ -1,20 +1,3 @@
-# Download VMA-Hpp release
-include(FetchContent)
-
-string(CONCAT vmahpp_url
-    "https://github.com/YaaZ/VulkanMemoryAllocator-Hpp/releases/download/"
-    "v3.4.0%2B2/VulkanMemoryAllocator-Hpp-3.4.0.tar.gz"
-)
-FetchContent_Declare(
-    vmahpp
-    URL "${vmahpp_url}"
-    # SHA256 from the asset list on the release page.
-    URL_HASH
-        SHA256=588e4aa20898dedca99e72d1bfa428303d3076102108884b8b6a178195404bc9
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    SYSTEM
-)
-
 function(add_imgui_backends)
     set(one_value_args TARGET)
     set(multi_value_args BACKENDS DEPS)

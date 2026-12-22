@@ -141,3 +141,26 @@ they no longer write directly to stderr. Slow fence warnings remain Warn.
 for `wait_idle` and resource rebuild. `[preview]` logs open/close transitions;
 existing `[camera]` logs identify camera changes. Preserve these event lines and
 the `[gpu]` lines before and after a hitch when collecting a reproduction.
+
+#### Automated GPU samples on Linux
+
+With a Release build and Python 3 with PyYAML, run from the checkout root:
+
+```sh
+python3 scripts/profile-gpu.py --headless 1920 1080 --seconds 45
+python3 scripts/profile-gpu.py --log path/to/gpu.log --warmup 5
+```
+
+Use `--graphics PATH` to compare a separate graphics-settings.yaml file.
+Headless capture uses Weston with the headless backend, GL renderer, kiosk shell and
+`--fake-seat`. Omit `--headless WIDTH HEIGHT` to move the camera in a visible
+session. Close other GPU workloads before comparing runs. The script loads the
+build's Conan environment, copies the default runtime settings and saves into a
+temporary directory, and links the assets and shaders. It enables debug logging
+and performance queries in that copy. The timeout includes startup.
+
+The log and adjacent `.passes.csv` retain the sampled GPU intervals and summary.
+The default warmup skips five GPU reports. P50 and nearest-rank P95 describe
+the remaining reports, sampled about once per second. Submission rate uses
+the per-frame submit log timestamps. Keep resolution and settings fixed during
+a run as the summary combines all included reports.

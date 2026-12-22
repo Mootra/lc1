@@ -17,6 +17,14 @@ struct VertexInfluences {
     glm::vec4 weights{};
 };
 
+// Scalar-addressed input in skinning.slang. One record per bind vertex.
+struct SkinVertex {
+    Vertex vertex;
+    VertexInfluences influence;
+};
+
+static_assert(sizeof(SkinVertex) == 92 && offsetof(SkinVertex, influence) == 60);
+
 // Validated binding: node and joints refer to the associated ModelDefinition.
 struct SkinnedMesh {
     std::size_t node;

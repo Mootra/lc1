@@ -1,5 +1,6 @@
 #pragma once
 
+#include "lc1/game/character/combat.hpp"
 #include "lc1/scene/model-definition.hpp"
 #include "lc1/scene/model-state.hpp"
 
@@ -9,6 +10,10 @@
 namespace lc1 {
 
 struct CharacterBody;
+
+// Layer over the sampled pose. Restore the saved locals before sampling the next frame.
+void apply_punch(scene::ModelState &pose, AttackDirection direction, float phase,
+                 std::vector<std::pair<std::size_t, scene::NodeTransform>> &saved);
 
 // Per-instance Remiel presentation state; does not affect gameplay or shared clips.
 class RemielMotion {

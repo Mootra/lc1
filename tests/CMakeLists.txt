@@ -1,3 +1,9 @@
+if(NOT BUILD_TESTING)
+    return()
+endif()
+
+
+
 # Keep the documented standalone test binaries beside the application.
 if(NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
@@ -19,6 +25,7 @@ add_test(NAME descriptor_heap_shader_interfaces
         --sample-shading "${PROJECT_BINARY_DIR}/shaders/shader.spv"
         "${PROJECT_BINARY_DIR}/shaders/shader.spv"
         "${PROJECT_BINARY_DIR}/shaders/visibility.spv"
+        "${PROJECT_BINARY_DIR}/shaders/shadow-trace.spv"
         "${PROJECT_BINARY_DIR}/shaders/ddgi-trace.spv"
         "${PROJECT_BINARY_DIR}/shaders/ddgi-blend.spv"
         "${PROJECT_BINARY_DIR}/shaders/ddgi-resolve.spv"
@@ -118,7 +125,7 @@ lc1_add_suite(continent lc1_continent_tests lc1_game
         terrain_coverage relief_across_chunks
         camera_projection perspective_camera_zoom camera_lock_and_edge_pan
     INTEGRATION
-        player_and_city present_relief bell_ascent mill_walk scenario_blocks showcase_platform_jump
+        player_and_city present_relief valley_relief continental_watersheds bell_ascent mill_walk scenario_blocks showcase_platform_jump
         switchback_stairs
 )
 
@@ -204,7 +211,7 @@ lc1_add_suite(model_animation lc1_model_animation_tests lc1_game
     UNIT
         linear_and_independent_playback steps_and_rotations
         invalid_data_and_atomic_updates mesh_expansion_and_character_content
-        definition_outlives_geometry flashlight_content player_nod_clip
+        definition_outlives_geometry flashlight_content boxing_pose player_nod_clip
         first_person_visibility_mask
     INTEGRATION imported_player_and_weapon
 )
@@ -249,6 +256,7 @@ lc1_add_suite(game_world lc1_game_world_tests lc1_game
     SOURCES
         game-world.cpp
         game-world/controls.cpp
+        game-world/relations.cpp
         game-world/gathering.cpp
         game-world/inventory.cpp
         game-world/villager.cpp
@@ -258,7 +266,7 @@ lc1_add_suite(game_world lc1_game_world_tests lc1_game
         tree_felling_and_processing crouch_checkpoint proportions_checkpoint
         debug_flight_input melee_damage_and_save control_physics_camera_order
         independent_interactions player_party_membership snapshot_lifetime
-        dynamic_npc_roster world_and_save reload_world world_applies_control
+        movement_during_npc_dialog social_rules party_hostility service_contracts dynamic_npc_roster world_and_save reload_world world_applies_control
         player_movement_and_save attack_animation_timing house_patrol_save
         village_residents daily_routine scenario_inventory processing_checkpoint
 )
@@ -283,6 +291,7 @@ lc1_add_suite(game_ui lc1_game_ui_tests lc1_game
     SOURCES game-ui.cpp
     UNIT
         panel_input_gate menu_overlay panel_binding
+    RUNTIME language_settings language_fallback
 )
 
 lc1_add_suite(render_graph lc1_render_graph_tests lc1_engine
@@ -380,6 +389,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     lc1_add_test_executable(lc1_terrain_gpu_tests lc1_game EXCLUDE_FROM_ALL
         terrain-gpu.cpp terrain-benchmark.cpp pbr/capture.cpp
     )
+    target_compile_definitions(lc1_terrain_gpu_tests PRIVATE LC1_TEST_FIXTURES_DIR="${fixtures}")
     target_include_directories(lc1_terrain_gpu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     add_dependencies(lc1_terrain_gpu_tests shaders)
 
@@ -400,6 +410,7 @@ if(NOT CMAKE_CROSSCOMPILING)
         pbr/model-animation.cpp
         pbr/player-models.cpp
         pbr/showcase.cpp
+        "${PROJECT_SOURCE_DIR}/liblc1/src/game/debug/pbr-showcase.cpp"
         pbr/torch.cpp
         pbr/village.cpp
         "${PROJECT_SOURCE_DIR}/lc1/imgui-layer.cpp"

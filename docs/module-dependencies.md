@@ -51,7 +51,6 @@ flowchart TD
     view --> item[ItemPresentation]
     view --> trees[TreePresentation]
     view --> ore[OrePresentation]
-    view -.-> showcase["ShowcasePresentation · 可选"]
     trees --> item
     trees --> models
     ore --> item

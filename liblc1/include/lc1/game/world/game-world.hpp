@@ -12,6 +12,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -63,6 +64,12 @@ class GameWorld {
     bool transfer_control(PlayerId id, CharacterId target);
     Character &character(CharacterId id);
     Character const &character(CharacterId id) const;
+
+    Relations const &relations() const { return relations_; }
+
+    auto const &factions() const { return factions_; }
+
+    bool is_hostile(Character const &observer, Character const &target) const;
     Faction const &faction(std::uint32_t id) const;
 
     Character &player(PlayerId id);
@@ -116,6 +123,7 @@ class GameWorld {
     void build_world(Save const &save);
     void link_party_members(Save const &save);
     void refresh_character_roster();
+    void update_combat(float delta_seconds);
     Character *character_by_id(std::uint32_t keyid, std::string_view what) const;
     Character *find_interaction_target(Character &actor, std::span<Character *const> nearby) const;
 
@@ -132,6 +140,21 @@ class GameWorld {
 
     std::map<std::uint32_t, std::string> ambient_patrols_;
     std::unordered_map<std::uint32_t, std::unique_ptr<Faction>> factions_;
+    using Relation = std::pair<std::uint32_t, std::uint32_t>;
+    Relations relations_;
+    std::map<Relation, float> warnings_;
+    void apply_social(Character &actor, SocialRequest request);
+    void record_hit(Character &attacker, Character &victim);
+    bool enforces(Character const &actor, Character const &other) const;
+    bool raiding(Character const &actor, Character const &other) const;
+    void change_relation(FactionRelation relation);
+
+    struct PartyConflict {
+        float lost_contact = 0;
+        std::set<CharacterId> engaged_leaders;
+    };
+
+    std::map<Relation, PartyConflict> conflicts_;
     std::unordered_map<std::uint32_t, std::unique_ptr<Equipment>> equipments_;
     std::unordered_map<std::uint32_t, std::unique_ptr<Weapon>> weapons_;
     // Interactions borrow dialogs_; clear active sessions before destroying characters.

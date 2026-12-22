@@ -183,6 +183,22 @@ constexpr float terrain_side = Terrain::spacing * Terrain::brick_cells;
 constexpr float slope_spacing = TerrainNode::border_spacing;
 using Columns = std::map<std::pair<int, int>, std::set<int>>;
 
+float snow_retention(Continent const &land, glm::vec2 point, float height, glm::vec3 normal,
+                     float meadow, float flecks)
+{
+    float const up = normal.y;
+    float const reach = 2.F * land.tile_size();
+    auto const dx = glm::vec2{reach, 0}, dz = glm::vec2{0, reach};
+    float const surrounding = (land.geography(point - dx).x + land.geography(point + dx).x +
+                               land.geography(point - dz).x + land.geography(point + dz).x) *
+                              .25F;
+    float const convex = glm::clamp((height - surrounding) / reach, -.4F, .4F);
+    float const windward = glm::dot(glm::vec2{normal.x, normal.z}, glm::vec2{-.8F, -.6F});
+    float const shelter =
+        up - .17F * windward - .62F * convex + .34F * (meadow - .5F) + .13F * (flecks - .5F);
+    return glm::smoothstep(.67F, .98F, shelter) * glm::smoothstep(.45F, .8F, up);
+}
+
 struct GroundPaint {
     std::vector<GroundPatch> patches;
     std::vector<Road const *> roads;
@@ -206,17 +222,18 @@ struct GroundPaint {
                 roads.push_back(&road);
     }
 
-    glm::vec3 operator()(glm::vec2 point, float height, float up, RegionType region) const
+    glm::vec3 operator()(glm::vec2 point, float height, glm::vec3 normal, RegionType region) const
     {
+        float const up = normal.y;
         auto color = terrain_color(region);
+        if (region == RegionType::Sea)
+            return color;
         float const meadow = ground_noise(point / 36.F, 4096);
         float const flecks = ground_noise(point / 7.F, 4096);
         float const dry = glm::smoothstep(0.24F, 0.78F, meadow * 0.7F + flecks * 0.3F);
         if (region == RegionType::Plain || region == RegionType::Forest)
             color *= glm::mix(glm::vec3{0.48F, 0.84F, 0.85F}, glm::vec3{1.65F, 1.18F, 0.72F}, dry);
         bool const arid = region == RegionType::Wasteland;
-        bool const northern = region == RegionType::Highlands || region == RegionType::Tundra ||
-                              region == RegionType::Taiga;
         if (arid)
             color = glm::mix(glm::vec3{0.51F, 0.17F, 0.045F}, glm::vec3{0.95F, 0.56F, 0.18F}, dry);
         if (region == RegionType::Archipelago)
@@ -252,16 +269,21 @@ struct GroundPaint {
                              exposure * std::max(rock, 1.F - glm::smoothstep(-1.F, .6F, margin)));
             color *= .65F + .35F * glm::smoothstep(-1.6F, 1.F, margin);
         }
-        float const snowline = northern ? 62.F : 115.F;
-        // High above the snowline, drifted snow reaches steeper shoulders
-        // while vertical faces stay bare.
-        float const elevation = height - snowline + 24.F * (meadow - 0.5F);
-        float const alpine = glm::smoothstep(40.F, 180.F, elevation);
-        float const cover = glm::smoothstep(
-            glm::mix(.27F, .08F, alpine), glm::mix(.73F, .26F, alpine), up + .19F * (flecks - .5F));
-        auto const snow =
-            glm::mix(glm::vec3{.82F, 1.04F, 1.38F}, glm::vec3{1.4F, 1.6F, 1.85F}, alpine);
-        color = glm::mix(color, snow, glm::smoothstep(0.F, 30.F, elevation) * cover);
+        // Snow supply increases with altitude. Retention is separate: exposed
+        // ribs and steep faces still shed snow above the permanent snowline.
+        if (height > 75.F) {
+            float const north = 1.F - glm::smoothstep(-11500.F, 2500.F, point.y);
+            float const drift = ground_noise(point / 240.F, 4096) - .5F;
+            float const elevation = height - glm::mix(248.F, 194.F, north) + 135.F * drift +
+                                    69.F * (meadow - .5F) + 27.F * (flecks - .5F);
+            if (elevation > 0.F) {
+                float const cover = snow_retention(land, point, height, normal, meadow, flecks);
+                auto const snow =
+                    glm::mix(glm::vec3{.82F, 1.04F, 1.38F}, glm::vec3{1.4F, 1.6F, 1.85F},
+                             glm::smoothstep(30.F, 260.F, elevation));
+                color = glm::mix(color, snow, glm::smoothstep(0.F, 205.F, elevation) * cover);
+            }
+        }
         float const noise = (ground_noise(point / 2.7F, 4096) - 0.5F) * 0.8F +
                             (ground_noise(point / 0.65F, 4096) - 0.5F) * 0.25F;
         auto paving_color = color;
@@ -313,7 +335,8 @@ struct GroundPaint {
 
 bool touches_relief(Continent const &continent, GroundBounds bounds)
 {
-    return continent.touches_trail(bounds) || continent.touches_river(bounds) ||
+    return continent.touches_elevation(bounds) || continent.touches_trail(bounds) ||
+           continent.touches_river(bounds) ||
            std::ranges::any_of(continent.hills(), [&](auto const &h) {
                auto const end = h.end.value_or(h.center);
                return glm::all(glm::greaterThan(glm::max(h.center, end) + h.radius, bounds.min)) &&
@@ -375,7 +398,7 @@ void ground(Geometry &geometry, Continent const &continent, GroundBounds chunk,
                 if (inserted) {
                     auto const sample = continent.exterior(point).value();
                     geometry.terrain_vertex({point.x, sample.height, point.y}, sample.normal,
-                                            paint(point, sample.height, sample.normal.y, region));
+                                            paint(point, sample.height, sample.normal, region));
                 }
                 return entry->second;
             };
@@ -449,6 +472,8 @@ void ground(Geometry &geometry, Continent const &continent, GroundBounds chunk,
 std::optional<GroundSample> decoration_ground(Continent const &continent, glm::vec2 point,
                                               float building_margin)
 {
+    if (continent.geography(point).y > 0)
+        return std::nullopt;
     auto const *region = continent.region_at(point);
     auto const sample = continent.exterior(point);
     auto const *place = continent.location_at(point);
@@ -561,24 +586,31 @@ void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds
             bool const wooded = type == RegionType::Taiga || type == RegionType::Forest || alpine;
             bool const dry = type == RegionType::Wasteland;
             bool const island = type == RegionType::Archipelago;
-            if (!wooded && !dry && !island)
+            bool const highland = type == RegionType::Highlands;
+            if ((!wooded && !dry && !island && !highland) || continent.geography(p).y > 0)
                 continue;
             float const seed = ground_noise(cell + glm::vec2{251, 41}, 4096);
             float const cover = ground_noise(p / (alpine ? 9.F : 57.F), 4096);
-            float const density = dry ? 0.1F : island ? 0.32F : 1.35F;
+            float const density = highland ? .36F : dry ? 0.1F : island ? 0.32F : 1.35F;
             if ((!alpine && seed > density * cover) || continent.location_at(p) ||
                 continent.road_at(p))
                 continue;
             auto const sample = continent.exterior(p);
-            if (!sample || sample->height < 0 || sample->height > 105.F ||
+            if (!sample || sample->height < 0 || (!highland && sample->height > 105.F) ||
                 continent.trail_sample(p).w < 2.F)
                 continue;
             glm::vec3 const base{p.x, sample->height, p.y};
             glm::vec3 const up{0, 1, 0};
-            // Broken, partly embedded slabs on the banks and steeper faces.
-            if (alpine &&
-                (bank_distance < 0.95F || sample->normal.y < 0.68F || seed > density * cover)) {
-                if (bank_distance < -0.75F || (seed < 0.35F && bank_distance > 1))
+            // Embedded slabs share the snow mask so protected hollows stay clear.
+            if (highland || (alpine && (bank_distance < 0.95F || sample->normal.y < 0.68F ||
+                                        seed > density * cover))) {
+                if (highland) {
+                    if (snow_retention(continent, p, sample->height, sample->normal,
+                                       ground_noise(p / 36.F, 4096),
+                                       ground_noise(p / 7.F, 4096)) > .62F)
+                        continue;
+                }
+                else if (bank_distance < -0.75F || (seed < 0.35F && bank_distance > 1))
                     continue;
                 auto const n = sample->normal;
                 auto const along = glm::normalize(glm::cross(n, glm::vec3{a, 0, 1}));
@@ -586,7 +618,8 @@ void wild_landscape(Geometry &geometry, Continent const &continent, GroundBounds
                 auto const tint =
                     glm::mix(glm::vec3{0.065F, 0.083F, 0.095F}, glm::vec3{0.21F, 0.19F, 0.15F}, b);
                 for (int piece = 0; piece < 3; ++piece) {
-                    float const size = (.24F + .65F * seed) / (1 + piece);
+                    float const size =
+                        (highland ? .68F + 2.6F * a : .24F + .65F * seed) / (1 + piece);
                     auto const origin = base + along * (piece == 0   ? 0.F
                                                         : piece == 1 ? size * 2.F
                                                                      : -size * 3.3F);
@@ -1164,7 +1197,7 @@ Geometry detailed_ground(Continent const &continent, Terrain const &terrain, Gro
                     auto const point = glm::vec2(p.x, p.z);
                     float const depth = Terrain::relief(continent, point) - p.y;
                     auto const shade =
-                        glm::mix(paint(point, p.y, smooth.y, region->type),
+                        glm::mix(paint(point, p.y, smooth, region->type),
                                  glm::vec3(0.33F, 0.29F, 0.23F), glm::smoothstep(0.F, 0.5F, depth));
                     geometry.terrain_vertex(stitch(p), smooth, shade);
                 }
@@ -1710,7 +1743,7 @@ void ContinentView::animate_wildlife(std::span<scene::Model *> placements, glm::
         auto const site = nearest + glm::vec2{i % 2, i / 2};
         auto const center = site * range + origin;
         auto const *region = continent_->region_at(center);
-        if (!region || region->type == RegionType::Sea)
+        if (!region || !region->walkable() || continent_->geography(center).y > 0)
             continue;
         auto const type = region->type;
         auto const species =
@@ -1934,9 +1967,8 @@ bool ContinentView::stream(scene::Scene &scene, Terrain const &terrain,
                         auto const sample = continent->exterior(point).value();
                         auto const region =
                             continent->region_at(glm::min(point, map.max - .01F))->type;
-                        surface.terrain_vertex(
-                            {point.x, sample.height, point.y}, sample.normal,
-                            paint(point, sample.height, sample.normal.y, region));
+                        surface.terrain_vertex({point.x, sample.height, point.y}, sample.normal,
+                                               paint(point, sample.height, sample.normal, region));
                     }
                     chunk.pages.push_back({bounds, false, {mesh(surface)}});
                 }
@@ -2078,6 +2110,56 @@ void ContinentView::sync_water(scene::Scene &scene,
     delta_seconds *= float(settings.time_scale);
     water_time_ += delta_seconds;
     water_blend_ = std::min(1.F, water_blend_ + delta_seconds * settings.tick_rate);
+    // Regional water is a separate optical surface. Each page spans one terrain
+    // chunk and uses the same halo and vertex reconstruction as simulated water.
+    if (water && !water_) {
+        constexpr int side = WaterGrid::side;
+        float const span = continent_->chunk_size();
+        float const spacing = span / side;
+        float const scale = spacing / Terrain::spacing;
+        auto const count = continent_->chunk_count();
+        for (int z = 0; z < count.y; ++z)
+            for (int x = 0; x < count.x; ++x) {
+                auto const origin = continent_->bounds().min + glm::vec2{x, z} * span;
+                if (!continent_->chunk_at(origin).inland_water)
+                    continue;
+                auto grid = std::make_shared<WaterGrid>();
+                grid->samples.resize(WaterGrid::stride, glm::vec4{0});
+                float low = std::numeric_limits<float>::max(), high = -low;
+                for (int j = -1; j <= side; ++j)
+                    for (int i = -1; i <= side; ++i) {
+                        auto const p = origin + glm::vec2{i, j} * spacing;
+                        auto const sample = continent_->geography(p);
+                        if (sample.y < .45F)
+                            continue;
+                        auto const level = sample.x + sample.y;
+                        grid->samples[(j + 1) * WaterGrid::pitch + i + 1] = {level, level, sample.y,
+                                                                             .5F};
+                        low = std::min(low, level);
+                        high = std::max(high, level);
+                    }
+                if (low > high)
+                    continue;
+                auto *model =
+                    scene.add_model({.asset = water_model_.get(), .material = &water_material_});
+                model->water.grid = std::move(grid);
+                model->state.casts_shadow = false;
+                model->state.world_transform =
+                    glm::scale(glm::translate(glm::mat4{1}, glm::vec3{origin.x, 0, origin.y}),
+                               glm::vec3{scale, 1, scale});
+                constexpr float g = Terrain::spacing;
+                model->state.local_bounds =
+                    std::array{glm::vec3{-g, low, -g}, glm::vec3{side * g, high, side * g}};
+                regional_water_.push_back(model);
+            }
+    }
+    if (!water && water_) {
+        for (auto *model : regional_water_)
+            scene.remove_model(model);
+        regional_water_.clear();
+    }
+    for (auto *model : regional_water_)
+        model->water.time = water_time_;
     if (water != water_ || (stream_ && stream_->water_focus != stream_->focus)) {
         constexpr int side = WaterGrid::side;
         constexpr int pitch = WaterGrid::pitch;

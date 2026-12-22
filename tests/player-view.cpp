@@ -501,6 +501,20 @@ void directional_mouse_input()
     controls.view.mouse_enabled = true;
     lc1::PlayerCharacterController controller{controls};
     controller.possess(player);
+    controls.swing_weapon = true;
+    controls.view.mode = lc1::ViewMode::Oblique;
+    check(!controller.decide(0).body_direction, "stationary oblique attacks preserve facing");
+    controls.movement = {1, 0};
+    auto const moving = controller.decide(0);
+    check(moving.face_movement && moving.move == glm::vec2{1, 0},
+          "oblique attacks keep movement steering");
+    controls.movement = {};
+    controls.view.mode = lc1::ViewMode::ThirdPerson;
+    check(controller.decide(0).body_direction == controls.view.view_heading,
+          "third-person attacks face the camera heading");
+    controls.view.mode = lc1::ViewMode::Oblique;
+    controls.swing_weapon = false;
+
     using lc1::AttackDirection;
     for (auto const &[delta, direction] : {std::pair{glm::vec2{-10, 1}, AttackDirection::Left},
                                            std::pair{glm::vec2{10, 1}, AttackDirection::Right},

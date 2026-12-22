@@ -16,6 +16,8 @@ struct FrameScene {
     scene::FpsCamera camera;
     std::vector<scene::Light> lights;
     std::vector<DrawItem> draws;
+    // One update per unique pose. Palette spans borrow immutable snapshots owned by draws.
+    std::vector<MeshDeformation> deformations;
     std::optional<scene::DiffuseGi> diffuse_gi;
     glm::vec3 sky_radiance;
     // Resolved at registration: scenes without their own sky keep the neutral default,

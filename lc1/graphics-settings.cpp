@@ -74,51 +74,56 @@ void save_graphics_settings(std::filesystem::path const &path, GraphicsSettings 
 }
 
 bool graphics_settings_ui(GraphicsSettings &draft, GraphicsSettings const &active,
-                          GraphicsPresets const &presets, unsigned actual_msaa)
+                          GraphicsPresets const &presets, unsigned actual_msaa,
+                          GraphicsText const &t)
 {
     bool apply = false;
     ImGui::SetNextWindowSize({400, 570}, ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Graphics")) {
-        char const *name = "Custom";
+    if (ImGui::Begin((t.title + "###graphics_title").c_str())) {
+        auto preset_name = [&](std::string const &label) -> std::string const & {
+            auto it = t.presets.find(label);
+            return it == t.presets.end() ? label : it->second;
+        };
+        char const *name = t.custom.c_str();
         for (auto const &[label, settings] : presets)
             if (settings == draft)
-                name = label.c_str();
-        if (ImGui::BeginCombo("Preset", name)) {
+                name = preset_name(label).c_str();
+        if (ImGui::BeginCombo((t.preset + "###graphics_preset").c_str(), name)) {
             for (auto const &[label, settings] : presets)
-                if (ImGui::Selectable(label.c_str(), settings == draft))
+                if (ImGui::Selectable((preset_name(label) + "###" + label).c_str(),
+                                      settings == draft))
                     draft = settings;
             ImGui::EndCombo();
         }
-        ImGui::SliderFloat("Render scale", &draft.render_scale, 0.5F, 1.0F, "%.2f",
-                           ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat((t.scale + "###graphics_scale").c_str(), &draft.render_scale, 0.5F, 1.0F,
+                           "%.2f", ImGuiSliderFlags_AlwaysClamp);
         int msaa = draft.msaa == 4 ? 2 : draft.msaa == 2 ? 1 : 0;
-        if (ImGui::Combo("MSAA", &msaa,
-                         "Off\0"
-                         "2x\0"
-                         "4x\0"))
+        char const *options[] = {t.off.c_str(), "2x", "4x"};
+        if (ImGui::Combo("MSAA", &msaa, options, 3))
             draft.msaa = 1U << msaa;
-        ImGui::Text("Active MSAA: %ux", actual_msaa);
-        ImGui::Checkbox("VSync", &draft.vsync);
+        ImGui::Text("%s: %ux", t.active.c_str(), actual_msaa);
+        ImGui::Checkbox((t.vsync + "###graphics_vsync").c_str(), &draft.vsync);
         int limit = static_cast<int>(draft.fps_limit);
-        if (ImGui::SliderInt("FPS limit", &limit, 0, 1000, limit == 0 ? "Unlimited" : "%d",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ImGui::SliderInt((t.limit + "###graphics_limit").c_str(), &limit, 0, 1000,
+                             limit == 0 ? t.unlimited.c_str() : "%d", ImGuiSliderFlags_AlwaysClamp))
             draft.fps_limit = limit;
         ImGui::Separator();
-        ImGui::Checkbox("Ray-query shadows", &draft.shadows);
+        ImGui::Checkbox((t.shadows + "###graphics_shadows").c_str(), &draft.shadows);
         ImGui::BeginDisabled(!draft.shadows);
         int shadow_samples = static_cast<int>(draft.shadow_samples);
-        if (ImGui::SliderInt("Shadow ray cap", &shadow_samples, 1, 32, "%d",
+        if (ImGui::SliderInt((t.cap + "###graphics_cap").c_str(), &shadow_samples, 1, 32, "%d",
                              ImGuiSliderFlags_AlwaysClamp))
             draft.shadow_samples = shadow_samples;
-        ImGui::Checkbox("Spatial shadow filter", &draft.shadow_filter);
+        ImGui::Checkbox((t.filter + "###graphics_filter").c_str(), &draft.shadow_filter);
         ImGui::EndDisabled();
         ImGui::Checkbox("DDGI", &draft.ddgi);
         ImGui::BeginDisabled(!draft.ddgi);
         int rays = static_cast<int>(draft.gi_rays);
-        if (ImGui::SliderInt("Rays per probe", &rays, 8, 64, "%d", ImGuiSliderFlags_AlwaysClamp))
+        if (ImGui::SliderInt((t.rays + "###graphics_rays").c_str(), &rays, 8, 64, "%d",
+                             ImGuiSliderFlags_AlwaysClamp))
             draft.gi_rays = rays;
         int divisor = std::countr_zero(draft.gi_update_divisor);
-        if (ImGui::Combo("Probe update budget", &divisor,
+        if (ImGui::Combo((t.budget + "###graphics_budget").c_str(), &divisor,
                          "100%\0"
                          "50%\0"
                          "25%\0"
@@ -126,41 +131,41 @@ bool graphics_settings_ui(GraphicsSettings &draft, GraphicsSettings const &activ
                          "6.25%\0"))
             draft.gi_update_divisor = 1U << divisor;
         ImGui::EndDisabled();
-        if (ImGui::CollapsingHeader("Water")) {
+        if (ImGui::CollapsingHeader((t.water + "###graphics_water").c_str())) {
             int bounces = draft.water_bounces, steps = draft.water_steps;
-            if (ImGui::SliderInt("Water interfaces", &bounces, 1, 3, "%d",
-                                 ImGuiSliderFlags_AlwaysClamp))
+            if (ImGui::SliderInt((t.interfaces + "###graphics_interfaces").c_str(), &bounces, 1, 3,
+                                 "%d", ImGuiSliderFlags_AlwaysClamp))
                 draft.water_bounces = bounces;
-            if (ImGui::SliderInt("Scattering samples", &steps, 0, 8, "%d",
+            if (ImGui::SliderInt((t.samples + "###graphics_samples").c_str(), &steps, 0, 8, "%d",
                                  ImGuiSliderFlags_AlwaysClamp))
                 draft.water_steps = steps;
             auto intensity = [](char const *name, float &value) {
                 ImGui::SliderFloat(name, &value, 0, 3, "%.2f", ImGuiSliderFlags_AlwaysClamp);
             };
-            intensity("Absorption", draft.water_absorption);
-            intensity("Scattering", draft.water_scattering);
-            intensity("Ripples", draft.water_waves);
-            intensity("Foam", draft.water_foam);
-            intensity("Caustics", draft.water_caustics);
-            intensity("Spray mist", draft.water_mist);
-            ImGui::Checkbox("Wet banks", &draft.wet_banks);
+            intensity((t.absorption + "###graphics_absorption").c_str(), draft.water_absorption);
+            intensity((t.scattering + "###graphics_scattering").c_str(), draft.water_scattering);
+            intensity((t.ripples + "###graphics_ripples").c_str(), draft.water_waves);
+            intensity((t.foam + "###graphics_foam").c_str(), draft.water_foam);
+            intensity((t.caustics + "###graphics_caustics").c_str(), draft.water_caustics);
+            intensity((t.mist + "###graphics_mist").c_str(), draft.water_mist);
+            ImGui::Checkbox((t.banks + "###graphics_banks").c_str(), &draft.wet_banks);
         }
-        ImGui::Checkbox("Clouds", &draft.clouds);
+        ImGui::Checkbox((t.clouds + "###graphics_clouds").c_str(), &draft.clouds);
         ImGui::BeginDisabled(!draft.clouds);
         int view_steps = static_cast<int>(draft.cloud_view_steps);
         int light_steps = static_cast<int>(draft.cloud_light_steps);
-        if (ImGui::SliderInt("Cloud view steps", &view_steps, 8, 256, "%d",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ImGui::SliderInt((t.view_steps + "###graphics_view_steps").c_str(), &view_steps, 8, 256,
+                             "%d", ImGuiSliderFlags_AlwaysClamp))
             draft.cloud_view_steps = view_steps;
-        if (ImGui::SliderInt("Cloud light steps", &light_steps, 1, 16, "%d",
-                             ImGuiSliderFlags_AlwaysClamp))
+        if (ImGui::SliderInt((t.light_steps + "###graphics_light_steps").c_str(), &light_steps, 1,
+                             16, "%d", ImGuiSliderFlags_AlwaysClamp))
             draft.cloud_light_steps = light_steps;
         ImGui::EndDisabled();
-        ImGui::Checkbox("Bloom", &draft.bloom);
+        ImGui::Checkbox((t.bloom + "###graphics_bloom").c_str(), &draft.bloom);
         ImGui::BeginDisabled(draft == active);
-        apply = ImGui::Button("Apply & save");
+        apply = ImGui::Button((t.apply + "###graphics_apply").c_str());
         ImGui::SameLine();
-        if (ImGui::Button("Revert"))
+        if (ImGui::Button((t.revert + "###graphics_revert").c_str()))
             draft = active;
         ImGui::EndDisabled();
     }

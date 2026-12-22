@@ -59,7 +59,7 @@ Renderer 的 sampler heap 预留量遵守 device 的 `maxSamplerHeapSize` 与 re
 
 阴影、时间累积、空间滤波和 tone mapping 也都使用 native descriptor heap。
 Frame uniforms 在当前 frame slot 上传一次 camera、lights 和 object transforms，供 HDR、DDGI 和 shadow pass 读取。
-Shadow visibility 每个 draw 的 push data 携带该 draw 的 object 索引、receiver ID 和移动标记。各通道使用 shader object，不创建 graphics
+Shadow receivers 每个 draw 的 push data 携带该 draw 的 object 索引、receiver ID 和移动标记。各通道使用 shader object，不创建 graphics
 pipeline、pipeline layout 或 descriptor set layout/pool。ImGui 按显式约定继续使用官方 Vulkan
 后端，其内部 pipeline 和 descriptor set 是例外。主片元 shader 通过实际读取 `SV_SampleIndex`
 并在该采样点插值 UV 保持完整 sample shading；实现及验证见 [shader object](shader-objects.md)。
@@ -130,7 +130,7 @@ Ctrl 点击数值可直接输入。调整在下一渲染帧生效，关闭时保
 ## 球形面积光与阴影
 
 `SphereLight` 用 `position` 表示球心，`radius` 表示半径，`shadow_sample_count` 控制阴影采样数。
-它与点光源一样，以中心位置计算方向和距离平方反比衰减，没有距离截断；遮挡则在朝向着色点的光源圆盘上采样多个位置，
+它与点光源一样，以中心位置计算方向和距离衰减。遮挡则在朝向着色点的光源圆盘上采样多个位置，
 把未遮挡射线的比例作为 `visibility`。半径为零退化为点光硬阴影。
 这是面积光阴影近似，PBR BRDF 仍以球心方向求值，不能表现光源面积对高光的完整影响。
 
@@ -139,10 +139,17 @@ Ctrl 点击数值可直接输入。调整在下一渲染帧生效，关闭时保
 光照衰减仍按 MSAA 采样点计算，但阴影射线数量不随 MSAA 倍增。
 采样、缓冲布局和已知限制见 [Ray query 阴影](ray-query-shadows.md)。
 
-## 主场景展示区与验证
+点光、聚光和球形光使用独立的 `range`（米）。距离小于等于 0.8 × range 时保持 inverse-square 衰减，
+最后 20% 乘以 `1 - smoothstep(0.8 * range, range, distance)`。达到范围时直接返回零，跳过遮挡查询。
+直接光、DDGI 命中点和水面反射折射共用 `sample_light`。方向光不受范围影响。
+局部光源默认 32 米，地图 `sphere_lights` 在 `runtime/client/presentation/maps.yaml` 中逐灯指定正值。
+`Light` 的最后 4 字节（offset 60）保存 `range`，stride 仍为 64 字节。
 
-`WorldPresentation` 在 scenario 指定的位置装配 PBR 展示区。现世大陆的展区位于出生点正西 120 米。[大陆布局](continent.md#地表装饰)
-旧的 `make run-pbr` 是同一入口的兼容别名；不再单独构建展示程序。
+## PBR 独立展示测试
+
+Linux 上执行 `make run-pbr` 构建并运行 `lc1_pbr_tests --showcase`。游戏启动和读档均不创建展区。
+
+独立展台固定使用不含巡逻房屋的 prototype 布局，以保持 LED 遮挡与探针参考场景稳定。普通 prototype 仍加载巡逻房屋。
 展台与背板使用相同的 `ContinentBlock` 数据绘制并参与碰撞，中间保留 11 米通道。
 
 | 位置（相对展区中心） | 展示内容 |
@@ -161,13 +168,11 @@ Ctrl 点击数值可直接输入。调整在下一渲染帧生效，关闭时保
 与场景共享深度，因此仍会被遮挡，但不参与 ray-query 投影，也不再走不透明材质通道。
 ray-query 遵守此标志，切换投影资格时会重置阴影历史。
 
-沿用 WASD 移动、滚轮缩放、M 切换斜视／第一人称、Y 解锁镜头、Space 回到玩家。
-新增调试操作也经 Gameplay 输入路由：
+游戏中的灯光与曝光操作仍通过 Gameplay 输入路由。
 
 | 按键 | 操作 |
 |---|---|
 | F4 | 全部 → 方向光 → 点光 → 聚光灯 → 球形光 → 仅发光材质 |
-| F5 | 暂停／继续展品动画 |
 | PageUp / PageDown | 曝光增减半档，范围 1/32～16 |
 
 窗口标题显示当前灯光模式与曝光。关闭直接光可以检查纯发光图案，降低曝光可以分辨高亮色阶。
@@ -378,6 +383,7 @@ MR 的 R 和 A 通道保存两种尺度的噪声。HDR 和 DDGI 在世界坐标�
 地形材质通过 `MaterialInfo::triplanar_scale` 指定每米重复次数，零值沿用 mesh UV。
 HDR 和 DDGI 按平滑法线各分量的四次方归一化后混合三个世界坐标投影，避免坑沿相邻三角形切换投影时出现色块。
 HDR 将各投影的法线贴图斜率混合并投影到切平面。
+地形轮廓附近，插值法线或 normal map 可能越过视线切平面。对已经通过背面剔除的地形三角形，HDR 使用世界位置的屏幕导数恢复面法线，掠射时从扰动法线平滑过渡到面法线。朝光判断仍用 visibility pass 对应的未扰动法线，避免照亮背光面。用 `lc1_pbr_tests --materials` 检查两种法线越界情形，用 `lc1_terrain_gpu_tests --benchmark` 的 `crest` 和 `snow-ribs` 机位检查山脊和岩壁。
 三维表面的顶点法线通过边两端 Density Field 的中心差分插值得到，跨 Brick 读取邻点。导入模型的 MikkTSpace 规则不变。
 路沿过渡与噪声规则见[世界地图](world-map.md)。原有棋盘明暗替换为世界坐标连续色差；建筑使用独立的原始材质，不接收地表贴图。
 这些细节不增加几何起伏，不改变碰撞；DDGI 继续使用几何法线计算间接光。

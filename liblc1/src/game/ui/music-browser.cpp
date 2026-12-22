@@ -1,5 +1,6 @@
 #include "lc1/game/ui/music-browser.hpp"
 #include "lc1/error.hpp"
+#include "lc1/game/ui/translations.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -48,25 +49,25 @@ MusicBrowser::MusicBrowser(audio::AudioContext const &context)
     play_music("/home/shelpam/Music/Adele - Make You Feel My Love.mp3");
 }
 
-void MusicBrowser::controls()
+void MusicBrowser::controls(MusicText const &t)
 {
-    ImGui::SeparatorText("Music");
+    ImGui::SeparatorText(t.heading.c_str());
     auto const music_name = current_music_path_.filename().string();
-    ImGui::Text("Now playing: %s", music_name.empty() ? "(none)" : music_name.c_str());
+    ImGui::TextUnformatted(format_text(t.now, music_name.empty() ? t.none : music_name).c_str());
     if (!current_music_path_.empty() && ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", current_music_path_.string().c_str());
-    if (ImGui::Button("Choose music..."))
+    if (ImGui::Button((t.choose + "###music_choose").c_str()))
         music_browser_open_ = true;
     if (audio_music_) {
         ImGui::SameLine();
-        if (ImGui::Button("Stop"))
+        if (ImGui::Button((t.stop + "###music_stop").c_str()))
             audio_source_.stop();
     }
     if (!music_error_.empty())
-        ImGui::TextWrapped("Music error: %s", music_error_.c_str());
+        ImGui::TextWrapped("%s", format_text(t.error, music_error_).c_str());
 }
 
-void MusicBrowser::update()
+void MusicBrowser::update(MusicText const &t)
 {
     if (!music_browser_open_)
         return;
@@ -79,7 +80,7 @@ void MusicBrowser::update()
     float const scale = ui_scale();
     ImGui::SetNextWindowSize({480.0F * scale, 360.0F * scale}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSizeConstraints({320.0F * scale, 240.0F * scale}, {FLT_MAX, FLT_MAX});
-    if (!ImGui::Begin("Choose music", &music_browser_open_)) {
+    if (!ImGui::Begin((t.title + "###music_title").c_str(), &music_browser_open_)) {
         ImGui::End();
         return;
     }
@@ -88,27 +89,27 @@ void MusicBrowser::update()
                             music_browser_path_.parent_path() != music_browser_path_;
     if (!has_parent)
         ImGui::BeginDisabled();
-    if (ImGui::Button("Up"))
+    if (ImGui::Button((t.up + "###music_up").c_str()))
         navigate(music_browser_path_.parent_path());
     if (!has_parent)
         ImGui::EndDisabled();
 
     ImGui::SameLine();
-    if (ImGui::Button("Home"))
+    if (ImGui::Button((t.home + "###music_home").c_str()))
         navigate(default_music_directory());
     ImGui::SameLine();
-    if (ImGui::Button("Refresh"))
+    if (ImGui::Button((t.refresh + "###music_refresh").c_str()))
         refresh_music_browser();
 
     if (music_browser_path_.empty()) {
-        ImGui::TextUnformatted("(no directory)");
+        ImGui::TextUnformatted(t.empty.c_str());
     }
     else {
         ImGui::TextWrapped("%s", music_browser_path_.string().c_str());
     }
 
     if (!music_error_.empty())
-        ImGui::TextWrapped("%s", music_error_.c_str());
+        ImGui::TextWrapped("%s", format_text(t.error, music_error_).c_str());
 
     ImGui::Separator();
     if (ImGui::BeginChild("music files", ImVec2{0.0F, 0.0F}, ImGuiChildFlags_Borders)) {
@@ -117,7 +118,7 @@ void MusicBrowser::update()
             auto const &entry = music_browser_entries_[index];
             std::string const display_name = entry.path.filename().string();
             std::string const label =
-                entry.is_directory ? std::format("[dir] {}", display_name) : display_name;
+                entry.is_directory ? format_text(t.directory, display_name) : display_name;
 
             ImGui::PushID(static_cast<int>(index));
             if (ImGui::Selectable(label.c_str())) {
@@ -151,7 +152,7 @@ void MusicBrowser::refresh_music_browser()
     music_error_.clear();
 
     if (music_browser_path_.empty()) {
-        music_error_ = "No directory selected";
+
         return;
     }
 
@@ -162,8 +163,7 @@ void MusicBrowser::refresh_music_browser()
         error,
     };
     if (error) {
-        music_error_ =
-            std::format("Cannot open {}: {}", music_browser_path_.string(), error.message());
+        music_error_ = std::format("{}: {}", music_browser_path_.string(), error.message());
         return;
     }
 
@@ -179,8 +179,7 @@ void MusicBrowser::refresh_music_browser()
 
         iterator.increment(error);
         if (error) {
-            music_error_ =
-                std::format("Cannot read {}: {}", music_browser_path_.string(), error.message());
+            music_error_ = std::format("{}: {}", music_browser_path_.string(), error.message());
             break;
         }
     }

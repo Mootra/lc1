@@ -537,11 +537,25 @@ void attack_timing_and_deduplication()
     check(interrupted.target.health() == interrupted.target.max_health(),
           "being hit cancels pending damage");
 
-    Arena unarmed;
-    lc1::CharacterIntent intent{};
-    intent.swing_weapon = true;
-    apply_character_intent(unarmed.target, 1, unarmed.world, intent);
-    check(unarmed.target.attack_sequence() == 0, "an unarmed character cannot swing a weapon");
+    auto punch = [](float distance) {
+        lc1::Continent world{terrain({})};
+        auto fighter = config(1);
+        fighter.settings.unarmed_damage = 4;
+        fighter.settings.unarmed_reach = 0.8F;
+        lc1::Character attacker{world, {}, fighter};
+        lc1::Character target{world, {.position = {0, 0, -distance}}, config(2)};
+        std::array targets{&attacker, &target};
+        apply_character_intent(
+            attacker, 0, world,
+            {.swing_weapon = true, .attack_direction = lc1::AttackDirection::Thrust});
+        for (int i = 0; i < 12; ++i) {
+            attacker.update(0.05F, world);
+            attacker.resolve_attack(targets, world);
+        }
+        return target.max_health() - target.health();
+    };
+    check(punch(0.9F) == 4, "an unarmed strike deals configured damage once at close range");
+    check(punch(1.5F) == 0, "an unarmed strike misses beyond arm's reach");
 }
 
 void frame_rates_and_multiple_targets()

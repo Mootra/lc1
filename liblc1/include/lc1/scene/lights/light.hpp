@@ -10,6 +10,8 @@ namespace lc1::scene {
 
 // Unified GPU upload record. Matches Light in shaders/lights.slang in 16-byte rows
 // within ConstantBuffer<LightsData>; recheck shader offsets/stride if layout changes.
+inline constexpr float default_light_range = 32.0F;
+
 struct Light {
     glm::vec3 position{0.0F};
     std::uint32_t type = 0; // 0 = directional, 1 = point, 2 = spot, 3 = sphere
@@ -24,6 +26,8 @@ struct Light {
     alignas(8) glm::vec2 spot_angles{0.0F};
     std::uint32_t shadow_sample_count = 1;
 
+    float range = default_light_range; // Local lights only, in metres.
+
     friend bool operator==(Light const &, Light const &) = default;
 };
 
@@ -37,5 +41,7 @@ static_assert(offsetof(Light, color) == 32);
 static_assert(offsetof(Light, intensity) == 44);
 static_assert(offsetof(Light, spot_angles) == 48);
 static_assert(offsetof(Light, shadow_sample_count) == 56);
+
+static_assert(offsetof(Light, range) == 60);
 
 } // namespace lc1::scene

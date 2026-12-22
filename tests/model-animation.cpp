@@ -309,6 +309,50 @@ void flashlight_content()
     }
 }
 
+void boxing_pose()
+{
+    using lc1::AttackDirection;
+    ModelDefinition::Source const rig{
+        std::vector<Mesh>{},
+        {{.name = "Spine1"},
+         {.name = "R_Shoulder", .parent_index = 0, .transform = {.translation = {.2F, 1, 0}}},
+         {.name = "R_Elbow", .parent_index = 1, .transform = {.translation = {0, -.3F, 0}}},
+         {.name = "R_Hand", .parent_index = 2, .transform = {.translation = {0, -.3F, 0}}},
+         {.name = "L_Shoulder", .parent_index = 0, .transform = {.translation = {-.2F, 1, 0}}},
+         {.name = "L_Elbow", .parent_index = 4, .transform = {.translation = {0, -.3F, 0}}},
+         {.name = "L_Hand", .parent_index = 5, .transform = {.translation = {0, -.3F, 0}}}}};
+    ModelState pose{rig.definition()};
+    auto sample = [&](AttackDirection direction, float phase) {
+        std::vector<std::pair<std::size_t, NodeTransform>> saved;
+        lc1::apply_punch(pose, direction, phase, saved);
+        auto matrices = pose.model_matrices();
+        for (auto const &[joint, local] : saved)
+            pose.set_local_transform(joint, local);
+        return std::pair{glm::vec3{matrices[3][3]}, glm::vec3{matrices[6][3]}};
+    };
+    auto const guard = sample(AttackDirection::Thrust, 0);
+    auto const jab = sample(AttackDirection::Thrust, 1);
+    check(jab.first.z < guard.first.z && jab.second.y > .8F,
+          "a straight punch extends the striking arm while guarding with the other");
+    auto const left = sample(AttackDirection::Left, .5F);
+    auto const right = sample(AttackDirection::Right, .5F);
+    check(left.second.z < left.first.z && right.first.z < right.second.z,
+          "hooks lead with the requested arm");
+    check(sample(AttackDirection::Overhead, .3F).first.y >
+              sample(AttackDirection::Overhead, .75F).first.y,
+          "overhand strike descends through the hit window");
+    check(near(sample(AttackDirection::Thrust, 2).first, {.2F, .4F, 0}),
+          "recovery leaves the sampled base pose intact");
+    auto const resident = lc1::make_resident_model("porter");
+    ModelState simple{resident.definition()};
+    auto const grip = *resident.definition().find_node("RightHandGrip");
+    float const rest = simple.model_matrices()[grip][3].z;
+    std::vector<std::pair<std::size_t, NodeTransform>> saved;
+    lc1::apply_punch(simple, AttackDirection::Thrust, 1, saved);
+    check(simple.model_matrices()[grip][3].z < rest,
+          "a single-joint resident arm also punches forward");
+}
+
 void player_nod_clip()
 {
     auto const model = lc1::make_character_model(lc1::CharacterBody{});

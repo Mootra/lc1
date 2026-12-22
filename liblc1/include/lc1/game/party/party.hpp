@@ -1,7 +1,9 @@
 #pragma once
+#include "lc1/game/party/service.hpp"
 
 #include "lc1/game/character/character-lookup.hpp"
 #include "lc1/game/party/companion-order.hpp"
+#include <map>
 #include <optional>
 
 #include <algorithm>
@@ -47,6 +49,13 @@ class Party {
     bool can_command(Character const &commander, Character const &member) const;
     void command(Character const &commander, Character &member, CompanionOrder order);
 
+    std::vector<ServiceContract> const &contracts() const { return contracts_; }
+
+    ServiceContract const *contract(CharacterId id) const;
+    bool can_afford(Character const &leader, Character const &candidate) const;
+    void dismiss(Character &leader, Character &member);
+    void update_service(double hours, CharacterLookup const &characters,
+                        std::map<std::uint32_t, Party> &parties);
     bool can_recruit(Character const &recruiter, Character const &candidate) const;
     // Requires can_recruit(). Transfers membership and releases our own captives.
     // Human controls are preserved; AI recruits follow the new leader.
@@ -61,6 +70,8 @@ class Party {
     std::optional<CharacterId> leader_;
     std::vector<CharacterId> members_;
     std::vector<CharacterId> captives_;
+    std::vector<ServiceContract> contracts_;
+    std::vector<CharacterId> dismissals_;
 };
 
 } // namespace lc1

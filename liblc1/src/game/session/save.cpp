@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <set>
 #include <spdlog/spdlog.h>
 #include <string_view>
 #include <type_traits>
@@ -394,6 +395,7 @@ void Save::write(std::filesystem::path const &directory, SerializedWorld const &
     stage("characters", data.characters);
 
     struct SessionMetadata {
+        Relations relations;
         std::vector<SerializedPlayer> players;
         std::uint32_t example;
         std::vector<Tree> trees;
@@ -404,9 +406,9 @@ void Save::write(std::filesystem::path const &directory, SerializedWorld const &
     };
 
     auto const &session = data.session;
-    stage("session", SessionMetadata{session.players, session.example, session.trees.value(),
-                                     session.ore_nodes.value(), session.dropped_items.value(), true,
-                                     session.ruins.value()});
+    stage("session", SessionMetadata{session.relations.value(), session.players, session.example,
+                                     session.trees.value(), session.ore_nodes.value(),
+                                     session.dropped_items.value(), true, session.ruins.value()});
     write_terrain(directory / "terrain.bin.tmp", session.terrain.value(), session.water.value());
     stage("continent", data.continent);
     // Only a complete staged set can be published. A load or retry finishes interrupted renames.
@@ -474,6 +476,7 @@ void Save::read_session()
 {
     // Read legacy explicit bindings once; subsequent writes use character records only.
     struct SessionFile {
+        rfl::DefaultVal<Relations> relations{};
         std::vector<SerializedPlayer> players;
         std::uint32_t example;
         rfl::DefaultVal<std::vector<AmbientPatrolBinding>> ambient_patrols{};
@@ -494,14 +497,15 @@ void Save::read_session()
         file.terrain = std::move(terrain);
         file.water = std::move(water);
     }
-    session_ = {.players = std::move(file.players),
-                .example = file.example,
-                .trees = std::move(file.trees),
-                .ore_nodes = std::move(file.ore_nodes),
-                .dropped_items = std::move(file.dropped_items),
-                .terrain = std::move(file.terrain),
-                .ruins = std::move(file.ruins),
-                .water = std::move(file.water)};
+    session_.relations = std::move(file.relations);
+    session_.players = std::move(file.players);
+    session_.example = std::move(file.example);
+    session_.trees = std::move(file.trees);
+    session_.ore_nodes = std::move(file.ore_nodes);
+    session_.dropped_items = std::move(file.dropped_items);
+    session_.terrain = std::move(file.terrain);
+    session_.ruins = std::move(file.ruins);
+    session_.water = std::move(file.water);
     std::unordered_set<std::uint32_t> migrated;
     for (auto const &binding : file.ambient_patrols.value()) {
         auto found = characters_.find(binding.character);
@@ -522,6 +526,40 @@ void Save::read_session()
 
 void Save::validate_references()
 {
+    std::set<std::pair<std::uint32_t, std::uint32_t>> wars;
+    for (auto const &[id, faction] : factions_)
+        for (auto enemy : faction.wars.value()) {
+            if (enemy == id || !factions_.contains(enemy) ||
+                !wars.emplace(std::min(id, enemy), std::max(id, enemy)).second)
+                throw Error("invalid or duplicate war between factions {} and {}", id, enemy);
+        }
+    auto const &relations = session_.relations.value();
+    for (auto r : relations.diplomacy)
+        if (r.first == r.second || !factions_.contains(r.first) || !factions_.contains(r.second) ||
+            r.opinion < -100 || r.opinion > 100 ||
+            !wars.insert(std::minmax(r.first, r.second)).second)
+            throw Error("invalid faction relation {} {}", r.first, r.second);
+    std::set<std::pair<std::uint32_t, std::uint32_t>> grievances, crimes, raids;
+    std::set<std::uint32_t> duelists, guards;
+    for (auto g : relations.grudges)
+        if (g.holder == g.target || !characters_.contains(g.holder) ||
+            !characters_.contains(g.target) || !grievances.emplace(g.holder, g.target).second)
+            throw Error("invalid grudge {} {}", g.holder, g.target);
+    for (auto d : relations.duels)
+        if (!characters_.contains(d.first) || !characters_.contains(d.second) ||
+            !duelists.insert(d.first).second || !duelists.insert(d.second).second)
+            throw Error("invalid duel {} {}", d.first, d.second);
+    for (auto c : relations.crimes)
+        if (!std::isfinite(c.sentence) || c.sentence < 0 || !characters_.contains(c.offender) ||
+            !factions_.contains(c.faction) || !crimes.emplace(c.offender, c.faction).second)
+            throw Error("invalid crime record {} {}", c.offender, c.faction);
+    for (auto id : relations.guards)
+        if (!characters_.contains(id) || !guards.insert(id).second)
+            throw Error("invalid guard {}", id);
+    for (auto r : relations.raids)
+        if (!characters_.contains(r.raider) || !factions_.contains(r.faction) ||
+            !raids.emplace(r.raider, r.faction).second)
+            throw Error("invalid raid {} {}", r.raider, r.faction);
     for (auto const &[id, equipment] : equipments_) {
         if (!game::find_resource(id))
             throw Error("equipment {} refers to unknown resource", id);
@@ -645,6 +683,15 @@ void Save::validate_references()
                 throw Error("party {} leader {} must not appear in members", party.keyid, id);
             if (!members.insert(id).second)
                 throw Error("party {} has duplicate member {}", party.keyid, id);
+        }
+        std::unordered_set<std::uint32_t> contracted;
+        for (auto const &c : party.contracts.value()) {
+            if (!members.contains(c.member) || !contracted.insert(c.member).second ||
+                !parties_.contains(c.home_party) || c.home_party == party.keyid ||
+                c.type == ServiceType::Companion ||
+                !(c.hours_remaining > 0 && c.hours_remaining <= 168) || c.missed_weeks >= 3)
+                throw Error("invalid service contract in party {} for character {}", party.keyid,
+                            c.member);
         }
         std::unordered_set<std::uint32_t> captives;
         for (auto id : party.captives) {

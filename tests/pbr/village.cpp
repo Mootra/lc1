@@ -1,5 +1,6 @@
 #include "capture.hpp"
 #include "lc1/game/character/character-model.hpp"
+#include "lc1/game/world/environment.hpp"
 #include "tests.hpp"
 #include "world.hpp"
 #include <algorithm>
@@ -120,7 +121,10 @@ void village_test(lc1::Device const &device)
     state.characters.insert(insert_at, std::move(entrant));
     auto const initial_capacity = presentation.object_capacity();
     presentation.update(0, {});
-    check(!presentation.showcase_animated().has_value(), "ordinary worlds omit the debug showcase");
+    auto const environment = lc1::EnvironmentDefinition::load(
+        "runtime/client/presentation/maps.yaml", world.continent());
+    check(presentation.scene().lights().size() == environment.lights.size() + 1,
+          "ordinary daylight scene contains only the sun and authored environment lights");
     check(presentation.character_model(entrant_id).asset == existing_model->asset,
           "different camera and animation bindings share the same GPU asset");
     check(&presentation.character_model(12) == existing_model &&

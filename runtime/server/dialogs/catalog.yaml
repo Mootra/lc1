@@ -14,6 +14,7 @@ scripts:
   - {id: greeting, file: greeting.yaml}
   - {id: companion, file: companion.yaml}
   - {id: request_recruitment, file: request-recruitment.yaml}
+  - {id: wages, file: wages.yaml}
   - {id: small_talk, file: small-talk.yaml}
 # Rules are tested in order. Zero participant IDs match any character.
 rules:
@@ -22,6 +23,8 @@ rules:
   - {trigger: Interaction, talker: 0, target: 0, conditions: [CanRecruit], dialog: recruit}
   - {trigger: Interaction, talker: 0, target: 0, conditions: [SameParty], dialog: companion}
   - {trigger: Interaction, talker: 0, target: 0, conditions: [Always], dialog: greeting}
-  - {trigger: Nearby, talker: 0, target: 0, conditions: [CanBeRecruited], dialog: request_recruitment}
+  - {trigger: Nearby, talker: 0, target: 0, conditions: [WantsPay], dialog: wages}
+  # Only named volunteers approach a leader to enlist.
+  - {trigger: Nearby, talker: 530, target: 0, minimum_target_renown: 10, conditions: [CanBeRecruited], dialog: request_recruitment}
   - {trigger: Nearby, talker: 5, target: 0, conditions: [Always], dialog: beggar_nearby}
   - {trigger: Nearby, talker: 0, target: 0, conditions: [Always], dialog: small_talk}

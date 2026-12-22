@@ -1,6 +1,7 @@
 Low:
   water_bounces: 1
   water_steps: 0
+  water_foam: 0
   render_scale: 0.75
   msaa: 1
   shadows: false
@@ -18,6 +19,7 @@ Low:
 Medium:
   water_bounces: 2
   water_steps: 2
+  water_foam: 0
   render_scale: 1.0
   msaa: 2
   shadows: true
@@ -35,6 +37,7 @@ Medium:
 Native Performance:
   water_bounces: 1
   water_steps: 1
+  water_foam: 0
   render_scale: 1.0
   msaa: 1
   shadows: false
@@ -52,6 +55,7 @@ Native Performance:
 High:
   water_bounces: 2
   water_steps: 4
+  water_foam: 0
   render_scale: 1.0
   msaa: 4
   shadows: true
@@ -69,6 +73,7 @@ High:
 Ultra:
   water_bounces: 3
   water_steps: 8
+  water_foam: 0
   render_scale: 1.0
   msaa: 4
   shadows: true

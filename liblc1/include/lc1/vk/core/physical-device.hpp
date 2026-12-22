@@ -54,6 +54,10 @@ template <class Feature> std::string_view to_string(Feature const &feature)
     return std::visit(
         []<class T>(T member) -> std::string_view {
             if constexpr (std::same_as<T, vk::Bool32 vk::PhysicalDeviceFeatures::*>) {
+                if (member == &vk::PhysicalDeviceFeatures::shaderStorageImageReadWithoutFormat)
+                    return "shaderStorageImageReadWithoutFormat";
+                if (member == &vk::PhysicalDeviceFeatures::shaderStorageImageWriteWithoutFormat)
+                    return "shaderStorageImageWriteWithoutFormat";
                 if (member == &vk::PhysicalDeviceFeatures::samplerAnisotropy)
                     return "samplerAnisotropy";
                 if (member == &vk::PhysicalDeviceFeatures::fillModeNonSolid)

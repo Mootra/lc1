@@ -1,6 +1,7 @@
 #include "game-world/fixture.hpp"
 #include "lc1/game/resources/catalog.hpp"
 #include "lc1/game/world/world-snapshot.hpp"
+#include "support/dialog-choice.hpp"
 #include <cmath>
 #include <limits>
 #include <type_traits>
@@ -10,6 +11,96 @@ namespace tests {
 static_assert(!std::is_convertible_v<lc1::PlayerId, lc1::CharacterId>);
 static_assert(!std::is_invocable_v<decltype(&lc1::Party::command), lc1::Party const &,
                                    lc1::Character const &, lc1::Character &, lc1::CompanionOrder>);
+
+void service_contracts()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    constexpr CharacterId id{100025};
+    constexpr PlayerId player{1};
+    for (auto &record : data.characters) {
+        if (record.keyid == id.value)
+            record.recruitment = Recruitment{ServiceType::Mercenary, 4, 3, 2};
+        if (record.keyid == 1) {
+            record.renown = 2;
+            record.bag.clear();
+        }
+    }
+    Save::write(slot.directory(), data);
+    SimulationSettings settings;
+    settings.world.seconds_per_hour = 1. / 168;
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures, {}, settings};
+    auto &leader = world.player(player);
+    auto &member = world.character(id);
+    auto *party = leader.party();
+    auto home = member.party()->keyid();
+    auto script = DialogScript::load(fixtures / "dialogs/recruit.yaml");
+    Dialog offer{script};
+    offer.start(leader, member);
+    offer.respond(leader, response_index(offer, "invite"));
+    offer.update(2, false, 1);
+    check(!std::get<DialogRecruitment>(offer.line("recruit").details.at(0)).affordable &&
+              member.party() != party,
+          "quote explains insufficient funds before transfer");
+    check(leader.bag().add(game::moneta, 7), "prepare signing bonus and first wage");
+    offer.clear();
+    offer.start(leader, member);
+    offer.respond(leader, response_index(offer, "invite"));
+    offer.update(2, false, 1);
+    auto const quote = std::get<DialogRecruitment>(offer.line("recruit").details.at(0));
+    check(quote.terms.signing_bonus == 4 && quote.terms.weekly_wage == 3 && quote.affordable,
+          "quote shows both charges");
+    offer.respond(leader, response_index(offer, "recruit"));
+    check(party->contract(id) && leader.bag().quantity_of(game::moneta.keyid) == 3 &&
+              member.companion_order() == CompanionOrder::Follow,
+          "signing charges only the bonus and starts service");
+    offer.clear();
+    world.update(0.5F, {});
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    auto &payer = world.player(player);
+    auto &soldier = world.character(id);
+    party = payer.party();
+    check(party->contract(id) && party->contract(id)->hours_remaining == 84 &&
+              payer.bag().quantity_of(game::moneta.keyid) == 3,
+          "save preserves the halfway point without a second signing charge");
+    world.update(0.5F, {});
+    check(payer.bag().quantity_of(game::moneta.keyid) == 0 && party->contract(id)->arrears() == 0,
+          "first full week pays exactly once");
+    world.update(2, {});
+    check(party->contract(id)->arrears() == 6, "two missed weeks accumulate");
+    DialogCatalog catalog{"runtime/server/dialogs/catalog.yaml"};
+    check(catalog.select(soldier, payer, DialogTrigger::Nearby) == "wages",
+          "the unpaid soldier asks the leader for wages");
+    check(payer.bag().add(game::moneta, 6), "fund arrears");
+    world.update(0, {});
+    check(party->contract(id)->arrears() == 0 && payer.bag().quantity_of(game::moneta.keyid) == 0,
+          "funds settle existing arrears");
+    world.update(3, {});
+    check(!party->contract(id) && !party->has_member(id) && soldier.party()->keyid() == home &&
+              soldier.party()->has_member(id) && soldier.companion_order() == CompanionOrder::None,
+          "three missed weeks return the soldier to the original roster");
+    check(payer.bag().add(game::moneta, 4), "fund second hire");
+    check(catalog.select(soldier, payer, DialogTrigger::Nearby) != "request_recruitment" &&
+              catalog.select(payer, soldier, DialogTrigger::Interaction) == "recruit",
+          "eligibility for a manual invitation alone does not trigger unsolicited recruitment");
+    auto const &requests = world.dialogs().catalog();
+    Dialog request{requests.script(requests.select(soldier, payer, DialogTrigger::Nearby))};
+    request.start(soldier, payer);
+    request.respond(payer, response_index(request, "accept"));
+    check(party->contract(id) && payer.bag().quantity_of(game::moneta.keyid) == 0,
+          "a soldier-initiated offer charges the agreed fee");
+    request.clear();
+    Dialog service{catalog.script(catalog.select(payer, soldier, DialogTrigger::Interaction))};
+    service.start(payer, soldier);
+    service.respond(payer, response_index(service, "chat"));
+    service.update(2, false, 1);
+    service.respond(payer, response_index(service, "dismiss"));
+    world.update(0, {});
+    check(!party->contract(id) && soldier.party()->keyid() == home,
+          "dismissal releases a rehired soldier");
+}
 
 void independent_interactions()
 {
@@ -37,8 +128,8 @@ void independent_interactions()
     interact.interact = true;
     world.update(0, {{first, interact}, {second, interact}});
     auto state = lc1::capture_world(world);
-    check(state.players.at(first).interaction_target == "Ron" &&
-              state.players.at(second).interaction_target == "Martin",
+    check(state.players.at(first).interaction_target == lc1::CharacterId{100025} &&
+              state.players.at(second).interaction_target == lc1::CharacterId{100026},
           "each player targets from their own position and heading");
     check(state.players.at(first).dialog && state.players.at(second).dialog &&
               !state.players.at(first).dialog->responses.empty() &&
@@ -47,6 +138,10 @@ void independent_interactions()
     check(state.player(first).bag.quantity_of(lc1::game::wood.keyid) == 1 &&
               state.player(second).bag.quantity_of(lc1::game::wood.keyid) == 2,
           "each observer sees the inventory of their bound character");
+    auto const &speaker = state.character(state.players.at(first).dialog->speaker);
+    check(speaker.speech && !speaker.speech->dialog_id.empty() &&
+              !speaker.speech->node_id.empty() && speaker.speech->choice_id.empty(),
+          "HUD and overhead speech share the active speaker's localized line");
     auto const first_choices = state.players.at(first).dialog->responses;
     auto const second_choices = state.players.at(second).dialog->responses;
     world.update(2, {});
@@ -59,6 +154,9 @@ void independent_interactions()
     respond.response_index = 0;
     world.update(0, {{first, respond}});
     state = lc1::capture_world(world);
+    auto const &answer = state.character(state.players.at(first).dialog->speaker);
+    check(answer.speech && answer.speech->choice_id == first_choices.front(),
+          "selected choice ID is published as the new speaker's line");
     check(state.players.at(first).dialog->responses.empty() &&
               state.players.at(second).dialog->responses == second_choices,
           "a response only affects its bound player's conversation");

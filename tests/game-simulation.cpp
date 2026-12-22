@@ -115,14 +115,14 @@ void showcase_collision()
 {
     lc1::Save const save{fixtures / "saves/01"};
     auto const platform = lc1::demo::showcase_blocks(save.continent()).front();
-    for (bool enabled : {false, true}) {
-        lc1::GameSimulation simulation{save, dialog_catalog, fixtures, enabled};
-        auto const &continent = simulation.continent();
-        auto const feet = continent.spawn() + (platform.min + platform.max) * 0.5F;
-        check(simulation.debug_showcase() == enabled &&
-                  lc1::WorldCollision{continent}.can_stand(feet, 0.3F, 1.8F) == !enabled,
-              "the showcase blocks its platform only when visible");
-    }
+    lc1::GameSimulation simulation{save, dialog_catalog, fixtures};
+    auto const &continent = simulation.continent();
+    auto const feet = continent.spawn() + (platform.min + platform.max) * 0.5F;
+    check(lc1::WorldCollision{continent}.can_stand(feet, 0.3F, 1.8F),
+          "the game world has no invisible showcase platform");
+    auto const exhibit = lc1::demo::make_continent(save.continent());
+    check(!lc1::WorldCollision{exhibit}.can_stand(feet, 0.3F, 1.8F),
+          "the standalone exhibit keeps platform collision");
 }
 
 void configured_gravity()
@@ -148,7 +148,7 @@ void fixed_rate_and_messages()
     settings.world.tick_rate = 48;
     settings.world.initial_hour = 23.5;
     settings.world.seconds_per_hour = .25;
-    lc1::GameSimulation simulation{save, dialog_catalog, fixtures, false, settings};
+    lc1::GameSimulation simulation{save, dialog_catalog, fixtures, settings};
     auto connection = simulation.connect(lc1::PlayerId{1});
     auto const initial = simulation.snapshot();
     auto const initial_position = initial->player(lc1::PlayerId{1}).pose.position();

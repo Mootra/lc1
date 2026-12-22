@@ -1,22 +1,19 @@
-version: 2
+version: 3
 entry: greeting
 nodes:
   - id: greeting
     speaker: Target
     respondent: Talker
-    text: "Good to see you, {talker_name}."
     choices:
       - id: chat
-        text: "How are you doing?"
         condition: Always
         action: None
         recruiter: Talker
         npc_priority: 10
         next: reply
-      - {id: follow, text: "Follow", condition: CanCommand, action: Follow, recruiter: Talker, npc_priority: -1, next: end}
-      - {id: wait, text: "Wait", condition: CanCommand, action: Wait, recruiter: Talker, npc_priority: -1, next: end}
+      - {id: follow, condition: CanCommand, action: Follow, recruiter: Talker, npc_priority: -1, next: end}
+      - {id: wait, condition: CanCommand, action: Wait, recruiter: Talker, npc_priority: -1, next: end}
       - id: goodbye
-        text: "See you later."
         condition: Always
         action: None
         recruiter: Talker
@@ -25,10 +22,8 @@ nodes:
   - id: reply
     speaker: Target
     respondent: Talker
-    text: "I am glad we are in the same party."
     choices:
       - id: goodbye
-        text: "Take care."
         condition: Always
         action: None
         recruiter: Talker

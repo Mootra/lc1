@@ -302,9 +302,35 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     check(*original_draws[1].skinned_vertices == original_vertices,
           "removing the scene model must preserve an existing CPU vertex snapshot");
 
+    // A translated copy shares deformation, but its raster coverage is independent.
+    lc1::scene::Scene twins;
+    auto *nearby = twins.add_model({.asset = &moving_patch, .material = &material});
+    auto *far = twins.add_model({.asset = &moving_patch, .material = &material});
+    far->state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{100, 0, 0});
+    auto const together = twins.draws(camera.view_projection_matrix(), true);
+    check(together[1].skinned_vertices &&
+              together[1].skinned_vertices == together[4].skinned_vertices &&
+              together[0].outside_view != together[3].outside_view &&
+              together[1].outside_view != together[4].outside_view,
+          "identical poses share local vertices while rigid and skinned meshes cull per placement");
+    nearby->state.set_local_transform(2, {.translation = {100, 0, 0}});
+    auto const split = twins.draws(camera.view_projection_matrix(), true);
+    check(split[1].outside_view && split[4].outside_view &&
+              *split[1].skinned_vertices != *split[4].skinned_vertices &&
+              split[2].skinned_vertices == split[5].skinned_vertices &&
+              *together[1].skinned_vertices == original_vertices,
+          "moving one joint separates only its binding and preserves offscreen ray geometry");
+    nearby->state.reset_pose();
+    auto const joined = twins.draws();
+    check(joined[1].skinned_vertices == joined[4].skinned_vertices,
+          "matching poses can share again after diverging");
+
     // A multi-mesh batch must produce the same vertices as direct serial deformation.
     auto dense_patch = patch;
-    dense_patch.resize(8192, patch.front());
+    dense_patch.resize(8193, patch.front()); // Include a partial compute group.
+    dense_patch.back().tangent = {1, 0, 0, -1};
+    dense_patch.back().color = {0.3F, 0.5F, 0.8F};
+    dense_patch.back().uv = {0.25F, 0.75F};
     std::vector<lc1::scene::SkinnedMesh> dense_skins;
     for (std::size_t i = 0; i < 4; ++i)
         dense_skins.push_back(
@@ -358,6 +384,48 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
               "deformation metadata must describe the same snapshot as its vertices");
     }
 
+    // Compare the actual compute output with CPU skinning across workgroup boundaries.
+    {
+        auto instance = *batch_model;
+        instance.state.set_local_transform(4, {.translation = {1, 0, 0},
+                                               .rotation = glm::angleAxis(.25F, glm::vec3{0, 0, 1}),
+                                               .scale = {-3, 2, 0.5F}});
+        auto const expected = instance.state.skin_vertices(dense_model.skins().front());
+        auto frame = renderer.make_frame_resources(4);
+        render(device, renderer, frame, camera, lights, std::span{&instance, 1});
+        auto const bytes = expected.size() * sizeof(lc1::Vertex);
+        auto result = device.allocator().createBuffer(
+            {.size = bytes, .usage = vk::BufferUsageFlagBits::eTransferDst},
+            {.flags = vma::AllocationCreateFlagBits::eHostAccessRandom,
+             .usage = vma::MemoryUsage::eAuto});
+        lc1::one_time_submit(device, [&](vk::raii::CommandBuffer const &commands) {
+            vk::MemoryBarrier2 const ready{
+                .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+                .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
+                .dstAccessMask = vk::AccessFlagBits2::eTransferRead};
+            commands.pipelineBarrier2(vk::DependencyInfo{}.setMemoryBarriers(ready));
+            commands.copyBuffer(*frame.skinned_geometry.front().mesh->vertex_buffer(), *result,
+                                vk::BufferCopy{.size = bytes});
+            vk::MemoryBarrier2 const host{.srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+                                          .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+                                          .dstStageMask = vk::PipelineStageFlagBits2::eHost,
+                                          .dstAccessMask = vk::AccessFlagBits2::eHostRead};
+            commands.pipelineBarrier2(vk::DependencyInfo{}.setMemoryBarriers(host));
+        });
+        std::vector<lc1::Vertex> actual(expected.size());
+        result.getAllocation().copyToMemory(0, actual.data(), bytes);
+        for (std::size_t i = 0; i < actual.size(); ++i) {
+            auto const &a = actual[i];
+            auto const &b = expected[i];
+            check(glm::distance(a.position, b.position) < 1e-5F &&
+                      glm::distance(a.normal, b.normal) < 1e-5F &&
+                      glm::distance(a.tangent, b.tangent) < 1e-5F && a.color == b.color &&
+                      a.uv == b.uv,
+                  "compute skinning must match the CPU reference including mirrored tangents");
+        }
+    }
+
     batch_model->state.set_local_transform(4, {.translation = {3, 4, 5}});
     auto const repeated_draws = batch_scene.draws();
     check(*repeated_draws[0].skinned_vertices ==
@@ -374,6 +442,15 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         singular_rejected = true;
     }
     check(singular_rejected, "a singular blended pose must propagate its worker exception");
+    singular_rejected = false;
+    try {
+        static_cast<void>(
+            batch_scene.draws(projection, true, lc1::scene::Scene::Skinning::Compute));
+    }
+    catch (lc1::Error const &) {
+        singular_rejected = true;
+    }
+    check(singular_rejected, "compute skinning rejects singular blends before submission");
     batch_model->state.reset_pose();
     auto moved_scene = std::move(batch_scene);
     check(*moved_scene.draws()[0].skinned_vertices ==
@@ -393,6 +470,25 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
           "a joint-only pose change must reuse the slot's TLAS and BLAS allocations");
     check(clear[center] > occluded[center] + 30,
           "the updated TLAS must trace the hidden caster at its new skinned bounds");
+
+    // Two hidden casters can share a BLAS without sharing their TLAS transforms.
+    // Compare cold history on both sides. The previous frame accumulated a moving shadow.
+    renderer.reset_history();
+    auto const single = render(device, renderer, skin_frame, camera, lights, skinned);
+    auto twin_frame = renderer.make_frame_resources(6);
+    std::array copies{skinned.front(), skinned.front()};
+    copies[1].state.world_transform = glm::translate(glm::mat4{1}, glm::vec3{100, 0, 0});
+    renderer.reset_history();
+    check(render(device, renderer, twin_frame, camera, lights, copies) == single,
+          "an off-camera duplicate preserves the nearby caster shadow");
+    copies[0].state.set_local_transform(2, {.translation = {6, 0, 0}});
+    renderer.reset_history();
+    check(render(device, renderer, twin_frame, camera, lights, copies) == clear,
+          "splitting a shared pose updates only the moved caster");
+    copies[0].state.set_local_transform(2, {});
+    renderer.reset_history();
+    check(render(device, renderer, twin_frame, camera, lights, copies) == single,
+          "rejoining a shared pose restores the shadow");
 
     // Add a non-casting, raster-hidden draw. Its insertion may reorder both
     // casters, which share a bind mesh but require two independent BLASes.
@@ -503,7 +599,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     normal_frame.shadow.visibility.emplace(
         device, vk::Format::eR32G32B32A32Uint, extent, 1, vk::SampleCountFlagBits::e1,
         vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
-            vk::ImageUsageFlagBits::eTransferSrc,
+            vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferSrc,
         vk::ImageAspectFlagBits::eColor);
     normal_frame.scene_surface.emplace(
         device, vk::Format::eR32G32B32A32Sfloat, extent, 1, vk::SampleCountFlagBits::e1,

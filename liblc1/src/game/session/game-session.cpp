@@ -28,8 +28,7 @@ GameSession::GameSession(Device const &device, std::filesystem::path const &asse
       input_router_(default_game_bindings(), GameInputContext::Gameplay), simulation_(&simulation),
       connection_(simulation.connect(player)), snapshot_(*simulation_->snapshot()),
       world_presentation_(device, asset_root, presentation_root, simulation_->continent(),
-                          snapshot_, output, player, simulation_->dialog_catalog(),
-                          simulation_->debug_showcase()),
+                          snapshot_, output, player, simulation_->dialog_catalog()),
       player_view_(simulation_->continent(),
                    snapshot_.player(connection_.player_id()).pose.position()),
       music_(world_presentation_.audio_context()), ui_(ui_settings_file),
@@ -64,6 +63,8 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         throw Error("invalid session frame time");
     auto const previous_character = snapshot_.players.at(connection_.player_id()).character_id;
     auto const previous_seconds = snapshot_.simulation_seconds;
+    auto const previous_position = snapshot_.player(connection_.player_id()).pose.position();
+    auto const previous_tick = snapshot_.tick;
     snapshot_ = simulation_->presentation_snapshot();
     auto const game_delta = static_cast<float>(snapshot_.simulation_seconds - previous_seconds);
     if (snapshot_.players.at(connection_.player_id()).character_id != previous_character)
@@ -107,6 +108,35 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     auto controls =
         PlayerCharacterController::read_input(input_router_, player_view_.character_input());
     controls.crouch |= crouch_toggled_;
+    auto const &actor = snapshot_.player(connection_.player_id());
+    bool const directional_input =
+        input_router_.held(GameAction::MoveLeft) != input_router_.held(GameAction::MoveRight) ||
+        input_router_.held(GameAction::MoveForward) != input_router_.held(GameAction::MoveBackward);
+    auto const displacement = actor.pose.position() - previous_position;
+    if (!directional_input || !ui_.gameplay_enabled() || actor.keyid != previous_character.value ||
+        displacement.x != 0 || displacement.z != 0)
+        stationary_input_seconds_ = 0;
+    else {
+        auto const elapsed = stationary_input_seconds_;
+        stationary_input_seconds_ += delta_seconds;
+        if (elapsed < 0.5F && stationary_input_seconds_ >= 0.5F) {
+            auto const &player = snapshot_.players.at(connection_.player_id());
+            auto const speakers = std::ranges::count_if(snapshot_.characters, [&](auto const &c) {
+                return c.speech && c.keyid != actor.keyid && c.dialog_partner != actor.keyid &&
+                       glm::distance(c.pose.position(), actor.pose.position()) <= 16;
+            });
+            spdlog::warn(
+                "[movement] stationary character={} position=({},{},{}) input=({},{}) focused={} "
+                "capture={} keyboard={} tick={}->{} input_tick={} rate={} nearby_speakers={} "
+                "dialog={} detained={} dead={} attack={} hit={} frame_ms={}",
+                actor.keyid, previous_position.x, previous_position.y, previous_position.z,
+                controls.movement.x, controls.movement.y, window_->focused(),
+                imgui_io.WantCaptureKeyboard, keyboard_enabled, previous_tick, snapshot_.tick,
+                player.input_tick, snapshot_.time_rate, speakers, player.dialog.has_value(),
+                snapshot_.relations.detained(actor.keyid), actor.dead, actor.attack_progress,
+                actor.reaction_time, delta_seconds * 1000);
+        }
+    }
     if (mouse_enabled)
         player_view_.update_pointer(delta_seconds, input_state, window_->window_size(),
                                     window_->hovered() && !window_->cursor_captured());
@@ -120,8 +150,6 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         game_delta,
         {
             .cycle_lighting = keyboard_enabled && input_router_.pressed(GameAction::CycleLighting),
-            .toggle_showcase_motion =
-                keyboard_enabled && input_router_.pressed(GameAction::ToggleShowcaseMotion),
             .exposure_steps =
                 keyboard_enabled
                     ? static_cast<int>(input_router_.pressed(GameAction::IncreaseExposure)) -
@@ -167,6 +195,7 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         debug_flight_speed_ = *ui_actions.debug_flight_speed;
     controls.debug_flight_speed = debug_flight_speed_;
     controls.proportions = ui_actions.proportions;
+    controls.social = ui_actions.social;
     connection_.submit(std::move(controls), ui_actions.equipment, ui_actions.drop);
     if (ui_actions.control_target)
         connection_.transfer_control(*ui_actions.control_target);
@@ -192,7 +221,7 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         }
         catch (Error const &error) {
             spdlog::error("[load] {}", error.diagnostic());
-            ui_.set_save_status(error.what());
+            load_failed(error.what());
         }
     }
 
@@ -201,10 +230,11 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
 
 void GameSession::update_title()
 {
-    auto const location = world_presentation_.location();
-    auto const title = std::format(
-        "lc1 | {} | {} | Lighting: {} | Exposure: {:.2f}", location.region, location.place,
-        world_presentation_.lighting_name(), world_presentation_.output().exposure);
+    auto const &hud = ui_.text().hud;
+    auto const location = world_presentation_.location(hud);
+    auto const title =
+        format_text(hud.window, location.region, location.place,
+                    world_presentation_.lighting_name(hud), world_presentation_.output().exposure);
     if (window_->set_title(title))
         spdlog::debug("[world] {}", title);
 }
@@ -216,7 +246,7 @@ void GameSession::refresh_saves()
     }
     catch (std::exception const &error) {
         spdlog::error("[save] cannot list saves: {}", error.what());
-        ui_.set_save_status("Cannot list saves. Please try Refresh.");
+        ui_.set_save_status(GameUi::SaveStatus::ListFailed);
     }
 }
 
@@ -227,21 +257,21 @@ void GameSession::request_save(std::string_view name)
     }
     catch (Error const &error) {
         spdlog::error("[save] {}", error.diagnostic());
-        save_failed(std::format("Save failed: {}", error.what()));
+        save_failed(error.what());
     }
 }
 
 void GameSession::save_completed(std::filesystem::path directory)
 {
     save_directory_ = std::move(directory);
-    ui_.set_save_status(std::format("Saved: {}", slot_name(save_directory_)));
+    ui_.set_save_status(GameUi::SaveStatus::Saved, slot_name(save_directory_));
     ui_.saved();
     refresh_saves();
 }
 
 void GameSession::save_failed(std::string message)
 {
-    ui_.set_save_status(std::move(message));
+    ui_.set_save_status(GameUi::SaveStatus::SaveFailed, std::move(message));
 }
 
 std::optional<std::filesystem::path> GameSession::take_save_request()
@@ -275,7 +305,7 @@ void GameSession::resume_loaded()
 
 void GameSession::load_failed(std::string message)
 {
-    ui_.set_save_status(std::move(message));
+    ui_.set_save_status(GameUi::SaveStatus::LoadFailed, std::move(message));
 }
 
 bool GameSession::quit_requested() const

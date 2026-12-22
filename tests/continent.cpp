@@ -7,6 +7,7 @@
 #include "lc1/game/physics/world-collision.hpp"
 #include "lc1/scene/camera.hpp"
 #include "support/check.hpp"
+#include "support/valley.hpp"
 #include <format>
 
 #include <algorithm>
@@ -168,7 +169,7 @@ void player_and_city()
     check(near(resumed.position().x, resumed.walk_speed()),
           "walking consumes the full elapsed time");
 
-    lc1::Continent const city = lc1::Continent::make_prototype();
+    lc1::Continent const city = lc1::Continent::make_present();
     lc1::Character player{city, {.position = city.spawn()}, {}};
     for (int frame = 0; frame < 600; ++frame)
         player.walk(1.0F / 60.0F, city, {0, 0, -1}, false, true);
@@ -284,7 +285,7 @@ void relief_across_chunks()
 void bell_ascent()
 {
     using namespace lc1;
-    auto const land = Continent::make_present();
+    auto const land = valley_fixture();
     auto const &route = land.pilgrim_path();
     check(!route.empty(), "a marked route connects the mill with the mountain shrine");
     WorldCollision collision{land};
@@ -308,7 +309,7 @@ void bell_ascent()
 void mill_walk()
 {
     using namespace lc1;
-    auto const land = Continent::make_present();
+    auto const land = valley_fixture();
     WorldCollision collision{land};
     CharacterBody body;
     for (int direction : {1, -1}) {
@@ -343,13 +344,26 @@ void present_relief()
               world.region_at({5271, -5267})->type == Forest &&
               world.region_at({-11428, -5209})->type == Wasteland &&
               world.region_at({-2932, -11127})->type == Highlands &&
-              world.region_at({-5158, -12182})->type == Taiga &&
+              world.region_at({-5768, -12416})->type == Taiga &&
               world.region_at({-2, -12885})->type == Tundra &&
               world.region_at({13123, -4037})->type == Archipelago,
-          "present map preserves the terrain washes and islands");
+          "present map includes the regional biomes and eastern islands");
     check(world.region_at({-2932, -11127})->walkable() &&
               world.exterior({-2932, -11127})->height > 180,
           "the northern range has a physical summit rather than a blocked tile");
+    check(world.hills().empty() && world.tunnels().empty() && world.pilgrim_path().empty() &&
+              world.rivers().empty() && !world.anchors().contains("MillWheel") &&
+              !world.location(lc1::LocationId{41}) && !world.road(lc1::RoadId{40}),
+          "the live continent has no demonstration mountain or mill loop");
+    check(world.ground_height({30, 34}) == 0.F && world.ground_height({29, 65}) == 0.F &&
+              lc1::WorldCollision{world}.can_stand({30, 0, 34}, .3F, 1.8F) &&
+              lc1::WorldCollision{world}.can_stand({31, 0, 62}, .3F, 1.8F),
+          "the former patrol house and stair tower leave open ground");
+}
+
+void valley_relief()
+{
+    auto const world = valley_fixture();
     auto const plateau = world.exterior({-340, 204});
     auto const valley = world.exterior({-340, 117});
     auto const ridge = world.exterior({-340, 10});
@@ -373,7 +387,7 @@ void present_relief()
         apply_character_intent(walker, 1.0F / 60.0F, world, {});
     }
     check(walker.on_ground() && walker.position().y > 2.0F,
-          "character climbs the present scene relief instead of staying at Y=0");
+          "character climbs the fixture relief instead of staying at Y=0");
     auto const ground = world.ground_height({walker.position().x, walker.position().z});
     check(ground && std::abs(walker.position().y - *ground) < 0.01F,
           "character feet follow the sampled terrain height");
@@ -405,12 +419,48 @@ void present_relief()
     }
 }
 
+void continental_watersheds()
+{
+    using namespace lc1;
+    auto const world = Continent::make_present();
+    auto const map_point = [&](float x, float y) {
+        return world.bounds().min + glm::vec2{x, y} * 15.F;
+    };
+    auto const height = [&](float x, float y) {
+        return world.exterior(map_point(x, y)).value().height;
+    };
+    auto const summit = height(960, 1190);
+    auto const shoulder = height(985, 1265);
+    auto const coast = height(1080, 1350);
+    check(summit > 180 && summit > shoulder && shoulder > 50 && coast < 25 &&
+              world.ground_height(map_point(1080, 1350)).has_value(),
+          "the southwest spine descends through foothills to a walkable coastal plain");
+    for (auto p : {map_point(1420, 232), map_point(1716, 776), map_point(1036, 862)}) {
+        check(world.geography(p).y > 0 && world.ground_height(p).has_value(),
+              "both lakes and the main confluence are inland water");
+    }
+    auto const p = map_point(1080, 1350);
+    auto const ground = WorldCollision{world}.support_below({p.x, coast + 1, p.y}, 2);
+    check(coast > 0 && ground && std::abs(ground->height - coast) < .05F,
+          "terrain collision follows the atlas away from authored ridges");
+    for (float west : {650.F, 1250.F}) {
+        bool outlet = false;
+        for (float y = 125; y < 290 && !outlet; ++y)
+            for (float x = west; x < west + 350 && !outlet; ++x)
+                if (world.tile_at(map_point(x, y))->water_depth > 0)
+                    for (auto delta : {glm::vec2{16, 0}, glm::vec2{-16, 0}, glm::vec2{0, -16}})
+                        outlet |= world.region_at(map_point(x, y) + delta)->type == RegionType::Sea;
+        check(outlet, "each side of the north bay has streams reaching the sea");
+    }
+}
+
 void showcase_platform_jump()
 {
-    auto const continent = lc1::demo::make_continent({"present", 1});
+    auto const continent = lc1::demo::make_continent({"present", lc1::present_continent_version});
     check(lc1::WorldCollision{continent}.can_stand(continent.spawn(), 0.3F, 1.8F),
           "relocated showcase leaves the spawn clear");
-    auto const exhibit_origin = continent.spawn() + glm::vec3{-120, 0, 0};
+    auto const exhibit_origin =
+        continent.spawn() + lc1::demo::showcase_offset(continent.identity());
     check(!lc1::WorldCollision{continent}.can_stand(exhibit_origin + glm::vec3{13.5F, 0, 16}, 0.3F,
                                                     1.8F),
           "showcase collision moves with the exhibit");
@@ -498,8 +548,9 @@ void scenario_blocks()
                                   .solid = false,
                                   .shape = BlockShape::CylinderY};
     std::array const blocks{platform, ornament};
-    for (auto const *map : {"prototype", "present"}) {
-        auto const continent = Continent::load({map, 1}, blocks);
+    for (auto const &map : {ContinentIdentity{"prototype", 1},
+                            ContinentIdentity{"present", present_continent_version}}) {
+        auto const continent = Continent::load(map, blocks);
         auto const &placed = continent.blocks().back();
         check(placed.min == continent.spawn() + ornament.min &&
                   placed.max == continent.spawn() + ornament.max && !placed.solid &&
@@ -514,7 +565,7 @@ void scenario_blocks()
 
 void switchback_stairs()
 {
-    lc1::Continent const world = lc1::Continent::make_present();
+    lc1::Continent const world = lc1::Continent::make_prototype();
 
     // The southwest corner has open ground plus both stacked landings at one XZ.
     auto const ground_level = lc1::WorldCollision{world}.support_below({29.0F, 0.5F, 65.0F}, 0.6F);

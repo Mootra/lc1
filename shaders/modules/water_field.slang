@@ -8,6 +8,8 @@ WaterSample water_at(WaterSample *cells, uint mask, int2 cell, float y, bool inc
 {
     uint slot = ((uint(cell.x) * 73856093u) ^ (uint(cell.y) * 19349663u)) & mask;
     WaterSample best = {float4(0), float4(0)};
+    // Regional river surfaces can be visible without a fine water field.
+    if (mask == 0) return best;
     float distance = 1e20;
     [loop]
     for (uint i = 0; i <= mask; ++i) {

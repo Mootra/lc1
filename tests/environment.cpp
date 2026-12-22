@@ -32,6 +32,7 @@ void daylight_and_fog(std::filesystem::path const &path)
     check(scene.sky()->color == glm::vec3{0.5F, 0.25F, 0.125F} && scene.fog()->start == 4 &&
               scene.fog()->end == 20,
           "configured sky and fog work without village landmarks");
+    check(config.lights.at(0).range == 15.F, "local light range is loaded in metres");
     check(config.lights.at(0).position == glm::vec3{2, 2, 4}, "light offset resolves from spawn");
     environment.update(12, 0, {5, 0, 5}, sun, scene);
     check(sun.parameters.intensity == 5,

@@ -110,7 +110,7 @@ float4 trace_scene(uint64_t address, DdgiGeometry *meshes, uint lights_index,
         light.intensity = lights.lights[i].intensity;
         light.spot_angles = lights.lights[i].spot_angles;
         light.shadow_sample_count = 1;
-        light.padding = 0;
+        light.range = lights.lights[i].range;
         LightSample sample = sample_light(light, position);
         float cosine = saturate(dot(normal, sample.direction));
         if (cosine <= 0.0 || dot(geometric_normal, sample.direction) <= 0.0 || !any(sample.radiance > 0.0))

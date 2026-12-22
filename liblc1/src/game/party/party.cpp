@@ -4,6 +4,7 @@
 #include "lc1/game/character/ai-character-controller.hpp"
 #include "lc1/game/character/character.hpp"
 
+#include "lc1/game/resources/catalog.hpp"
 #include <algorithm>
 #include <spdlog/spdlog.h>
 
@@ -45,6 +46,7 @@ void Party::change_leader(CharacterLookup const &characters, std::optional<Chara
         members_.push_back(*leader_);
     if (leader) {
         std::erase(members_, *leader);
+        std::erase_if(contracts_, [&](auto const &c) { return c.member == leader->value; });
         // A leader cannot keep a companion order targeting itself.
         auto &character = characters(*leader);
         if (character.companion_order() != CompanionOrder::None)
@@ -98,6 +100,66 @@ void Party::command(Character const &commander, Character &member, CompanionOrde
                      order == CompanionOrder::Follow ? "follow" : "wait");
 }
 
+ServiceContract const *Party::contract(CharacterId id) const
+{
+    auto it = std::ranges::find(contracts_, id.value, &ServiceContract::member);
+    return it == contracts_.end() ? nullptr : &*it;
+}
+
+bool Party::can_afford(Character const &leader, Character const &candidate) const
+{
+    auto const &terms = candidate.recruitment();
+    return has_captive(candidate.id()) || terms.type == ServiceType::Companion ||
+           (leader.renown() >= terms.minimum_renown &&
+            leader.bag().quantity_of(game::moneta.keyid) >= terms.signing_bonus);
+}
+
+void Party::dismiss(Character &leader, Character &member)
+{
+    if (!can_command(leader, member) || !contract(member.id()))
+        throw Error("not a contracted member");
+    dismissals_.push_back(member.id());
+}
+
+void Party::update_service(double hours, CharacterLookup const &characters,
+                           std::map<std::uint32_t, Party> &parties)
+{
+    auto *commander = leader_ ? &characters(*leader_) : nullptr;
+    std::erase_if(contracts_, [&](ServiceContract &c) {
+        auto id = CharacterId{c.member};
+        auto &member = characters(id);
+        if (member.dead())
+            return true;
+        if (!std::ranges::contains(dismissals_, id)) {
+            auto settle = [&] {
+                if (!c.missed_weeks || !commander ||
+                    c.arrears() > commander->bag().quantity_of(game::moneta.keyid))
+                    return;
+                if (commander->bag().remove(game::moneta, static_cast<std::uint32_t>(c.arrears())))
+                    c.missed_weeks = 0;
+            };
+            settle();
+            c.hours_remaining -= hours;
+            while (c.hours_remaining <= 0 && c.missed_weeks < 3) {
+                c.hours_remaining += 168;
+                ++c.missed_weeks;
+                settle();
+            }
+            if (c.missed_weeks < 3)
+                return false;
+        }
+        auto &home = parties.at(c.home_party);
+        home.members_.push_back(id);
+        std::erase(members_, id);
+        member.party_ = &home;
+        if (auto *ai = member.ai_controller())
+            ai->resume_behavior();
+        spdlog::info("[party] character={} left party={} unpaid={}", id.value, keyid_, c.arrears());
+        return true;
+    });
+    dismissals_.clear();
+}
+
 bool Party::can_recruit(Character const &recruiter, Character const &candidate) const
 {
     auto const *source = candidate.party();
@@ -107,18 +169,27 @@ bool Party::can_recruit(Character const &recruiter, Character const &candidate) 
         return false;
     if (source == this)
         return has_captive(candidate.id());
-    return source->has_member(candidate.id()) && !source->has_captive(candidate.id()) &&
-           !has_captive(candidate.id());
+    return !source->contract(candidate.id()) && source->has_member(candidate.id()) &&
+           !source->has_captive(candidate.id()) && !has_captive(candidate.id());
 }
 
 void Party::recruit(Character &recruiter, Character &candidate)
 {
-    if (!can_recruit(recruiter, candidate))
+    if (!can_recruit(recruiter, candidate) || !can_afford(recruiter, candidate))
         throw Error("character {} cannot recruit character {} into party {}", recruiter.id().value,
                     candidate.id().value, keyid_);
     auto *source = candidate.party_;
     auto *ai = candidate.ai_controller();
     // Allocate before mutating the source so allocation failure preserves membership.
+    auto const &terms = candidate.recruitment();
+    if (source != this && terms.type != ServiceType::Companion) {
+        members_.reserve(members_.size() + 1);
+        contracts_.push_back({candidate.id().value, source->keyid_, terms.type, terms.weekly_wage});
+        if (!recruiter.bag().remove(game::moneta, terms.signing_bonus)) {
+            contracts_.pop_back();
+            throw Error("unpaid signing bonus");
+        }
+    }
     members_.push_back(candidate.id());
     if (source != this)
         std::erase(source->members_, candidate.id());

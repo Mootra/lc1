@@ -119,8 +119,9 @@ SimulationSettings SimulationSettings::load(std::filesystem::path const &server_
         !positive(character.prone_seconds) || !fraction(character.crouch_speed_scale) ||
         !fraction(character.prone_speed_scale) || !nonnegative(character.companion_stop_distance) ||
         !nonnegative(character.attack_cooldown_seconds) ||
-        !fraction(character.preparation_move_scale))
-        throw Error("{}: invalid character timing, distance or speed scale", path.string());
+        !fraction(character.preparation_move_scale) || !nonnegative(character.unarmed_damage) ||
+        !positive(character.unarmed_reach))
+        throw Error("{}: invalid character timing, distance, damage or speed scale", path.string());
     if (!positive(interaction.pickup_distance) ||
         !(interaction.min_alignment >= -1 && interaction.min_alignment <= 1))
         throw Error("{}: invalid interaction distance or alignment", path.string());

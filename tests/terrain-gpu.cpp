@@ -10,6 +10,7 @@
 #include "pbr/capture.hpp"
 #include "render-device.hpp"
 #include "support/check.hpp"
+#include "support/valley.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -349,8 +350,8 @@ int main(int argc, char **argv)
     auto const full_start = Clock::now();
     {
         // Offline captures deliberately request full detail. Keep this workload
-        // on the original map, independent of the size of the live continent.
-        auto const original = Continent::load({"present", 1});
+        // on the small prototype, independent of the size of the live continent.
+        auto const original = Continent::make_prototype();
         ContinentView full{device, white, original};
         scene::Scene full_scene;
         std::vector<scene::Model *> all;
@@ -563,20 +564,35 @@ int main(int argc, char **argv)
     water.load(present, edits, {});
     auto const dry = live.draws().size();
     mainland.sync_water(live, water.surface());
-    tests::check(live.draws().size() > dry, "river surface enters the scene");
+    tests::check(live.draws().size() > dry && std::ranges::any_of(live.draws(),
+                                                                  [](auto const &draw) {
+                                                                      return draw.water.grid &&
+                                                                             !draw.casts_shadow;
+                                                                  }),
+                 "the regional surface uses the water pass even without local springs");
+    mainland.sync_water(live, {});
+    tests::check(live.draws().size() == dry, "regional water detaches with the map");
+
+    auto const valley = tests::valley_fixture();
+    ContinentView valley_view{device, white, valley, valley.spawn()};
+    scene::Scene river_scene;
+    Terrain valley_terrain;
+    water.load(valley, valley_terrain, {});
+    valley_view.sync_water(river_scene, water.surface());
+    tests::check(!river_scene.draws().empty(), "river surface enters the scene");
     std::array<double, 20> water_ms{};
     for (auto &ms : water_ms) {
-        water.update(present, edits, 1.F / HydrologySettings{}.tick_rate);
+        water.update(valley, valley_terrain, 1.F / HydrologySettings{}.tick_rate);
         auto const start = Clock::now();
-        mainland.sync_water(live, water.surface(), 1.F / HydrologySettings{}.tick_rate);
+        valley_view.sync_water(river_scene, water.surface(), 1.F / HydrologySettings{}.tick_rate);
         ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     }
     std::ranges::sort(water_ms);
     std::cout << "water sync CPU columns=" << water.surface()->columns.size()
               << " median_ms=" << water_ms[water_ms.size() / 2] << " max_ms=" << water_ms.back()
               << '\n';
-    mainland.sync_water(live, {});
-    tests::check(live.draws().size() == dry,
+    valley_view.sync_water(river_scene, {});
+    tests::check(river_scene.draws().empty(),
                  "replacing and draining water leaves no stale surface");
 
     device.wait_idle();

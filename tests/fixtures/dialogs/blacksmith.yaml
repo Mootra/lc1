@@ -1,49 +1,43 @@
-version: 2
+version: 3
 entry: greeting
 nodes:
   - id: greeting
     speaker: Target
     respondent: Talker
-    text: "Which service?"
     choices:
-      - {id: goodbye, text: "Leave", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
-      - {id: salvage, text: "Salvage", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}
-      - {id: ask, text: "Forge", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: offer}
-      - {id: process, text: "Process", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: process_offer}
+      - {id: goodbye, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
+      - {id: salvage, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: ask, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: offer}
+      - {id: process, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: process_offer}
   - id: offer
     speaker: Target
     respondent: Talker
-    text: "Make a helmet?"
     choices:
-      - {id: cancel, text: "Leave", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
-      - {id: forge, text: "Confirm", condition: Always, action: Craft, recipe: iron_helmet, customer: Talker, recruiter: Talker, npc_priority: 0, next: end}
+      - {id: cancel, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
+      - {id: forge, condition: Always, action: Craft, recipe: iron_helmet, customer: Talker, recruiter: Talker, npc_priority: 0, next: end}
   - id: process_offer
     speaker: Target
     respondent: Talker
-    text: "Process iron?"
     choices:
-      - {id: cancel, text: "Back", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
-      - {id: process_confirm, text: "Confirm", condition: Always, action: Craft, recipe: process_iron, show_unavailable: true, customer: Talker, recruiter: Talker, npc_priority: 100, next: end}
+      - {id: cancel, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+      - {id: process_confirm, condition: Always, action: Craft, recipe: process_iron, show_unavailable: true, customer: Talker, recruiter: Talker, npc_priority: 100, next: end}
   - id: salvage_select
     speaker: Target
     respondent: Talker
-    text: "Select helmets."
     salvage_item: 4
     choices:
-      - {id: more, text: "Add", condition: Always, action: SalvageMore, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_select}
-      - {id: review, text: "Review", condition: Always, action: SalvageReview, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_confirm}
-      - {id: back, text: "Back", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+      - {id: more, condition: Always, action: SalvageMore, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: review, condition: Always, action: SalvageReview, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_confirm}
+      - {id: back, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
   - id: salvage_confirm
     speaker: Target
     respondent: Talker
-    text: "Salvage?"
     salvage_item: 4
     choices:
-      - {id: cancel, text: "Cancel", condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: salvage_select}
-      - {id: confirm, text: "Confirm", condition: Always, action: Salvage, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvaged}
+      - {id: cancel, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: salvage_select}
+      - {id: confirm, condition: Always, action: Salvage, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvaged}
   - id: salvaged
     speaker: Target
     respondent: Talker
-    text: "You received {salvage_reward} Moneta."
     choices:
-      - {id: again, text: "Again", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: again, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}

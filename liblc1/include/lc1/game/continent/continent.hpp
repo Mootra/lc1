@@ -41,6 +41,8 @@ struct Region {
 
 struct TileData {
     RegionId region{1};
+    float elevation = 0; // Dry ground or riverbed at the NW corner, in metres.
+    float water_depth = 0;
 };
 
 enum class ContinentSurface { Grass, Road, Stone, Plaster, Roof, Wood, Window, Foliage, Canvas };
@@ -116,7 +118,7 @@ struct Road {
 };
 
 struct LandmarkLabel {
-    std::string text;
+    std::string text_id;
     glm::vec3 position;
     float line_height;
     std::uint32_t building = 0;
@@ -200,10 +202,9 @@ class Continent {
     // Optional application scenery, relative to spawn. Blocks participate in
     // both the continent's visible geometry and its static collision.
     explicit Continent(ContinentData data, std::span<ContinentBlock const> spawn_blocks = {});
-    static Continent make_prototype(std::span<ContinentBlock const> spawn_blocks = {});
-    // The playable continent follows continent-present.svg, the source of the PNG.
-    static Continent make_present(std::span<ContinentBlock const> spawn_blocks = {},
-                                  std::uint32_t version = present_continent_version);
+    static Continent make_prototype(std::span<ContinentBlock const> spawn_blocks = {},
+                                    bool with_patrol_house = true);
+    static Continent make_present(std::span<ContinentBlock const> spawn_blocks = {});
 
     static void validate_identity(ContinentIdentity const &identity);
     static Continent load(ContinentIdentity const &identity,
@@ -220,6 +221,8 @@ class Continent {
     struct Chunk {
         std::vector<std::size_t> blocks, hills, rivers, patches;
         std::vector<std::uint32_t> buildings;
+        bool elevated = false;
+        bool inland_water = false;
     };
 
     static constexpr int chunk_tiles = 16;
@@ -248,6 +251,9 @@ class Continent {
 
     float minimum_support() const { return data_.minimum_support; }
 
+    // Bilinear bed elevation and regional water depth in metres.
+    glm::vec2 geography(glm::vec2 point) const;
+    bool touches_elevation(GroundBounds bounds) const;
     bool touches_river(GroundBounds bounds) const;
 
     auto const &pilgrim_path() const { return data_.pilgrim_path; }

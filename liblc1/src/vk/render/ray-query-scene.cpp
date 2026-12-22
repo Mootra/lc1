@@ -46,7 +46,7 @@ void RayQueryScene::update(vk::raii::CommandBuffer const &commands, std::span<Dr
         // Mirrored instances and thin walls occlude rays from either side.
         instance.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
         instance.accelerationStructureReference = draw.mesh->acceleration_structure_address();
-        deformed |= bool(draw.skinned_vertices);
+        deformed |= bool(draw.skin_palette);
     }
     // A skinned BLAS can change bounds without changing its address or instance transform.
     if (storage_ && !deformed && instances == instances_)
@@ -57,7 +57,8 @@ void RayQueryScene::update(vk::raii::CommandBuffer const &commands, std::span<Dr
         storage_->instance_buffer.upload(std::as_bytes(std::span{instances}));
 
     vk::MemoryBarrier2 const before_build{
-        .srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader |
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader |
+                        vk::PipelineStageFlagBits2::eFragmentShader |
                         vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR,
         .srcAccessMask = vk::AccessFlagBits2::eAccelerationStructureReadKHR |
                          vk::AccessFlagBits2::eAccelerationStructureWriteKHR,

@@ -1,4 +1,6 @@
 #pragma once
+#include "lc1/game/party/service.hpp"
+
 #include "lc1/game/simulation-settings.hpp"
 
 #include "lc1/game/world/ore-node.hpp"
@@ -55,6 +57,9 @@ struct CharacterInit {
     int age{};
     Party *party{};
     CharacterLevel level{};
+    Recruitment recruitment{};
+    std::uint32_t renown = 0;
+    CombatBehavior combat_behavior = CombatBehavior::Passive;
 
     std::map<EquipmentType, Equipment *> equipment{};
     Weapon *main_hand = nullptr;
@@ -91,7 +96,17 @@ class Character {
     bool sex() const;
     int age() const;
     Party *party() const;
+
+    CombatBehavior combat_behavior() const { return combat_behavior_; }
+
+    float unarmed_reach() const { return settings_.unarmed_reach; }
+
     CharacterLevel level() const;
+
+    Recruitment const &recruitment() const { return recruitment_; }
+
+    std::uint32_t renown() const { return renown_; }
+
     std::map<EquipmentType, Equipment *> const &equipment() const;
     Weapon *main_hand() const;
     ModelConfig const &model_config() const;
@@ -219,6 +234,12 @@ class Character {
     bool flashlight_on() const;
     void set_flashlight_on(bool on);
 
+    void set_detained(bool value);
+
+    void restrict_approach(glm::vec2 direction) { blocked_approach_ = direction; }
+
+    bool detained() const { return detained_; }
+
     void take_damage(float amount);
     bool dead() const;
     bool reacting_to_hit() const;
@@ -226,8 +247,12 @@ class Character {
     std::uint64_t hit_sequence() const;
 
     // Called once after all characters move; consumes this tick's melee sweep.
-    void resolve_attack(std::span<Character *const> targets, Continent const &continent,
-                        std::span<Tree> trees = {}, std::span<OreNode> ore_nodes = {});
+    // Newly hit IDs borrow the current swing until the next update or resolution.
+    std::span<CharacterId const> resolve_attack(std::span<Character *const> targets,
+                                                Continent const &continent,
+                                                std::span<Tree> trees = {},
+                                                std::span<OreNode> ore_nodes = {},
+                                                std::optional<CharacterId> duel_opponent = {});
     std::optional<glm::vec2> attack_x_bounds() const;
     std::optional<bool> take_shovel_stroke();
 
@@ -264,6 +289,8 @@ class Character {
     // Party updates both sides of membership together during recruitment.
     friend class Party;
 
+    bool detained_ = false;
+    glm::vec2 blocked_approach_{};
     std::uint64_t attack_sequence_ = 0;
     AttackDirection attack_direction_ = AttackDirection::Overhead;
     bool attack_direction_locked_ = false;
@@ -277,6 +304,9 @@ class Character {
     int age_;
     Party *party_;
     CharacterLevel level_;
+    Recruitment recruitment_;
+    std::uint32_t renown_;
+    CombatBehavior combat_behavior_;
     std::map<EquipmentType, Equipment *> equipment_;
     Weapon *main_hand_;
     std::shared_ptr<ModelConfig const> model_;
@@ -316,6 +346,7 @@ class Character {
     float reaction_time_ = combat::death_duration;
     std::uint64_t hit_sequence_ = 0;
     WeaponProperty attack_property_{};
+    bool unarmed_attack_ = false;
     std::vector<CharacterId> attack_victims_;
 
     struct AttackSweep {

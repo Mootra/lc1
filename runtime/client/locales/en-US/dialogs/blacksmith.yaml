@@ -1,0 +1,43 @@
+greeting:
+  text: Need some smithing? I can process pig iron or forge an Iron Helmet.
+  choices:
+    ask: Can you forge an Iron Helmet for me?
+    goodbye: Goodbye.
+    process: Process pig iron.
+    salvage: Salvage equipment.
+offer:
+  text: Here is the Iron Helmet recipe. I need the materials, fee and room in your bag.
+  choices:
+    forge: Here are the materials and fee. Forge it.
+    cancel: Not now.
+forged:
+  text: Your Iron Helmet is ready. It is in your bag.
+  choices:
+    thanks: Thank you.
+process_offer:
+  text: I can process one batch.
+  choices:
+    process_confirm: Confirm processing.
+    cancel: Back.
+processed:
+  text: Processing complete. The iron is in your bag.
+  choices:
+    again: Process another batch.
+    back: Back.
+salvage_select:
+  text: Choose how many helmets to salvage.
+  choices:
+    review: Salvage selected.
+    more: Add one.
+    less: Remove one.
+    back: Back.
+salvage_confirm:
+  text: Salvaged equipment cannot be recovered.
+  choices:
+    confirm: Confirm salvage.
+    cancel: Cancel.
+salvaged:
+  text: Salvage complete. You received {salvage_reward} Moneta.
+  choices:
+    again: Salvage more equipment.
+    back: Back.

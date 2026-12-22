@@ -199,6 +199,79 @@ void RemielMotion::update(scene::ModelState &pose, glm::mat4 const &world, float
     initialized_ = true;
 }
 
+void apply_punch(scene::ModelState &pose, AttackDirection direction, float phase,
+                 std::vector<std::pair<std::size_t, scene::NodeTransform>> &saved)
+{
+    if (phase <= -1 || phase >= 2)
+        return;
+    auto const &model = pose.definition();
+    // Phase zero is the held guard. Reach full extension at the forward part of the hit sweep.
+    bool const hook = direction == AttackDirection::Left || direction == AttackDirection::Right;
+    bool const left = direction == AttackDirection::Left;
+    float const side = left ? -1.F : 1.F;
+    float const peak = direction == AttackDirection::Thrust ? 1.F : hook ? .5F : .32F;
+    float const guard =
+        glm::smoothstep(-1.F, 0.F, phase) * (1 - glm::smoothstep(1.35F, 2.F, phase));
+    float const strike =
+        glm::smoothstep(0.F, peak, phase) * (1 - glm::smoothstep(peak, 1.42F, phase));
+    auto rotate = [&](std::size_t joint, glm::quat delta) {
+        auto local = pose.local_transforms()[joint];
+        saved.emplace_back(joint, local);
+        auto parent = model.nodes()[joint].parent_index;
+        auto basis = parent ? pose.node_rotation(*parent) : glm::quat{1, 0, 0, 0};
+        local.rotation =
+            glm::normalize(glm::inverse(basis) * glm::slerp(glm::quat{1, 0, 0, 0}, delta, guard) *
+                           basis * local.rotation);
+        pose.set_local_transform(joint, local);
+    };
+    for (auto name : {"spine_02", "Spine1", "Torso", "上半身2"})
+        if (auto torso = model.find_node(name)) {
+            rotate(*torso, glm::angleAxis(side * glm::mix(-.18F, hook ? .58F : .36F, strike),
+                                          glm::vec3{0, 1, 0}) *
+                               glm::angleAxis(-.12F * strike, glm::vec3{1, 0, 0}));
+            break;
+        }
+    // Aim each segment in character space so imported joint axes need not agree.
+    auto aim = [&](std::size_t joint, glm::vec3 bone, glm::vec3 target) {
+        if (glm::dot(bone, bone) > 0)
+            rotate(joint, glm::rotation(glm::normalize(pose.node_rotation(joint) * bone),
+                                        glm::normalize(target)));
+    };
+    for (bool is_left : {false, true}) {
+        float const sign = is_left ? -1.F : 1.F;
+        float const reach = is_left == left ? strike : 0.F;
+        float const sweep =
+            hook ? sign * glm::mix(.85F, -.85F, glm::smoothstep(.1F, .9F, phase)) : 0.F;
+        float const lift = direction == AttackDirection::Overhead
+                               ? glm::mix(.38F, -.52F, glm::smoothstep(0.F, .85F, phase))
+                               : 0.F;
+        auto const upper =
+            glm::mix(glm::vec3{sign * .24F, -.92F, -.32F},
+                     glm::vec3{sweep + (hook ? sign * .46F : 0.F), lift - .1F, -1}, reach);
+        auto const lower =
+            glm::mix(glm::vec3{-sign * .35F, .84F, -.54F},
+                     glm::vec3{sweep - sign * (hook ? .96F : .18F), lift + .06F, -1}, reach);
+        if (auto arm = model.find_node(is_left ? "LeftArm" : "RightArm")) {
+            aim(*arm, {0, -1, 0}, glm::mix(glm::vec3{-sign * .28F, -.68F, -.72F}, lower, reach));
+            continue;
+        }
+        for (auto names : {is_left ? std::array{"upperarm_l", "lowerarm_l", "hand_l"}
+                                   : std::array{"upperarm_r", "lowerarm_r", "hand_r"},
+                           is_left ? std::array{"L_Shoulder", "L_Elbow", "L_Hand"}
+                                   : std::array{"R_Shoulder", "R_Elbow", "R_Hand"},
+                           is_left ? std::array{"左腕", "左ひじ", "左手首"}
+                                   : std::array{"右腕", "右ひじ", "右手首"}}) {
+            auto shoulder = model.find_node(names[0]), elbow = model.find_node(names[1]),
+                 hand = model.find_node(names[2]);
+            if (!shoulder || !elbow || !hand)
+                continue;
+            aim(*shoulder, pose.local_transforms()[*elbow].translation, upper);
+            aim(*elbow, pose.local_transforms()[*hand].translation, lower);
+            break;
+        }
+    }
+}
+
 void apply_remiel_leg_height(scene::ModelState &pose, float scale, float prone_amount)
 {
     auto const waist = pose.definition().find_node("腰");

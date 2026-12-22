@@ -172,7 +172,7 @@ void Hydrology::load(Continent const &land, Terrain const &terrain, WaterState c
             auto const &b = basins_[i];
             if (fresh && b.outlet != -2)
                 reserves_[i].snow = weather_.initial_snow_depth * tile_area *
-                                    glm::smoothstep(115.F, 145.F, b.elevation);
+                                    glm::smoothstep(215.F, 420.F, b.elevation);
             if (b.lowest_vent == sky)
                 continue;
             // LC1T v2–4 included the spring reserve in runoff. Transfer it

@@ -9,7 +9,7 @@
 |---|---|---|
 | `lc1/main.cpp`、`lc1/application.*` | `lc1` | 进程入口、窗口和 Vulkan 生命周期、输入接入、交换链和每帧调度 |
 | `liblc1/include/lc1/game/`、`liblc1/src/game/` | `lc1_game` | 按玩法功能域划分的规则、状态、控制与表现适配代码 |
-| `game/debug/pbr-showcase.*`，分别位于上述头文件和源码目录 | `lc1_game` | 可选的 PBR 展示，供游戏和 GPU 测试共同使用 |
+| `game/debug/pbr-showcase.*`，分别位于上述头文件和源码目录 | `lc1_pbr_tests` | GPU 测试用 PBR 展示 |
 | `liblc1/include/lc1/platform/`、`liblc1/src/platform/` | `lc1_engine` | 窗口、设备输入与通用输入路由；类型仍使用 `lc1` 命名空间 |
 | 其余引擎模块，包括 `scene/`、`vk/` 及资源模块 | `lc1_engine` | 场景表达、渲染和平台能力 |
 
@@ -29,7 +29,7 @@
 | `world/` | `GameWorld` 装配与更新、从运行对象生成存档记录、`WorldPresentation`、可交互对象 |
 | `session/` | `GameSession` 主线程协调、`GameSimulation` 固定步长线程、`Save` 的 YAML 读写、版本迁移和记录校验 |
 | `ui/` | 会话内 ImGui 界面与音乐浏览器 |
-| `debug/` | 嵌入世界的 PBR 展示及 demo AI；展示供游戏与 GPU 测试共用 |
+| `debug/` | GPU 测试用 PBR 展示及 demo AI |
 | `actions.hpp/.cpp` | 游戏自己的动作、context 和默认绑定；设备层是 `lc1/platform/input.hpp` |
 
 `actions.hpp` 没有单独建目录：它只有一组小接口，但必须和引擎的 `lc1/platform/input.hpp` 明确区分。
@@ -76,7 +76,7 @@
 | `GameSession` | 读取输入、按焦点/context/ImGui capture 门控、协调各阶段、向 Application 提交命名保存及读档请求、直接设置窗口标题和光标捕获，并向 Application 提供退出状态和表现数据 |
 
 `Character` 位于 `game/character/character.*`，内部唯一的 `scene::Transform` 保存脚底位置和身体朝向。
-它不保存 Scene 或模型实例借用；接受攻击后推进近战轨迹与伤害规则，并发布表现所需状态。`Party` 同样只处理成员、招募和命令，不负责绘制。
+它不保存 Scene 或模型实例借用；接受攻击后推进近战轨迹与伤害规则，并发布表现所需状态。`Party` 管理成员、招募、命令和[服役合同](dialog.md#士兵服役)。`GameWorld` 按模拟步长换算游戏小时，推进各队结算。
 
 `GameSession` 在启动和读档时把 `game_config.presentation_root` 传给 `WorldPresentation`。配置目录默认是 [runtime/client/presentation](../runtime/client/presentation)。每次创建会话时读取一次，运行时调整不会写回 YAML 或存档。
 
@@ -103,7 +103,7 @@ source 保持 buffer 存活，并先于 context 销毁；MusicBrowser 也必须�
 逻辑描述不进入存档，也不包含尚未实现的脚步或战斗 sound event。
 `tests/soundscape.cpp` 分别验证纯 CPU 混音行为和 OpenAL null backend 的加载、共享 context、播放、停止与重新构造；后者不代表实际听感验证。
 
-`WorldPresentation::update()` 将快照中的角色变换提交给持久 Scene 的渲染实例，玩家是角色集合的一员，不重复追加。
+`WorldPresentation::update()` 将快照中的角色变换提交给持久 Scene 的渲染实例，玩家是角色集合的一员，不重复追加。返回值沿用 `ContinentView::stream()` 的语义，表示当前焦点的 LOD 和上传是否已完成。游戏正常逐帧推进，固定场景的测试可等待加载完成后再比较视角。
 Application 通过 `GameSession::world()`、`world_presentation()`、`player_view()` 和 `ui()` 的只读引用
 查询各自的数据；`world()` 返回本帧的 `WorldSnapshot`，不暴露模拟线程的世界。快照内容在下一次会话更新时替换。会话负责更新协调、保存及反馈，并提供宽高比设置入口，
 不为每个子对象查询重复提供转发方法。
@@ -119,7 +119,7 @@ CPU 侧的 `game/debug/world-setup.*` 装配示例内容。`game/world/world-set
 `GameWorld` 同时持有可编辑的 `Terrain`。只有 simulation 线程写入，`WorldSnapshot` 共享不可变的地形数据，主线程的相机与 `ContinentView` 使用同一版。
 
 `GameWorld` 直接拥有 `Continent`，按存档标识加载地图，接受可选的出生点相对碰撞体。示例及 ambient controller 由具体 factory 装配 route、arrival radius 和 resume position；不经过 `WorldSetup` / `PatrolSetup` 中间对象。角色与 ambient route 的绑定见[存档格式](save-data.md#会话-sessionyaml)。
-[Server 启动配置](../runtime/server/config.yaml) 的 `debug_showcase` 由 Application 在启动和读档时传给 GameSimulation。仓库配置显式开启，省略时关闭。开启时 GameSimulation 提供展示台碰撞体，GameSession 根据同一个开关挂载 `demo::ShowcasePresentation`，后者负责展示模型、灯光、文字、区域名和动画。关闭时不创建这些资源。
+游戏启动与读档均使用普通大陆。PBR 展台的碰撞、灯光、模型和动画只由测试显式装配，见[独立展示测试](lighting.md#pbr-独立展示测试)。
 `GameWorld` 的对话目录路径由外部调用方显式传入，构造函数不提供默认参数。
 展示绘制和碰撞共用 `showcase_blocks()`；原 `PbrShowcase::spawn_blocks()` 转发该 CPU 数据入口。
 
@@ -127,7 +127,7 @@ CPU 侧的 `game/debug/world-setup.*` 装配示例内容。`game/world/world-set
 
 `DialogCatalog` 拥有 YAML 内容和状态入口规则，`Dialog` 表示一场交流，`DialogSystem` 管理
 并发会话、NPC 发起和冷却。`GameWorld` 负责对话参与者注册、按玩家处理交互、向 AI 提供对话伙伴；AI 控制器决定对话期间的行为；
-`WorldPresentation` 和 `GameUi` 只读这些状态来生成世界/屏幕文字。
+`WorldPresentation` 和 `GameUi` 通过同一份 [DialogPresentation](dialog.md#台词与翻译) 将快照中的 ID 和报价数据转换为头顶文字与 HUD 台词。
 玩家名与区域/地点 HUD 也由 `GameUi::screen_labels()` 统一生成，Application 只负责提交文本绘制。
 `GameSession` 在构造及每帧更新中直接调用借用的 `Window` 设置标题和光标捕获；`Window::set_title()` 缓存标题，
 相同内容不调用 GLFW，返回是否发生变化供会话按需记录日志。详见[对话与招募](dialog.md)。
@@ -175,6 +175,18 @@ ImGuiLayer 不启用 ImGui 键盘导航，并显式保留 `io.ConfigNavCaptureKe
 缩放值在滑块编辑结束或点击重置后写入 `runtime/client/user-settings.yaml`，启动时读取一次；
 它独立于窗口布局和世界存档，缺失时创建并写入默认值，非法值回退到有效范围。
 
+`GameUi` 在同一文件保存 `language`。旧配置和未知语言默认使用 `en-US`。在 Settings 中切换
+English 或简体中文时立即加载 [locales](../runtime/client/locales) 下对应语言的 `ui.yaml`，并保留当前缩放。
+`zh-CN` 缺失或结构不完整时回退到 `en-US`，英文文件是必需资源。
+主菜单、设置、存读档、角色与背包、HUD、调试面板和音乐浏览器使用同一份 `Translations`。存读档反馈保留状态和原始详情，
+显示时用 `{0}` 插入存档名或错误详情。ImGui 控件用固定的 `###` 后缀保持 ID。
+
+HUD 与窗口标题按 `大陆 ID.类别.编号` 查找区域、地点和道路的译名，例如 `present.location.2`。未翻译的地名和势力名保留原名。
+角色面板、交互提示、对话和头顶文字共用 `WorldNames`。角色按 ID 和存档原名匹配[默认角色](../runtime/client/locales/residents.yaml)，匹配后按当前语言的 `world.yaml` 组合职业与姓名。未登记或改过名字的角色保留存档原文，切换控制权不改变角色身份。
+世界标牌使用 `LandmarkLabel::text_id` 查找 `world.yaml` 的 `signs`，位置、阅读距离与倒塌判定仍由地图控制。
+矿点快照只记录可开采、待拾取或恢复中三种状态和剩余秒数，由 HUD 选择提示并显示倒计时。
+背包、装备、拾取和对话按资源 ID 共用 `items.yaml`，搜索按当前语言显示的物品名匹配。
+
 ## Simulation 配置
 
 单机启动时 `Application` 分别读取 [Client 配置](../runtime/client/config.yaml) 和 [Server 配置](../runtime/server/config.yaml)。`--config-file` 只选择 Client 配置。路径相对于工作目录。
@@ -196,7 +208,7 @@ Client 持有模型、音频、字体、表现配置、画质和本地偏好。S
 
 `GameSimulation` 拥有一个 `std::jthread` 和世界，使用 `steady_clock` 的绝对截止时间，
 每个 tick 调用一次 `GameWorld::update(1.F / tick_rate, controls)`。角色控制器、物理、AI、冷却和对话
-在同一个固定步长推进。远处居民可复用[作息决策](character.md#聚落居民)。角色名单按 keyid 排序，非跟随者先更新、跟随者后更新。所有角色移动完成后结算近战命中，再推进交互与对话；战斗规则见[角色文档](character.md#近战命中受击与死亡)。
+在同一个固定步长推进。远处居民可复用[作息决策](character.md#聚落居民)。角色名单按 keyid 排序，非跟随者先更新、跟随者后更新。GameWorld 持有 Relations 并将值复制到 WorldSnapshot，移动前消费 SocialRequest、更新战斗感知和临时敌对，所有角色移动完成后结算近战命中并记录队伍冲突，再推进交互与对话；战斗规则见[角色文档](character.md#近战命中受击与死亡)。
 `Game speed` 改变两次 tick 之间的现实时间，目标间隔为 `1 / (tick_rate × rate)` 秒。切换倍率时唤醒线程，保留正在等待的步内进度。若旧倍率下已过期，下一步立即执行，从切换时刻重新排期，避免退出快进后继续追赶旧进度。
 `WorldSnapshot::simulation_seconds` 按已完成的 tick 计算，表现快照和角色位姿用同一个插值系数。居民作息与日照共用 Simulation 发布的时间，每 `world.seconds_per_hour` 个游戏秒推进一小时。
 `GameSimulation` 从 `world.initial_hour` 起按 tick 计算连续的 `world_hours`，先更新居民作息，再发布 Snapshot。插值后按 24 小时取余，跨午夜时保持连续。
@@ -309,12 +321,12 @@ GPU 渲染和窗口交互需要单独验证。动作枚举、context、默认绑
 
 ## 角色与背包界面
 
-游戏内按 B 或点击调试面板的 `Character & inventory` 打开／关闭统一窗口。
+游戏内按 B 打开或关闭角色与背包窗口。
 窗口上排为队伍成员、角色资料、属性，下排为分类背包、人物 3D 预览、物品详情与装备槽；
 布局随窗口尺寸调整，各区域独立滚动；窄窗口保留最小内容宽度并提供横向滚动。中央预览提供 Character / Item 切换，选中背包物品后自动查看其独立 3D 模型；人物页显示所选角色的实时模型、头盔与主手武器。两种视图均可拖动旋转、滚轮缩放，Reset view 恢复默认角度。
 
 队伍区域从世界快照筛选当前玩家带领或加入的队伍，显示队长、普通成员及俘虏；队长用 ★ 标识，
-当前玩家保留 `(Me)` 标识。选择成员后，其余区域读取该角色的数据。
+当前玩家有本地化的身份标识。选择成员后，其余区域读取该角色的数据。
 UI 仅保存队伍、角色及资源的 keyid，不跨帧保存借用指针；选择失效时回退到当前玩家或队伍首位成员。
 `GameUi::update()` 接收一个 `GameUiContext`，在本次调用内借用世界快照、玩家视角、世界表现、窗口、音乐浏览器及存档数据。
 UI 按 `PlayerId` 从快照查询玩家状态，并直接读取视角和表现对象的公开接口。
@@ -376,8 +388,10 @@ GLFW 错误使用 Error。Vulkan validation 的 warning 和 error 分别使用 W
 
 ## Graphics settings ownership
 
-Application owns GraphicsSettings, presets, persistence and the Graphics settings window. GameUi only
-reports whether its Settings menu is open. Application applies changes before frame submission;
+Application owns GraphicsSettings, presets, persistence and the Graphics settings window. GameUi
+reports whether its Settings menu is open and supplies localized labels. Preset names remain
+stable configuration keys, with the original name displayed when a translation is absent.
+Application applies changes before frame submission;
 Renderer receives concrete settings and snapshots them for the render graph. Settings persist across
 GameSession replacement and do not enter gameplay saves. See [RenderGraph](render-graph.md#graphics-settings).
 

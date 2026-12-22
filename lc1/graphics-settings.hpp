@@ -1,4 +1,5 @@
 #pragma once
+#include "lc1/game/ui/translations.hpp"
 #include "lc1/vk/render/graphics-settings.hpp"
 #include <filesystem>
 #include <map>
@@ -14,5 +15,6 @@ void save_graphics_settings(std::filesystem::path const &path, GraphicsSettings 
 void validate_graphics_settings(GraphicsSettings const &settings);
 // Returns true only on Apply; the caller owns the editable and active values.
 bool graphics_settings_ui(GraphicsSettings &draft, GraphicsSettings const &active,
-                          GraphicsPresets const &presets, unsigned actual_msaa);
+                          GraphicsPresets const &presets, unsigned actual_msaa,
+                          GraphicsText const &t);
 } // namespace lc1::app

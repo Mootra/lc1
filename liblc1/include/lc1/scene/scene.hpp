@@ -94,8 +94,9 @@ class Scene {
     bool has_visible_water(glm::mat4 const &view_projection) const;
     // Ray queries need deformed off-camera casters. Raster-only snapshots can
     // retain their draw indices without materializing invisible skin vertices.
+    enum class Skinning { Cpu, Compute };
     std::vector<DrawItem> draws(std::optional<glm::mat4> view_projection = {},
-                                bool ray_queries = true) const;
+                                bool ray_queries = true, Skinning skinning = Skinning::Cpu) const;
     // Expanded mesh count, including hidden models.
     std::size_t draw_count() const;
 
@@ -111,6 +112,7 @@ class Scene {
         std::shared_ptr<std::vector<Vertex> const> vertices;
         std::array<glm::vec3, 2> bounds;
         bool has_tangents;
+        std::shared_ptr<std::vector<glm::mat4x3> const> palette{};
     };
 
     struct ModelEntry {

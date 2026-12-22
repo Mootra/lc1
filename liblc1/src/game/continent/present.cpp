@@ -1,6 +1,7 @@
 #include "layout.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
+#include "lc1/image.hpp"
 #include <array>
 #include <fstream>
 #include <rfl/yaml.hpp>
@@ -70,11 +71,6 @@ struct MapFile {
     std::vector<XYZ> pilgrim_path;
 };
 
-struct CoastFile {
-    std::array<unsigned, 2> size;
-    std::vector<std::array<unsigned, 4>> runs;
-};
-
 template <class T> T read_map(char const *path)
 {
     std::ifstream stream{path};
@@ -87,43 +83,30 @@ template <class T> T read_map(char const *path)
 }
 } // namespace
 
-Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks,
-                                  std::uint32_t version)
+ContinentData read_layout(char const *path, std::vector<std::vector<TileData>> tiles)
 {
-    auto map = read_map<MapFile>(version == 1 ? "runtime/server/maps/present-v1.yaml"
-                                              : "runtime/server/maps/present.yaml");
-    if (map.id != "present" || map.version != version)
-        throw Error("expected present map version {}", version);
-    auto const coast = read_map<CoastFile>(version == 1 ? "runtime/server/maps/present-v1-land.yaml"
-                                                        : "runtime/server/maps/present-land.yaml");
-    constexpr RegionId plain{1}, sea{5};
-    auto const [columns, rows] = coast.size;
+    auto map = read_map<MapFile>(path);
+    auto const rows = tiles.size(), columns = tiles.front().size();
     auto xz = [](XZ p) { return glm::vec2{p[0], p[1]}; };
     auto xyz = [](XYZ p) { return glm::vec3{p[0], p[1], p[2]}; };
     ContinentData data{
         .origin = xz(map.origin),
         .tile_size = map.tile_size,
-        .tiles = std::vector(rows, std::vector(columns, TileData{sea})),
+        .tiles = std::move(tiles),
         .spawn = xyz(map.spawn),
         .patches = {},
         .blocks = {},
-        .regions = {{plain, "Imperial Lowlands", RegionType::Plain},
+        .regions = {{RegionId{1}, "Imperial Lowlands", RegionType::Plain},
                     {RegionId{2}, "Woodlands", RegionType::Forest},
-                    {RegionId{3}, "Northern Range", RegionType::Highlands},
+                    {RegionId{3}, "Mountain Ranges", RegionType::Highlands},
                     {RegionId{4}, "Western Wastes", RegionType::Wasteland},
                     {RegionId{6}, "Northern Tundra", RegionType::Tundra},
                     {RegionId{7}, "Boreal Forest", RegionType::Taiga},
                     {RegionId{8}, "Eastern Isles", RegionType::Archipelago},
-                    {sea, "Open Sea", RegionType::Sea}},
+                    {RegionId{5}, "Open Sea", RegionType::Sea}},
         .locations = {},
         .roads = {},
     };
-    for (auto const &[row, first, last, region] : coast.runs) {
-        if (row >= rows || first >= last || last > columns)
-            throw Error("invalid present land run {},{},{}", row, first, last);
-        for (auto i = first; i < last; ++i)
-            data.tiles[row][i].region = RegionId{region};
-    }
     for (auto const &r : map.routines) {
         if (!data.routines
                  .emplace(r.name, DailyRoutine{xz(r.home), xz(r.work), xz(r.exchange), xz(r.rest),
@@ -163,11 +146,28 @@ Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks,
     for (auto const &r : map.rivers)
         data.rivers.push_back({xz(r.from), xz(r.to), r.radius, r.depth, r.spring_flow,
                                xz(r.elevations.value()), r.spring_radius.value()});
-    add_starter_buildings(data);
-    add_patrol_house(data);
-    add_regional_settlements(data);
-    add_mill_walk(data);
     data.identity = {map.id, map.version};
+    return data;
+}
+
+Continent Continent::make_present(std::span<ContinentBlock const> spawn_blocks)
+{
+    auto const atlas = Image::load_from_file("runtime/server/maps/present-terrain.png");
+    auto const columns = atlas.extent.x, rows = atlas.extent.y;
+    std::vector tiles(rows, std::vector(columns, TileData{}));
+    // R = region, GB = level in decimetres, A = inverse water depth in 5 cm steps.
+    auto pixels = atlas.bytes();
+    for (auto &row : tiles)
+        for (auto &tile : row) {
+            auto const depth = (255 - pixels[3]) * .05F;
+            tile = {RegionId{pixels[0]}, (pixels[1] * 256 + pixels[2]) * .1F - depth, depth};
+            pixels = pixels.subspan(4);
+        }
+    auto data = read_layout("runtime/server/maps/present.yaml", std::move(tiles));
+    if (data.identity != ContinentIdentity{"present", present_continent_version})
+        throw Error("expected present map version {}", present_continent_version);
+    add_starter_buildings(data);
+    add_regional_settlements(data);
     return Continent{std::move(data), spawn_blocks};
 }
 } // namespace lc1

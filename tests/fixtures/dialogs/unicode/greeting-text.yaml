@@ -1,0 +1,8 @@
+greeting:
+  text: 你好，{talker_name}。
+  choices:
+    chat: '{target_name}，继续'
+news:
+  text: 牛逼
+  choices:
+    goodbye: 再见

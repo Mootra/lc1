@@ -144,7 +144,9 @@ void ddgi_surface_test(lc1::Device const &device)
         auto const size = slot->value().extent();
         slot->emplace(device, format, size, 1, vk::SampleCountFlagBits::e1,
                       vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
-                          vk::ImageUsageFlagBits::eTransferSrc,
+                          vk::ImageUsageFlagBits::eTransferSrc |
+                          (slot == &frame.shadow.visibility ? vk::ImageUsageFlagBits::eStorage
+                                                            : vk::ImageUsageFlags{}),
                       vk::ImageAspectFlagBits::eColor);
     }
     auto const half = frame.ddgi_resolved->extent();

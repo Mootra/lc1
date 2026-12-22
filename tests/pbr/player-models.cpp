@@ -2,7 +2,6 @@
 #include "capture.hpp"
 #include "lc1/game/character/character-model.hpp"
 #include "lc1/game/debug/demo-ai-character-controller.hpp"
-#include "lc1/game/debug/world-setup.hpp"
 #include "lc1/scene/gpu-model.hpp"
 #include "lc1/scene/lights/directional-light.hpp"
 #include "tests.hpp"
@@ -102,8 +101,7 @@ void player_models_test(lc1::Device const &device)
     material.emissive_texture = material.base_color_texture.value();
     auto const slot = std::filesystem::path{"artifacts/player-models-save"};
     lc1::Save::write(slot, snapshot);
-    lc1::GameWorld world{lc1::Save{slot}, "runtime/server/dialogs/catalog.yaml", "runtime/server",
-                         lc1::demo::showcase_blocks(data.continent())};
+    lc1::GameWorld world{lc1::Save{slot}, "runtime/server/dialogs/catalog.yaml", "runtime/server"};
     auto state = lc1::capture_world(world);
     {
         lc1::WorldPresentation presentation{device,
@@ -113,11 +111,8 @@ void player_models_test(lc1::Device const &device)
                                             state,
                                             {},
                                             lc1::PlayerId{73},
-                                            world.dialogs().catalog(),
-                                            true};
-        check(presentation.showcase_animated() == true, "enabled showcase starts animated");
-        presentation.update(0, {.toggle_showcase_motion = true});
-        check(presentation.showcase_animated() == false, "showcase motion pauses independently");
+                                            world.dialogs().catalog()};
+        presentation.update(0, {});
         auto &rumble_state = state.characters.front();
         auto const &rumble_pose = presentation.character_model(rumble_state.keyid).state;
         auto const clip_name = [&]() -> std::string_view {

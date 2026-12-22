@@ -9,6 +9,44 @@
 #include <utility>
 
 namespace tests {
+void movement_during_npc_dialog()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    data.session.example = 0;
+    auto &npc = *std::ranges::find(data.characters, 100024U, &SerializedCharacter::keyid);
+    npc.x = 1;
+    npc.z = 62;
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
+    constexpr PlayerId player{1};
+    auto const &actor = world.player(player);
+    auto const &talker = world.character(CharacterId{100024});
+    world.update(world.dialogs().catalog().settings().initial_delay, {});
+    auto const before = capture_world(world);
+    check(before.character(talker.id()).dialog_partner == 100025 &&
+              !before.players.at(player).dialog,
+          "two nearby NPCs start talking without involving the player");
+    InputState keys;
+    GameInputRouter router{default_game_bindings(), GameInputContext::Gameplay};
+    keys.on_key(Key::D, true);
+    for (int step = 0; step < 2; ++step) {
+        keys.begin_frame();
+        router.update(keys);
+        auto const input =
+            PlayerCharacterController::read_input(router, {.keyboard_enabled = true});
+        auto const previous = actor.position();
+        world.update(0.1F, {{player, input}});
+        auto const during = capture_world(world);
+        check(during.character(talker.id()).dialog_partner == 100025 &&
+                  (during.character(talker.id()).speech ||
+                   during.character(CharacterId{100025}).speech) &&
+                  during.player(player).pose.position().x > previous.x && actor.moving(),
+              "held movement continues while NPC overhead speech remains visible");
+    }
+}
+
 void crouch_checkpoint()
 {
     TestSaveSlot checkpoint;
