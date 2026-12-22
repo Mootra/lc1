@@ -274,6 +274,36 @@ int main(int argc, char **argv)
         auto const clear = center();
         tests::check(clear.b > .99F && clear.r < .001F, "draining water restores the sky");
     }
+    // At this distance a pixel spans several columns. Even where the bed
+    // drops sharply, unlit water cannot amplify a uniform white background.
+    {
+        scene::Scene pools;
+        pools.set_sky(scene::Sky{.color = {1, 1, 1}});
+        auto strip = std::make_shared<WaterSurface>();
+        for (int x = -24; x < 24; ++x)
+            for (int z = -12; z < 12; ++z) {
+                int const bed = (x / 2 + z / 3) % 2 == 0 ? 0 : -8;
+                strip->columns.push_back({x, bed, z, .125F - bed * .25F});
+                strip->exposed.push_back(true);
+            }
+        view.sync_water(pools, strip);
+        Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e4};
+        auto frame = renderer.make_frame_resources(8);
+        scene::FpsCamera camera;
+        camera.set_position({3, 24, 45});
+        camera.set_zfar(128000);
+        camera.look_at({0, .125F, 0});
+        auto const image = tests::pbr::capture(device, renderer, frame, camera, pools);
+        bool attenuated = false;
+        for (auto const &pixel : image.hdr) {
+            tests::check(pixel.r <= 1.001F && pixel.g <= 1.001F && pixel.b <= 1.001F,
+                         std::format("distant water amplified sky to {}, {}, {}", pixel.r, pixel.g,
+                                     pixel.b));
+            attenuated |= pixel.r < .95F;
+        }
+        tests::check(attenuated, "distant water covers samples");
+        view.sync_water(pools, {});
+    }
     if (water_only) {
         device.wait_idle();
         std::cout << "Water surface GPU tests passed\n";

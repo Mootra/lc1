@@ -108,6 +108,14 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
     // Shader objects have no sampleShadingEnable state. A static SampleId read
     // enables full sample shading; evaluate UVs at that sample for texture detail.
     input.uv = EvaluateAttributeAtSample(input.uv, sample_index);
+#ifdef LC1_WATER
+    // A distant cell can cover a sample but miss the pixel centre. Extrapolating
+    // depth there can invert Beer-Lambert attenuation and create red bloom.
+    input.water_profile = EvaluateAttributeAtSample(input.water_profile, sample_index);
+    input.world_position = EvaluateAttributeAtSample(input.world_position, sample_index);
+    input.world_normal = EvaluateAttributeAtSample(input.world_normal, sample_index);
+    input.color = EvaluateAttributeAtSample(input.color, sample_index);
+#endif
     Material material = load_material(frame_buffer.material_index);
     uint4 visibility = uint4(0xffffffffu);
     if (frame_buffer.shadow_visibility_index != 0xffffffffu) {

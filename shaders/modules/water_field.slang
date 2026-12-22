@@ -35,7 +35,9 @@ float wet_bank(WaterSample *cells, uint mask, float3 p)
         WaterSample s = water_at(cells, mask, cell, p.y, true);
         float dz = p.y - s.position.z;
         float proximity = (1 - smoothstep(0.03, 0.36, dz)) * smoothstep(-0.48, -0.08, dz);
-        wet = max(wet, s.position.w * proximity * (1 - smoothstep(0.2, 1.35, length(q - cell))));
+        // A neighbour must fade to zero before it leaves the four-cell footprint.
+        float2 weight = 1 - abs(q - cell);
+        wet += s.position.w * proximity * weight.x * weight.y;
     }
     return wet;
 }
