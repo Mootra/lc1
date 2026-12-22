@@ -260,21 +260,7 @@ scratch 分配覆盖 build 和 update 两种需求。批量录制不引入逐 me
 旧图集版 GLB 和 PNG 保留原路径，供已有 checkpoint 引用。永恩的旧图集可用 `prepare-yone.py` 的
 `--legacy-atlas` 重建，彗的旧图集可用 `prepare-winterblessed-hwei.py` 重建。
 
-集市摊贩（`runtime/saves/01` 的 6 号 NPC）使用本地导入的蕾米埃尔泳装模型。
-`python scripts/prepare-remiel.py /path/to/蕾米埃尔-泳装` 通过 Assimp CLI 和 Pillow 生成
-`models/remiel-swimsuit/remiel.glb` 与 `textures/remiel-swimsuit/base-color.png`，并保留原始 `RM.txt`。
-PMX 的骨架和四权重蒙皮保留，额外球面 UV、重合的透明高光叠层与半透明眼影不进入当前不透明 PBR 变体；
-底色拼为一张带边缘留白的图集。模型按约 1.8 米身高配置，眼睛挂点使用 `頭`。
-源文件没有动画；准备脚本在原骨架上烘焙 `Idle`（呼吸与轻微翼摆）、`Walk`、`Run` 和 `Wave` 四段 FK 动画。
-走跑驱动有蒙皮权重的 `足D`／`ひざD`／`足首D` 链，不依赖未导出的 MMD IK 和继承约束。
-待机与走路的双肘保持 25° 放松弯曲，跑步为 45°；挥手沿用 25° 的基础弯曲，蹲起从该姿态过渡到原有伸手姿态。
-另外烘焙 `Crouch` 和 `StandUp`：屈髋、屈膝并按腿长降低骨盆，脚踝补偿倾角。
-6 号摊贩与 10 号巨大娘使用这些片段；表现层按已有移动状态选走跑，F2 动作播放挥手，结束回到待机。
-Ctrl 下蹲使用 `Crouch` 按模拟进度正反向采样，`StandUp` 保留为可单独查看的站起片段。
-另外烘焙 `Prone`：绕骨盆向前俯卧、降低骨盆使胸前接近平地，双臂屈肘、头部稍抬。
-Remiel 的运行时呼吸、姿态过渡及胸部次级运动见[角色文档](character.md#remiel-次级运动)。
-不支持 MMD 刚体、实时 IK、表情或翅膀机械自转；当前步态为手工参数烘焙，没有脚掌锁地或地形适配。
-原说明禁止二次配布和商用，生成素材仅供本地使用，不随代码发布；已有 checkpoint 的外观不自动迁移。
+集市摊贩（6 号）与村民（12 号）共用 `models/characters/runtime/villager.glb`。
 
 CPU 导入测试覆盖权重混合、逆绑定矩阵、网格局部空间、独立实例和非法绑定；
 可额外执行 `lc1_model_loading_tests <rumble.glb>` 逐段采样真实资源。

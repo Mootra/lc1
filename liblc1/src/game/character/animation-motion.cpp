@@ -9,8 +9,11 @@
 #include <rfl/yaml.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <fstream>
+#include <iomanip>
+#include <spdlog/spdlog.h>
 
 namespace lc1 {
 namespace motion_config {
@@ -62,7 +65,39 @@ float AnimationMetadata::duration(ModelConfig const &config, std::string const &
         throw Error("model is missing animation {}", name);
     auto found = durations_.find(path);
     if (found == durations_.end()) {
-        auto clips = scene::ModelDefinition::load_animation_durations(root_ / path_from_utf8(path));
+        auto const started = std::chrono::steady_clock::now();
+        auto const model = root_ / path_from_utf8(path);
+        auto metadata = model;
+        metadata += ".clips";
+        std::map<std::string, float> clips;
+        bool const offline =
+            model.extension() == ".glb" && std::filesystem::exists(metadata) &&
+            std::filesystem::last_write_time(metadata) >= std::filesystem::last_write_time(model);
+        if (offline) {
+            std::ifstream stream{metadata};
+            std::string format;
+            std::uintmax_t size;
+            std::size_t count;
+            if (!(stream >> format >> size >> count) || format != "LC1CLIPS1" ||
+                size != std::filesystem::file_size(model))
+                throw Error("invalid or stale animation metadata for {}", path);
+            for (std::size_t i = 0; i < count; ++i) {
+                std::string clip;
+                float seconds;
+                if (!(stream >> std::quoted(clip) >> seconds) || !std::isfinite(seconds) ||
+                    seconds < 0 || !clips.emplace(std::move(clip), seconds).second)
+                    throw Error("invalid animation metadata for {}", path);
+            }
+            if (!(stream >> std::ws).eof())
+                throw Error("unexpected trailing animation metadata for {}", path);
+        }
+        else {
+            clips = scene::ModelDefinition::load_animation_durations(model);
+        }
+        spdlog::debug(
+            "[animation] metadata path={} offline={} elapsed_ms={}", path, offline,
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
+                .count());
         found = durations_.emplace(path, std::move(clips)).first;
     }
     auto const clip = found->second.find(name);

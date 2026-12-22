@@ -1,8 +1,8 @@
-#include "lc1/error.hpp"
 #include "lc1/text/glyph-atlas.hpp"
 #include "lc1/text/text-layout.hpp"
 #include "lc1/text/utf8.hpp"
 #include "lc1/vertex.hpp"
+#include "support/check.hpp"
 
 #include <glm/glm.hpp>
 
@@ -10,28 +10,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <iostream>
 #include <limits>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace {
+namespace tests {
 
 // A Latin face exercises the atlas and the layout paths, including the "codepoint outside
 // the set is absent" case; the game itself loads the Chinese-capable face below, because
-// save data can hold names in Chinese. Both faces are versioned through Git LFS;
-// a check whose face is absent from a custom asset tree is skipped.
+// save data can hold names in Chinese. Both faces are versioned through Git LFS.
 constexpr char const *font_path = "runtime/assets/fonts/LiberationSans-Regular.ttf";
 constexpr char const *chinese_font_path = "runtime/assets/fonts/SourceHanSansCN-Regular.otf";
-
-void check(bool condition, std::string const &message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
 
 void utf8_decoding()
 {
@@ -55,8 +45,9 @@ void utf8_decoding()
     check(decode_utf8("\xF4\x90\x80\x80") == U"", "a codepoint beyond U+10FFFF is dropped");
 }
 
-void atlas_contents(lc1::text::GlyphAtlas const &atlas)
+void atlas_contents()
 {
+    lc1::text::GlyphAtlas const atlas{font_path};
     check(atlas.extent().x > 0 && atlas.extent().y > 0, "atlas extent is positive");
     check(atlas.em_size() > 0.0F, "em size is positive");
     check(atlas.line_height() > 0.0F, "line height is positive");
@@ -104,8 +95,9 @@ void atlas_contents(lc1::text::GlyphAtlas const &atlas)
     check(alpha_at(left, top - 1) == 0, "the padding above a glyph is empty");
 }
 
-void measurement(lc1::text::GlyphAtlas const &atlas)
+void measurement()
 {
+    lc1::text::GlyphAtlas const atlas{font_path};
     auto const line_height = atlas.line_height();
     auto const *a = atlas.glyph(U'A');
     auto const *b = atlas.glyph(U'B');
@@ -147,8 +139,9 @@ void measurement(lc1::text::GlyphAtlas const &atlas)
     check(rejected, "a zero line height is rejected");
 }
 
-void single_line(lc1::text::GlyphAtlas const &atlas)
+void single_line()
 {
+    lc1::text::GlyphAtlas const atlas{font_path};
     auto const line_height = atlas.line_height();
     auto const *a = atlas.glyph(U'A');
     std::vector<lc1::Vertex> vertices;
@@ -190,8 +183,9 @@ void single_line(lc1::text::GlyphAtlas const &atlas)
     check(unknown.size() == 12, "an unknown codepoint emits no geometry");
 }
 
-void multiple_lines(lc1::text::GlyphAtlas const &atlas)
+void multiple_lines()
 {
+    lc1::text::GlyphAtlas const atlas{font_path};
     auto const line_height = atlas.line_height();
     std::vector<lc1::Vertex> vertices;
     lc1::text::append_text(vertices, atlas, "A\nA",
@@ -243,8 +237,9 @@ void chinese_coverage()
     check(doubled.extent() == atlas.extent(), "a repeated codepoint does not enlarge the atlas");
 }
 
-void placement(lc1::text::GlyphAtlas const &atlas)
+void placement()
 {
+    lc1::text::GlyphAtlas const atlas{font_path};
     auto const line_height = atlas.line_height();
     std::vector<lc1::Vertex> left;
     lc1::text::append_text(left, atlas, "AB",
@@ -265,8 +260,9 @@ void placement(lc1::text::GlyphAtlas const &atlas)
           "line height multiplies the quad's extent");
 }
 
-void oriented_placement(lc1::text::GlyphAtlas const &atlas)
+void oriented_placement()
 {
+    lc1::text::GlyphAtlas const atlas{font_path};
     glm::vec3 const origin{3.0F, 5.0F, 7.0F};
     for (auto const normal :
          {glm::vec3{0, 0, 1}, glm::vec3{0, 0, -1}, glm::vec3{1, 0, 0}, glm::vec3{0, 1, 0},
@@ -310,34 +306,4 @@ void oriented_placement(lc1::text::GlyphAtlas const &atlas)
         check(rejected, "zero and non-finite normals are rejected");
     }
 }
-
-} // namespace
-
-int main()
-{
-    try {
-        utf8_decoding();
-        if (std::filesystem::exists(chinese_font_path))
-            chinese_coverage();
-        else
-            std::cout << "font_layout: " << chinese_font_path
-                      << " is absent, so the Chinese coverage checks were skipped\n";
-        if (!std::filesystem::exists(font_path)) {
-            std::cout << "font_layout: " << font_path
-                      << " is absent, so atlas and layout checks were skipped\n";
-            return 0;
-        }
-        lc1::text::GlyphAtlas const atlas{font_path};
-        atlas_contents(atlas);
-        measurement(atlas);
-        single_line(atlas);
-        multiple_lines(atlas);
-        placement(atlas);
-        oriented_placement(atlas);
-        std::cout << "font atlas, metrics and layout passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

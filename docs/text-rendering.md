@@ -121,8 +121,10 @@ ImGui 在 `Application` 初始化时也从同一素材目录加载这份字体�
 其余绘制文本（地图名称、HUD、调试 UI）都是 ASCII 字面量。
 将来做读档/换存档功能时，图集要跟着目标存档重建。
 
-CPU 测试 `lc1_font_tests` 用 `LiberationSans-Regular.ttf` 覆盖图集与布局路径（包括"字符集外的码位
-不存在"这一分支），再用 `SourceHanSansCN-Regular.otf` 检查中文字形、去重和基线字符集；
-哪个字体文件不存在就跳过对应的检查——CI 里 `runtime/assets/` 为空。
+`font_layout.utf8_decoding` 可以独立运行，不需要字体文件。其余 `font_layout` 用例属于
+`runtime`，分别用 `LiberationSans-Regular.ttf` 验证图集和布局，用
+`SourceHanSansCN-Regular.otf` 验证中文字形、去重和基线字符集。
+`runtime_data.dialog_glyphs` 用对话脚本中的字符构建图集，验证尚未进入的分支也能显示中文。
+如果字体缺失，依赖它的用例会报错。[CI](ci.md) 会下载这两份字体。
 
 历史结果见[验证记录](history/text-rendering-validation.md)。运行与测试入口见[构建指南](../BUILD.zh-cn.md)。

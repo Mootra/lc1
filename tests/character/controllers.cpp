@@ -183,6 +183,32 @@ void controller_intent_boundary()
     check(npc.position().x > before.x, "Character applies the AI's movement intent");
 }
 
+void patrol_round_trip()
+{
+    auto const world = make_world();
+    lc1::DialogSystem dialogs{dialog_catalog};
+    auto const home = world.spawn();
+    auto const turn = home + glm::vec3{0, 0, -8};
+    lc1::Character npc{world, {.position = home}, {.keyid = 101}};
+    constexpr float arrival = 0.5F;
+    lc1::PatrolAiCharacterController patrol{
+        dialogs,
+        character_lookup({&npc}),
+        {{.position = home, .wait_seconds = 1}, {.position = turn, .wait_seconds = 1}},
+        arrival};
+    npc.set_controller(&patrol);
+    bool visited = false;
+    for (int tick = 0; tick < 60 * 20; ++tick) {
+        npc.update(1.0F / 60, world);
+        visited |= glm::distance(npc.position(), turn) <= arrival;
+        if (visited && glm::distance(npc.position(), home) <= arrival)
+            break;
+    }
+    npc.set_controller(nullptr);
+    check(visited, "patrol reaches the destination within its arrival radius");
+    check(glm::distance(npc.position(), home) <= arrival, "patrol returns to its first waypoint");
+}
+
 void patrol_swing_requests()
 {
     lc1::DialogSystem dialogs{dialog_catalog};

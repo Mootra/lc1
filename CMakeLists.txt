@@ -39,6 +39,9 @@ find_package(drwav CONFIG REQUIRED)
 add_subdirectory(shaders)
 
 add_subdirectory(liblc1)
+
+add_executable(lc1_export_animation EXCLUDE_FROM_ALL tools/export-animation.cpp)
+target_link_libraries(lc1_export_animation PRIVATE lc1_engine)
 # The binary directory must leave the root lc1 executable path available.
 add_subdirectory(lc1 app)
 

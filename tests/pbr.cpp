@@ -64,8 +64,6 @@ constexpr Group groups[]{
     {"--materials", materials},
     {"--shovel", shovel_test},
     {"--trees", tree_test},
-    {"--xinyuehu", xinyuehu_test},
-    {"--giantess", giantess_test},
     {"--model-animation", model_animation_test},
     {"--player-models", player_models_test},
     {"--showcase", showcase_test},

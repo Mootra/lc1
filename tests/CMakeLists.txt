@@ -136,7 +136,7 @@ lc1_add_suite(character lc1_character_tests lc1_game
     INTEGRATION
         blacksmith_forging unavailable_processing dialog_script_validation
         recruitment_dialog companion_orders controller_intent_boundary
-        patrol_swing_requests concrete_ai_behaviors
+        patrol_round_trip patrol_swing_requests concrete_ai_behaviors
 )
 
 add_test(NAME villager_locomotion
@@ -170,6 +170,7 @@ lc1_add_suite(dialog lc1_dialog_tests lc1_game
         rules_and_lifecycle npc_initiates_and_player_decides
         two_human_participants npc_policy_and_limits
         ambient_scheduling_and_patrol nearby_search_boundaries invalid_catalogs
+        unicode_catalog
 )
 
 add_test(NAME runtime_dialog_data
@@ -301,7 +302,7 @@ lc1_add_suite(environment lc1_environment_tests lc1_game
 lc1_add_suite(runtime_data lc1_runtime_data_tests lc1_game
     SOURCES runtime-data.cpp
     RUNTIME
-        presentation blacksmith_services
+        presentation blacksmith_services dialog_glyphs
 )
 
 lc1_add_test_executable(lc1_soundscape_tests lc1_game soundscape.cpp)
@@ -316,27 +317,23 @@ set_tests_properties(audio_playback PROPERTIES
     ENVIRONMENT "ALSOFT_DRIVERS=null"
 )
 
-add_executable(lc1_graphics_settings_tests
-    graphics-settings.cpp
-    "${PROJECT_SOURCE_DIR}/lc1/graphics-settings.cpp"
+lc1_add_suite(graphics_settings lc1_graphics_settings_tests lc1_engine
+    SOURCES graphics-settings.cpp "${PROJECT_SOURCE_DIR}/lc1/graphics-settings.cpp"
+    UNIT invalid_settings
+    INTEGRATION settings_round_trip
+    RUNTIME graphics_presets
 )
-target_link_libraries(lc1_graphics_settings_tests PRIVATE
-    lc1_engine
-    imgui::imgui
-)
-lc1_enable_warnings(lc1_graphics_settings_tests)
-add_test(NAME graphics_settings
-    COMMAND lc1_graphics_settings_tests
-    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+target_link_libraries(lc1_graphics_settings_tests PRIVATE imgui::imgui)
 
 lc1_add_test_executable(lc1_cloud_noise_tests lc1_engine cloud-noise.cpp)
 
-# The font test reads runtime/assets/fonts like the game does, and skips a face
-# that is absent from a custom runtime asset tree.
-lc1_add_test_executable(lc1_font_tests lc1_engine font.cpp)
-add_test(NAME font_layout
-    COMMAND lc1_font_tests
-    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+lc1_add_suite(font_layout lc1_font_tests lc1_engine
+    SOURCES font.cpp
+    UNIT utf8_decoding
+    RUNTIME
+        chinese_coverage atlas_contents measurement single_line multiple_lines
+        placement oriented_placement
+)
 
 add_test(NAME cloud_noise
     COMMAND lc1_cloud_noise_tests
@@ -350,13 +347,12 @@ add_test(NAME logging COMMAND lc1_logging_tests
 set_tests_properties(descriptor_heap_shader_interfaces heap_struct_generator
     logging PROPERTIES LABELS "integration")
 set_tests_properties(error_diagnostics descriptor_heap_capacity input_routing
-    soundscape graphics_settings cloud_noise PROPERTIES LABELS "unit")
+    soundscape cloud_noise PROPERTIES LABELS "unit")
 set_tests_properties(runtime_dialog_data runtime_save_data villager_activity
-    font_layout audio_playback PROPERTIES LABELS "runtime")
+    audio_playback PROPERTIES LABELS "runtime")
 
 if(MINGW)
     target_link_options(lc1_error_tests PRIVATE -static)
-    target_link_options(lc1_graphics_settings_tests PRIVATE -static)
 endif()
 
 if(NOT CMAKE_CROSSCOMPILING)
@@ -393,7 +389,6 @@ if(NOT CMAKE_CROSSCOMPILING)
         pbr.cpp
         pbr/atmosphere.cpp
         pbr/capture.cpp
-        pbr/characters.cpp
         pbr/ddgi.cpp
         pbr/first-person.cpp
         pbr/gathering.cpp

@@ -2,10 +2,24 @@
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/resources/catalog.hpp"
 #include "lc1/game/world/particle-system.hpp"
+#include "lc1/text/glyph-atlas.hpp"
+#include "lc1/text/text-layout.hpp"
 #include "support/check.hpp"
 #include "support/dialog-choice.hpp"
+#include "support/fixtures.hpp"
 
 namespace tests {
+void dialog_glyphs()
+{
+    lc1::DialogCatalog const catalog{fixtures / "dialogs/unicode/catalog.yaml"};
+    auto const codepoints = catalog.codepoints();
+    lc1::text::GlyphAtlas const atlas{"runtime/assets/fonts/SourceHanSansCN-Regular.otf",
+                                      {.codepoints = codepoints}};
+    std::vector<lc1::Vertex> vertices;
+    lc1::text::append_text(vertices, atlas, "牛逼再见", {.line_height = 32});
+    check(vertices.size() == 24, "dialog-only Chinese speech and answers produce glyphs");
+}
+
 void presentation()
 {
     auto const continent = lc1::Continent::make_present();

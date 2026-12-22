@@ -242,6 +242,7 @@ NPC 每轮选择当前可用选项中 `npc_priority` 最高的一项；相同时
 - `dialog`：固定的 `tests/fixtures/dialogs/` 内容，测试状态入口优先级、角色过滤、双方轮流说话、
   NPC 主动请求、玩家拒绝、明确的招募方、NPC 自动回答、并行互斥、初始延时、冷却、距离／时限退出、
   暂停巡逻保留物理，以及错误目录和脚本路径诊断。
+- `dialog.unicode_catalog` 用固定脚本检查目录是否收集了所有分支的 Unicode 码位。实际字形见[文字渲染测试](text-rendering.md)。
 - `runtime_dialog_data` 加载实际构建树内容，校验所有脚本与入口规则。
 - `runtime_data.blacksmith_services` 按选项 ID 操作铁匠菜单，检查加工、打造和分解的实际结果。
 

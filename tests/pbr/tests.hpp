@@ -17,8 +17,6 @@ void material_tests(lc1::Device const &device, vk::SampleCountFlagBits samples);
 void mutable_material_tests(lc1::Device const &device);
 void normal_map_tests(lc1::Device const &device, vk::SampleCountFlagBits samples);
 void model_animation_test(lc1::Device const &device);
-void xinyuehu_test(lc1::Device const &device);
-void giantess_test(lc1::Device const &device);
 void player_models_test(lc1::Device const &device);
 void particle_render_test(lc1::Device const &device, vk::SampleCountFlagBits samples);
 void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &loader,
