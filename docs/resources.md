@@ -52,7 +52,10 @@ AVIF、BMP、TIFF、ICO 和 SVG 图片交给 Git LFS（扩展名不区分大小�
 
 ## 建筑模型
 
-[buildings.yaml](../runtime/presentation/buildings.yaml) 将地基的模型名映射到 GLB，共用一套 PBR 贴图。`BuildingModels` 按地基边界、朝向和檐高放置实例，单独缩放 `Roof` 节点以匹配屋脊高度。水车使用 `MillWheel` 锚点。建筑碰撞与坍塌仍按地基编号和地图体块处理。
+[buildings.yaml](../runtime/presentation/buildings.yaml) 将地基的模型名映射到 GLB，共用一套 PBR 贴图。
+`BuildingModels` 按地基边界、朝向和檐高放置实例。模型正面为局部 +Z，墙体在 XZ 平面覆盖单位方形，底部为 Y=0。
+`Roof` 从 Y=1 的檐口起算，按屋脊高度独立缩放。`Door` 的原点随正立面移动，门框、门扇和店铺门廊以米建模，
+节点抵消整栋楼的缩放。水车使用 `MillWheel` 锚点。建筑碰撞与坍塌见[建筑支撑](continent.md#建筑支撑)。
 
 在安装 NumPy 的 Python 环境下运行 `python tools/assets/village.py` 可从仓库内的 Modular Village ZIP 重建模型和 YAML。重建贴图另需 Pillow，运行 `python tools/assets/village_materials.py <缓存目录>` 从 Poly Haven 获取原始贴图。正常构建直接读取 Git LFS 中的生成资源。
 

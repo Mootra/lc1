@@ -112,6 +112,9 @@ void terrain_benchmark(Device const &device, GpuTexture const &white)
         visit("canopy", {6937, 0, -3637}, {6969, 30, -3605}, {6937, 2, -3637});
         visit("bank", {-18, 0, 36}, {-18, 1.65F, 36}, {-42, 7, 37});
         visit("return", continent.spawn(), {0, 1.65F, 32}, {-140, 53, 76});
+        visit("high-street", {0, 0, -12}, {-1, 2, -9}, {-5, 4, -37});
+        visit("southfield", {0, 0, 103}, {5, 3, 96}, {-21, 3, 120});
+        visit("mill", {-24, 0, 54}, {-40, 3, 57}, {-28, 2.6F, 47});
     }
     device.wait_idle();
 }

@@ -1228,6 +1228,7 @@ struct ContinentView::Stream {
     static constexpr int herd_size = 4;
     static constexpr std::array leg_length{0.48F, 0.79F, 0.58F};
     std::array<std::size_t, 3> herds{};
+    std::size_t herd_part_count = 0;
     std::size_t first_wing = 0;
     std::optional<std::size_t> wheel;
     float wheel_angle = 0;
@@ -1573,6 +1574,7 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
                 draws_.insert(draws_.end(), 4, parts[species * 3 + 2]);
             }
         }
+        stream_->herd_part_count = draws_.size() - stream_->herds.front();
     }
     if (models.wheel) {
         if (stream_)
@@ -1641,7 +1643,7 @@ void ContinentView::animate_wildlife(std::span<scene::Model *> placements, glm::
             }
         }
     }
-    for (auto *part : placements.subspan(state.herds.front()))
+    for (auto *part : placements.subspan(state.herds.front(), state.herd_part_count))
         part->state.visible = false;
     // Four neighbouring grazing grounds, with a continuous fade at the cell boundary.
     // Their positions and phases depend on geography, never on the frame rate.

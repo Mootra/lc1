@@ -381,6 +381,13 @@ int main(int argc, char **argv)
                         false,
                         BlockShape::Box,
                         1},
+                       {{-129, 0, 9},
+                        {-127, 9, 11},
+                        ContinentSurface::Stone,
+                        true,
+                        false,
+                        BlockShape::Box,
+                        2},
                        {{-0.5F, 0, 36},
                         {0.5F, 6, 37},
                         ContinentSurface::Wood,
@@ -395,17 +402,30 @@ int main(int argc, char **argv)
                         BlockShape::TreeCrown}},
             .locations = {},
             .roads = {},
-            .foundations = {{{{-81, 9}, {-79, 11}}, 0}},
+            .anchors = {{"MillWheel", {-128, 2, 10}}},
+            .foundations = {{{{-81, 9}, {-79, 11}}, 0},
+                            {{{-129, 9}, {-127, 11}}, 0, {"watchtower", 6, 3, 1}}},
         }};
         auto const start = Clock::now();
         std::array const fixture_lods{ForestLod{10.F, oak}, ForestLod{100.F, forest.back().model}};
-        ContinentView region{device, white, plain, plain.spawn(), fixture_lods};
+        auto buildings =
+            BuildingModels::load("runtime/presentation/buildings.yaml", plain, resources);
+        auto const *watchtower = buildings.buildings.at(2).asset;
+        auto const *wheel = buildings.wheel->asset;
+        ContinentView region{device,        white,        plain,
+                             plain.spawn(), fixture_lods, std::move(buildings)};
         scene::Scene local;
         std::vector<scene::Model *> fixed;
         for (auto const &draw : region.draw_items())
             fixed.push_back(local.add_model(draw));
         Terrain dug;
         region.stream(local, dug, fixed, plain.spawn());
+        region.animate_wildlife(fixed, plain.spawn(), .1F, 12);
+        tests::check(std::ranges::any_of(local.draws(),
+                                         [&](DrawItem const &draw) {
+                                             return draw.mesh == &wheel->meshes().front();
+                                         }),
+                     "animating wildlife preserves the waterwheel");
         std::cout << "32 km square initial stream ms="
                   << std::chrono::duration<double, std::milli>(Clock::now() - start).count()
                   << std::endl;
@@ -449,6 +469,14 @@ int main(int argc, char **argv)
                                                         hi.y + origin.y >= 9;
                                              }) == tower,
                          "streamed structures respect distance and foundation collapse");
+            // The second foundation straddles the X=-128 chunk boundary.
+            for (auto const &mesh : watchtower->meshes()) {
+                auto const instances = std::ranges::count_if(
+                    draws, [&](DrawItem const &draw) { return draw.mesh == &mesh; });
+                tests::check(
+                    instances == (tower ? 1 : 0),
+                    "one building model follows its foundation across unload and collapse");
+            }
         };
         auto const away = glm::vec3{-15980, 0, 15980};
         dug.edit(plain, {{0, 0, 32}, {0, 0, 32}, .75F, 5});
@@ -459,6 +487,7 @@ int main(int argc, char **argv)
         travel(plain.spawn(), true, true);
         travel(away, false, false);
         dug.edit(plain, {{-80, 0, 10}, {-80, -1, 10}, 1.5F, 10});
+        dug.edit(plain, {{-128, 0, 10}, {-128, -1, 10}, 1.5F, 10});
         dug.edit(plain, {{0, 0, 32}, {0, 0, 32}, .75F, 0, TerrainMaterial::Soil});
         travel(plain.spawn(), false, false);
     }
