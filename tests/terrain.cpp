@@ -48,6 +48,8 @@ void terrain_edits()
         check(before.sample(continent, {i, -16, 16}).density < 0, "previous snapshot unchanged");
     }
     check(t.edit(continent, tunnel).empty(), "repeat cut is idempotent");
+    auto const roof = WorldCollision{continent, {}, {}, &t}.ceiling_above({0, -4, 4}, 8, 0.75F);
+    check(roof && *roof > -4 && *roof < -2, "wide sweep finds the excavated roof across the seam");
     auto const cut = t;
     t.edit(continent, {{0, -5.25F, 4}, {0, -4, 4}, 0.6F, 0, TerrainMaterial::Soil});
     check(t.sample(continent, {0, -16, 16}).material == TerrainMaterial::Soil &&
@@ -222,6 +224,13 @@ void cave_traversal()
                       .hills = {{{240, -125}, 52, 16, glm::vec2{240, 190}, 7}},
                       .tunnels = {{{184, 2, 100}, {296, 2, 100}, 2.25F}}}};
     WorldCollision const collision{continent};
+    // A tall body can clear the ridge even when its entire footprint spans the tunnel.
+    check(collision.can_stand({240, 17, 100}, 18, 108), "clear above the ridge");
+    auto const summit = collision.support_below({240, 37, 100}, 42, 18);
+    check(summit && std::abs(summit->height - 16) < 0.001F,
+          "long downward sweep finds the ridge before the tunnel");
+    auto const roof = collision.ceiling_above({240, 2, 100}, 10, 1);
+    check(roof && *roof > 3 && *roof < 5, "wide sweep detects the tunnel ceiling");
     CharacterBody body;
     for (int k : {18, 50, 74}) {
         float const offset = 0.1F * k - 5;

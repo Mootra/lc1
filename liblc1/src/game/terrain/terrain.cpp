@@ -1,4 +1,5 @@
 #include "lc1/game/terrain/terrain.hpp"
+#include "density.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include <algorithm>
@@ -17,7 +18,8 @@ namespace {
 constexpr int side = Terrain::brick_cells;
 constexpr int count = side * side * side;
 constexpr int per_chunk = Terrain::chunk_cells / side;
-constexpr float band = 2 * Terrain::spacing;
+using density::band;
+using density::quantize;
 using Material = TerrainMaterial;
 
 struct DenseBrick {
@@ -56,11 +58,6 @@ glm::ivec3 unpack(int i, int n)
 glm::ivec3 coords(ChunkCoord c)
 {
     return {c.x, c.y, c.z};
-}
-
-std::int16_t quantize(float distance)
-{
-    return static_cast<std::int16_t>(std::round(std::clamp(distance / band, -1.F, 1.F) * 32767.F));
 }
 
 float rounded_cut(float field, float cavity, float width)

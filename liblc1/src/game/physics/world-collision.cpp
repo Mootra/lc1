@@ -1,5 +1,6 @@
 #include "lc1/game/physics/world-collision.hpp"
 
+#include "../terrain/surface.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/terrain/terrain.hpp"
 
@@ -69,10 +70,11 @@ struct TerrainHit {
     glm::vec3 normal;
 };
 
-std::optional<TerrainHit> terrain_sweep(Continent const &continent, Terrain const &terrain,
-                                        glm::vec3 start, glm::vec3 delta, glm::vec3 radius,
-                                        bool body = false)
+std::optional<TerrainHit> terrain_sweep(TerrainSurface const &surface, glm::vec3 start,
+                                        glm::vec3 delta, glm::vec3 radius, bool body = false)
 {
+    auto const &continent = surface.continent;
+    auto const &terrain = surface.terrain;
     auto low = glm::min(start, start + delta) - radius;
     auto high = glm::max(start, start + delta) + radius;
     // The unmodified half-space has an exact, constant-time box sweep.
@@ -137,8 +139,8 @@ std::optional<TerrainHit> terrain_sweep(Continent const &continent, Terrain cons
         float const scale = 1.F / static_cast<float>(pieces);
         for (int i = 0; i < pieces; ++i) {
             float const begin = static_cast<float>(i) * scale;
-            if (auto hit = terrain_sweep(continent, terrain, start + begin * delta, delta * scale,
-                                         radius, body)) {
+            if (auto hit =
+                    terrain_sweep(surface, start + begin * delta, delta * scale, radius, body)) {
                 hit->time = begin + scale * hit->time;
                 return hit;
             }
@@ -152,7 +154,7 @@ std::optional<TerrainHit> terrain_sweep(Continent const &continent, Terrain cons
     bool const vertical = radius.y == 0 && delta.x == 0 && delta.z == 0;
     bool const follow_center = vertical && delta.y < 0 && (!has_detail || radius.x == 0);
     std::optional<TerrainHit> best;
-    for (auto const &[a, b, c] : terrain.surface_cells(continent, first, last)) {
+    for (auto const &[a, b, c] : surface.cells(first, last)) {
         auto const normal = glm::cross(b - a, c - a);
         if (!body && glm::dot(normal, delta) > 0)
             continue;
@@ -295,7 +297,7 @@ std::optional<GroundSample> WorldCollision::terrain_below(glm::vec3 feet, float 
         travel = std::min(distance, std::max(0.F, feet.y - bottom + 1.F));
     }
     glm::vec3 const delta{0, -travel, 0};
-    auto const hit = terrain_sweep(*continent_, terrain_, feet, delta, {radius, 0, radius});
+    auto const hit = terrain_sweep({*continent_, terrain_}, feet, delta, {radius, 0, radius});
     if (!hit || hit->normal.y <= 0)
         return std::nullopt;
     return GroundSample{hit->height, hit->normal};
@@ -360,7 +362,7 @@ std::optional<float> WorldCollision::ceiling_above(glm::vec3 head, float max_dis
         throw Error("invalid ceiling query");
     std::optional<float> lowest;
     glm::vec3 const footprint{footprint_radius, 0, footprint_radius};
-    if (auto hit = terrain_sweep(*continent_, terrain_, head, {0, max_distance, 0}, footprint);
+    if (auto hit = terrain_sweep({*continent_, terrain_}, head, {0, max_distance, 0}, footprint);
         hit && hit->normal.y < 0)
         lowest = head.y + max_distance * hit->time;
     for (auto index : continent_->collision_candidates({head.x, head.z}, footprint_radius)) {
@@ -402,7 +404,7 @@ bool WorldCollision::can_stand(glm::vec3 feet, float half_width, float height) c
     bool blocked = false;
     glm::vec3 const center = feet + glm::vec3(0, height * 0.5F, 0);
     glm::vec3 const radius{half_width, height * 0.5F, half_width};
-    if (terrain_sweep(*continent_, terrain_, center, {}, radius * 0.999F, true))
+    if (terrain_sweep({*continent_, terrain_}, center, {}, radius * 0.999F, true))
         return false;
     if (terrain_.sample(*continent_, glm::ivec3(glm::round(center / Terrain::spacing))).density < 0)
         return false;
@@ -465,7 +467,7 @@ glm::vec3 WorldCollision::move(glm::vec3 feet, glm::vec2 displacement, float hal
         // when a grazing slide starts closer to a wall than the contact gap.
         glm::vec3 const radius{half_width, height * 0.5F * 0.999F, half_width};
         glm::vec3 const delta{remaining.x, 0, remaining.y};
-        if (auto hit = terrain_sweep(*continent_, terrain_, center, delta, radius, true);
+        if (auto hit = terrain_sweep({*continent_, terrain_}, center, delta, radius, true);
             hit && hit->time < contact.time) {
             glm::vec2 const horizontal{hit->normal.x, hit->normal.z};
             if (glm::length(horizontal) > 0)
@@ -555,7 +557,7 @@ float WorldCollision::camera_fraction(glm::vec3 from, glm::vec3 to, float radius
                             fraction = std::min(fraction, *hit);
                         return false;
                     });
-    if (auto hit = terrain_sweep(*continent_, terrain_, from, to - from, glm::vec3(radius)))
+    if (auto hit = terrain_sweep({*continent_, terrain_}, from, to - from, glm::vec3(radius)))
         fraction = std::min(fraction, hit->time);
     return fraction;
 }
@@ -565,7 +567,7 @@ std::optional<TerrainEdit> WorldCollision::shovel_stroke(glm::vec3 eye, glm::vec
 {
     // Give an oblique sweep a finite contact interval on triangle edges.
     constexpr float tip = 0.001F;
-    auto const hit = terrain_sweep(*continent_, terrain_, eye, reach, glm::vec3{tip});
+    auto const hit = terrain_sweep({*continent_, terrain_}, eye, reach, glm::vec3{tip});
     if (!hit || segment_blocked(eye, eye + reach * (hit->time * 0.999F), tip))
         return std::nullopt;
     auto const point = eye + reach * hit->time - hit->normal * tip;
@@ -588,7 +590,7 @@ bool WorldCollision::segment_blocked(glm::vec3 from, glm::vec3 to, float radius,
                                      std::uint32_t ignored_tree, std::uint32_t ignored_ore) const
 {
     // A target resting on the surface is visible up to the endpoint.
-    if (auto hit = terrain_sweep(*continent_, terrain_, from, to - from, glm::vec3(radius));
+    if (auto hit = terrain_sweep({*continent_, terrain_}, from, to - from, glm::vec3(radius));
         hit && hit->time < 1.F)
         return true;
     for (auto const &block : continent_->blocks())

@@ -194,6 +194,7 @@ void GameSimulation::run(std::stop_token stop)
         std::multimap<PlayerId, DropRequest> drops;
         std::vector<TerrainEdit> edits;
         std::map<PlayerId, CharacterId> transfers;
+        std::optional<Deadline> last_warning;
         while (!stop.stop_requested()) {
             std::uint64_t tick;
             {
@@ -223,6 +224,7 @@ void GameSimulation::run(std::stop_token stop)
                 transfers.clear();
                 transfers.swap(transfer_requests_);
             }
+            Deadline const started = std::chrono::steady_clock::now();
             for (auto const &[id, target] : transfers)
                 world_.transfer_control(id, target);
             for (auto const &edit : edits)
@@ -239,12 +241,30 @@ void GameSimulation::run(std::stop_token stop)
                 player.input_tick = slot.applied.tick;
             }
             auto published = std::make_shared<WorldSnapshot const>(std::move(state));
+            Deadline deadline;
+            std::chrono::duration<double> interval;
             {
                 std::lock_guard lock{mutex_};
                 previous_snapshot_ = std::move(snapshot_);
                 snapshot_ = std::move(published);
                 // Advance from the planned deadline, never from completion time.
-                next_tick_ += std::chrono::duration<double>{1.0 / (tick_rate * time_rate_)};
+                interval = std::chrono::duration<double>{1.0 / (tick_rate * time_rate_)};
+                next_tick_ += interval;
+                deadline = next_tick_;
+            }
+            Deadline const now = std::chrono::steady_clock::now();
+            auto const lag = now - deadline;
+            if (lag >= interval &&
+                (!last_warning || now - *last_warning >= std::chrono::seconds{1})) {
+                spdlog::warn(
+                    "[simulation] behind tick={} lag_ms={:.1f} update_ms={:.1f} budget_ms={:.1f}",
+                    tick, lag.count() * 1000, (now - started).count() * 1000,
+                    interval.count() * 1000);
+                last_warning = now;
+            }
+            else if (last_warning && now < deadline) {
+                spdlog::info("[simulation] caught up tick={}", tick);
+                last_warning.reset();
             }
             if (!requests.empty()) {
                 auto const saved = world_.snapshot();
