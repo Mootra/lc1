@@ -732,11 +732,19 @@ void roadside_details(Geometry &geometry, Continent const &continent, GroundBoun
     }
 }
 
-void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, GroundBounds chunk)
+void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, GroundBounds chunk,
+                  bool streamed)
 {
     // Use a broad grid across all natural ground and retain fine sampling by roads.
     auto emit = [&](glm::vec2 point, glm::vec2 cell, float random, float variation,
                     float edge_distance, int blade_count) {
+        // The same world-space fields drive coverage and colour across page boundaries.
+        float const meadow = ground_noise(point / 36.F, 4096);
+        float const patch = ground_noise(point / 2.6F + glm::vec2{91, 27}, 4096);
+        float const detail = ground_noise(point * 1.7F, 4096);
+        float const growth = glm::smoothstep(0.23F, 0.76F, 0.68F * patch + 0.32F * detail);
+        if (ground_noise(cell + glm::vec2{133, 311}, 4096) > 0.23F + 0.77F * growth)
+            return;
         auto const sample = decoration_ground(continent, point, 0.4F);
         if (!sample)
             return;
@@ -745,27 +753,45 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
         auto &tuft = grass[group];
         bool const edge = edge_distance < 0.65F;
         glm::vec3 const base{point.x, sample->height - 0.025F, point.y};
-        float const meadow = ground_noise(point / 36.F, 4096);
-        auto const leaf = glm::mix(glm::vec3{0.065F, 0.23F, 0.065F}, glm::vec3{0.44F, 0.46F, 0.10F},
-                                   0.7F * meadow + 0.3F * variation);
-        for (int blade = 0; blade < blade_count; ++blade) {
-            float const angle = (blade * 0.382F + random) * 2 * std::numbers::pi_v<float>;
-            glm::vec3 const across{std::cos(angle), 0, std::sin(angle)};
-            glm::vec3 const lean{-across.z, 0, across.x};
-            float const height =
-                (edge ? 0.08F : 0.20F) +
-                (edge ? 0.10F : 0.25F) *
-                    ground_noise(cell + glm::vec2{blade * 3.1F, blade * 7.7F}, 4096);
-            auto const root = base + across * ((blade - 3) * 0.04F);
-            auto const middle = root + glm::vec3{0, height * 0.55F, 0} + lean * 0.035F;
-            auto const tip = root + glm::vec3{0, height, 0} + lean * (height * 0.4F);
-            auto const color = leaf * (0.85F + height);
-            tuft.triangle(root - across * 0.025F, root + across * 0.025F, middle + across * 0.016F,
-                          color * 0.75F, true);
-            tuft.triangle(root - across * 0.025F, middle + across * 0.016F,
-                          middle - across * 0.016F, color * 0.85F, true);
-            tuft.triangle(middle - across * 0.016F, middle + across * 0.016F, tip, color, true);
-            if (blade == 0 && !edge && variation < 0.36F &&
+        float const dry = glm::smoothstep(
+            0.28F, 0.78F, 0.47F * meadow + 0.33F * (1.F - growth) + 0.20F * variation);
+        auto const leaf =
+            glm::mix(glm::vec3{0.115F, 0.255F, 0.046F}, glm::vec3{0.44F, 0.365F, 0.103F}, dry);
+        float const sweep = ground_noise(point / 4.F, 4096) * 2 * std::numbers::pi_v<float>;
+        glm::vec3 const drift{std::cos(sweep), 0, std::sin(sweep)};
+        int const count = 2 + static_cast<int>(blade_count * (0.35F + growth * 0.8F));
+        for (int blade = 0; blade < count; ++blade) {
+            auto const seed = cell + glm::vec2{blade * 3.1F, blade * 7.7F};
+            float const shape = ground_noise(seed + glm::vec2{63, 19}, 4096);
+            float const tone = ground_noise(seed + glm::vec2{17, 113}, 4096);
+            float const angle =
+                (blade * 0.382F + random + shape * 0.15F) * 2 * std::numbers::pi_v<float>;
+            glm::vec3 const radial{std::cos(angle), 0, std::sin(angle)};
+            glm::vec3 const across{-radial.z, 0, radial.x};
+            float const spread = std::sqrt((blade + 0.5F) / count);
+            float const height = (edge ? 0.16F : 0.21F + 0.25F * growth) * (0.62F + 0.55F * shape) *
+                                 (1.15F - 0.35F * spread);
+            auto root = base + radial * (spread * (0.08F + variation * 0.10F));
+            root.y -= glm::dot(root - base, sample->normal) / sample->normal.y;
+            auto const lean = radial * (0.14F + spread * 0.61F) + drift * 0.27F;
+            auto const middle = root + height * (glm::vec3{0, 0.60F, 0} + lean * 0.23F);
+            auto const tip = root + height * (glm::vec3{0, 1, 0} + lean);
+            auto const width = across * (0.012F + 0.012F * tone);
+            auto const color = leaf * (0.78F + 0.42F * tone);
+            auto const normal = glm::normalize(sample->normal + radial * 0.64F);
+            auto const first = static_cast<std::uint32_t>(tuft.vertices.size());
+            auto add = [&](glm::vec3 p, glm::vec3 tint) {
+                tuft.vertices.push_back({p - tuft.origin, normal, tint, {0, 0}});
+            };
+            add(root - width, color * 0.38F);
+            add(root + width, color * 0.38F);
+            add(middle + width * 0.64F, color);
+            add(middle - width * 0.64F, color);
+            add(tip, color * glm::vec3{1.95F, 1.66F, 1.20F});
+            // Both faces share upward foliage normals and the same continuous colour gradient.
+            for (auto i : {0U, 1U, 2U, 0U, 2U, 3U, 3U, 2U, 4U, 2U, 1U, 0U, 3U, 2U, 0U, 4U, 2U, 3U})
+                tuft.indices.push_back(first + i);
+            if (blade == 0 && !edge && variation < 0.17F &&
                 ground_noise(point / 3.F, 4096) > 0.59F) {
                 auto const petals = meadow < 0.45F ? glm::vec3{0.52F, 0.32F, 0.86F}
                                                    : glm::vec3{0.98F, 0.88F, 0.59F};
@@ -780,7 +806,7 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
         }
     };
 
-    constexpr float broad_spacing = 12.0F;
+    float const broad_spacing = streamed ? 1.65F : 12.F;
     for (int z = static_cast<int>(std::floor(chunk.min.y / broad_spacing));
          z < std::ceil(chunk.max.y / broad_spacing); ++z)
         for (int x = static_cast<int>(std::floor(chunk.min.x / broad_spacing));
@@ -789,7 +815,8 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
             float const random = ground_noise(cell, 4096);
             float const variation = ground_noise(cell + glm::vec2{71, 197}, 4096);
             glm::vec2 const point =
-                (cell + glm::vec2{0.15F + random * 0.7F, 0.15F + variation * 0.7F}) * broad_spacing;
+                (cell + glm::vec2{0.04F + random * 0.92F, 0.04F + variation * 0.92F}) *
+                broad_spacing;
             if (glm::any(glm::lessThan(point, chunk.min)) ||
                 glm::any(glm::greaterThanEqual(point, chunk.max)) ||
                 ground_noise(point / 4.0F, 4096) < 0.25F)
@@ -803,7 +830,7 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
             emit(point, cell, random, variation, edge_distance, 3);
         }
 
-    constexpr float spacing = 0.6F;
+    float const spacing = streamed ? 0.32F : 0.6F;
     constexpr float verge_width = 10.0F;
     std::set<std::pair<int, int>> cells;
     for (auto const &road : continent.roads()) {
@@ -825,7 +852,7 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
         float const random = ground_noise(cell, 4096);
         float const variation = ground_noise(cell + glm::vec2{71, 197}, 4096);
         glm::vec2 const point =
-            (cell + glm::vec2{0.15F + random * 0.7F, 0.15F + variation * 0.7F}) * spacing;
+            (cell + glm::vec2{0.04F + random * 0.92F, 0.04F + variation * 0.92F}) * spacing;
         if (glm::any(glm::lessThan(point, chunk.min)) ||
             glm::any(glm::greaterThanEqual(point, chunk.max)))
             continue;
@@ -1295,7 +1322,7 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
             mill_fields(groups[0], continent, chunk);
             roadside_details(groups[0], continent, chunk);
             if (!stream_)
-                ground_grass(grass, continent, chunk);
+                ground_grass(grass, continent, chunk, false);
             // Keep sparse plains coarse; isolate expensive paved and mountainous areas.
             bool const paved = std::ranges::any_of(continent.patches(), [&](auto const &patch) {
                 return glm::all(glm::greaterThan(patch.bounds.max, chunk.min)) &&
@@ -1712,7 +1739,7 @@ void ContinentView::stream(scene::Scene &scene, Terrain const &terrain,
                     std::array<Geometry, 8> grass{};
                     for (auto &group : grass)
                         group.origin = glm::vec3{0};
-                    ground_grass(grass, *continent, r.bounds);
+                    ground_grass(grass, *continent, r.bounds, true);
                     for (std::size_t i = 0; i < grass.size(); ++i)
                         if (!grass[i].vertices.empty())
                             page.grass[i] = mesh(grass[i]);
