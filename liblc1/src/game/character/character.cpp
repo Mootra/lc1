@@ -230,11 +230,12 @@ bool Character::accepts_ambient_requests() const
 }
 
 void Character::update(float delta_seconds, Continent const &continent, std::span<Tree const> trees,
-                       std::span<OreNode const> ores)
+                       std::span<OreNode const> ores, std::span<CharacterObstacle const> characters)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0)
         throw Error("invalid character update time");
     attack_sweep_.reset();
+    WorldCollision const collision{continent, trees, ores, terrain_, characters};
     // A newly fallen trunk can occupy a character's feet. Lift the body onto its
     // support surface before motion performs its strict starting-clearance check.
     if (!debug_flying()) {
@@ -260,8 +261,7 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
                 candidate.y < high.y && candidate.y + body.height > low.y)
                 candidate.y = high.y;
         }
-        if (candidate != position() && WorldCollision{continent, trees, ores, terrain_}.can_stand(
-                                           candidate, body.half_width, body.height))
+        if (candidate != position() && collision.can_stand(candidate, body.half_width, body.height))
             transform_.position = candidate;
     }
     auto const from = position();
@@ -270,6 +270,9 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
     reaction_time_ = std::min(reaction_limit(), reaction_time_ + delta_seconds);
     auto intent = !blocked && controller_ ? controller_->decide(delta_seconds) : CharacterIntent{};
     if (!debug_flying()) {
+        if (!characters.empty() && intent.move != glm::vec2{} &&
+            companion_order() == CompanionOrder::Follow)
+            ai_controller()->steer_follow(intent, collision);
         auto const inward = glm::dot(intent.move, blocked_approach_);
         if (inward > 0)
             intent.move -= blocked_approach_ * inward;
@@ -292,8 +295,8 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
             std::clamp(prone_amount_ + (prone_ ? 1 : -1) * delta_seconds / settings_.prone_seconds,
                        0.0F, 1.0F);
         auto const body = crouched_body(standing_body(), next, next_prone);
-        if (body.height <= height() || WorldCollision{continent, trees, ores, terrain_}.can_stand(
-                                           position(), body.half_width, body.height)) {
+        if (body.height <= height() ||
+            collision.can_stand(position(), body.half_width, body.height)) {
             crouch_amount_ = next;
             prone_amount_ = next_prone;
         }
@@ -301,7 +304,7 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
     if (sequence != attack_sequence_)
         from_yaw = body_yaw();
     if (timed_motion_ && !debug_flying())
-        update_animation_motion(delta_seconds, continent, intent, trees, ores);
+        update_animation_motion(delta_seconds, collision, intent);
     else {
         bool const sprint =
             intent.sprint && (debug_flying() || (crouch_amount_ == 0 && prone_amount_ == 0));
@@ -317,8 +320,7 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
             velocity *= glm::mix(glm::mix(1.0F, settings_.crouch_speed_scale, crouch_amount_),
                                  settings_.prone_speed_scale, prone_amount_);
         }
-        motion_.update(delta_seconds, WorldCollision{continent, trees, ores, terrain_},
-                       collision_body(), transform_.position, velocity);
+        motion_.update(delta_seconds, collision, collision_body(), transform_.position, velocity);
         auto const displacement = position() - from;
         moving_ = glm::length(glm::vec2{displacement.x, displacement.z}) > 0.0001F;
     }
@@ -889,6 +891,11 @@ std::span<CharacterId const> Character::resolve_attack(std::span<Character *cons
             }
         }
         for (auto *target : targets) {
+            // A commanded spear thrust passes between allied shields.
+            if (weapon && weapon->definition().keyid() == game::spear.keyid &&
+                attack_direction_ == AttackDirection::Thrust && party_ &&
+                target->party() == party_ && ai_controller() && ai_controller()->engaged())
+                continue;
             if (target == this || target->dead() ||
                 std::ranges::contains(attack_victims_, target->id()))
                 continue;
@@ -900,6 +907,8 @@ std::span<CharacterId const> Character::resolve_attack(std::span<Character *cons
             if (!hit || collision.segment_blocked(origin, glm::mix(origin, tip, *hit), radius))
                 continue;
             attack_victims_.push_back(target->id());
+            if (target->blocks_with_shield(position()))
+                continue;
             auto damage = attack_property_.attack;
             if (duel_opponent == target->id())
                 damage = std::min(damage, std::max(0.F, target->health() - 1.F));
@@ -937,6 +946,18 @@ CharacterLevel Character::level() const
 std::map<EquipmentType, Equipment *> const &Character::equipment() const
 {
     return equipment_;
+}
+
+bool Character::blocks_with_shield(glm::vec3 source) const
+{
+    if (!equipment_.contains(EquipmentType::Shield) || dead() || reacting_to_hit() ||
+        attack_progress() < 1)
+        return false;
+    auto const *ai = ai_controller();
+    auto delta = source - position();
+    delta.y = 0;
+    return glm::dot(body_heading(), delta) >
+           glm::length(delta) * (ai && ai->guarding() ? .42F : .78F);
 }
 
 Weapon *Character::main_hand() const

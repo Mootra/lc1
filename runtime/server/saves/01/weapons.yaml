@@ -103,3 +103,14 @@
     material:
       metallic: 0.3
       roughness: 0.6
+- keyid: 1010
+  name: spear
+  attack: 9
+  range: 2.45
+  model: {path: "builtin:spear"}
+- keyid: 1004
+  name: bow
+  action: RangedAttack
+  attack: 7
+  range: 24
+  model: {path: "builtin:bow"}

@@ -146,7 +146,7 @@ inventory:
 hud:
   runtime: "窗口尺寸：{0}×{1}\n帧率：{2:.1f}\n光照：{3}\n曝光：{4:.2f}\nX {5:.2f}  Y {6:.2f}  Z {7:.2f}"
   window: "lc1 · {0} · {1} · 光照：{2} · 曝光：{3:.2f}"
-  party: "队伍：{0} 名同伴"
+  party: "队伍：{0} 名同伴  |  G 指挥"
   owed: "拖欠{0} {1} 枚莫那塔{2}"
   leaving: "（下次发薪日将离队）"
   flight: "飞行 · 空格上升 · Ctrl 下降 · P 退出"
@@ -262,3 +262,27 @@ music:
   refresh: "刷新"
   empty: "（未选择目录）"
   directory: "[目录] {0}"
+
+formation:
+  title: 军队指挥
+  all: 全军
+  assign: 编入选定队伍
+  disband: 恢复自由跟随
+  selected: '已选 {} 人'
+  commander: 任命指挥官
+  release: 解除任命
+  leader_only: 只有队长可以下令
+  drag: '左键框选队员，右键移动，向右拖出阵线。右键点击敌人冲锋。'
+  empty: '先选择 1–9 队，勾选成员并编入队伍。'
+  stats: '{} 队 · {} 人  |  士气 {:.0f}%  训练 {:.0f}%'
+  route: 溃退中
+  columns: 每排人数（0 自动）
+  interval: 间距
+  fire: 自由射击
+  kneel: 前排蹲下
+  roster: 队员
+  close: '结束指挥 [G]'
+  tabs: ['行军 F1','阵型 F3','战斗 F5','射击 F7','间距 F8']
+  shapes: [纵队,横队,散兵阵,楔形阵,盾墙,方阵,圆阵]
+  orders: [跟随,移动,驻守,推进,冲锋,接敌,撤退,集结,训练]
+  face: 面向镜头前方

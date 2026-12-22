@@ -91,6 +91,13 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     bool const keyboard_enabled = controls_enabled && !imgui_io.WantCaptureKeyboard;
     bool const mouse_enabled = controls_enabled && !imgui_io.WantCaptureMouse;
 
+    if (controls_enabled && !imgui_io.WantTextInput &&
+        input_router_.pressed(GameAction::CommandMode))
+        ui_.set_commanding(!ui_.commanding());
+    if (ui_.commanding() &&
+        (!controls_enabled ||
+         previous_character != snapshot_.players.at(connection_.player_id()).character_id))
+        ui_.set_commanding(false);
     player_view_.update_view_mode(
         {
             .toggle_view = keyboard_enabled && input_router_.pressed(GameAction::ToggleCameraView),
@@ -104,7 +111,8 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     if (keyboard_enabled && input_router_.pressed(GameAction::ToggleCrouch))
         crouch_toggled_ = !crouch_toggled_;
 
-    player_view_.prepare_input(input_state.cursor_delta(), keyboard_enabled, mouse_enabled);
+    player_view_.prepare_input(input_state.cursor_delta(), keyboard_enabled,
+                               mouse_enabled && !ui_.commanding());
     auto controls =
         PlayerCharacterController::read_input(input_router_, player_view_.character_input());
     controls.crouch |= crouch_toggled_;
@@ -175,7 +183,8 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         ui_.open_load();
     }
 
-    auto const ui_actions = ui_.update({
+    auto const current_save = slot_name(save_directory_);
+    GameUiContext const context{
         .world = snapshot_,
         .player_id = connection_.player_id(),
         .presentation = world_presentation_,
@@ -183,12 +192,13 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         .window = *window_,
         .music = music_,
         .saves = saves_,
-        .current_save = slot_name(save_directory_),
+        .current_save = current_save,
         .debug_flight_speed = debug_flight_speed_,
         .clouds = clouds_,
         .fog = &world_presentation_.fog_settings(),
         .character_preview_texture = character_preview_texture,
-    });
+    };
+    auto const ui_actions = ui_.update(context);
     if (ui_actions.terrain_edit)
         simulation_->edit_terrain(*ui_actions.terrain_edit);
     if (ui_actions.debug_flight_speed)
@@ -196,6 +206,12 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
     controls.debug_flight_speed = debug_flight_speed_;
     controls.proportions = ui_actions.proportions;
     controls.social = ui_actions.social;
+    if (ui_.commanding()) {
+        controls.response_index = -1;
+        controls.interact = false;
+        ui_.command_panel(context, simulation_->continent(), input_router_, input_state.cursor(),
+                          controls, keyboard_enabled, mouse_enabled);
+    }
     connection_.submit(std::move(controls), ui_actions.equipment, ui_actions.drop);
     if (ui_actions.control_target)
         connection_.transfer_control(*ui_actions.control_target);
@@ -340,7 +356,7 @@ GameUi const &GameSession::ui() const
 
 bool GameSession::should_captures_cursor() const
 {
-    return ui_.gameplay_enabled() && !player_view_.oblique();
+    return ui_.gameplay_enabled() && !ui_.commanding() && !player_view_.oblique();
 }
 
 } // namespace lc1

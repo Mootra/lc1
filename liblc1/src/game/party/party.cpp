@@ -33,6 +33,16 @@ void Party::restore_roster(Character *leader, std::vector<Character *> members,
     roster_restored_ = true;
 }
 
+void Party::remove_from_formation(CharacterId member)
+{
+    for (auto &group : formations_) {
+        std::erase(group.members, member.value);
+        if (group.commander == member.value)
+            group.commander = 0;
+    }
+    std::erase_if(formations_, [](auto const &group) { return group.members.empty(); });
+}
+
 void Party::change_leader(CharacterLookup const &characters, std::optional<CharacterId> leader)
 {
     if (!roster_restored_)
@@ -46,6 +56,7 @@ void Party::change_leader(CharacterLookup const &characters, std::optional<Chara
         members_.push_back(*leader_);
     if (leader) {
         std::erase(members_, *leader);
+        remove_from_formation(*leader);
         std::erase_if(contracts_, [&](auto const &c) { return c.member == leader->value; });
         // A leader cannot keep a companion order targeting itself.
         auto &character = characters(*leader);
@@ -54,12 +65,14 @@ void Party::change_leader(CharacterLookup const &characters, std::optional<Chara
     }
     auto const previous = leader_;
     leader_ = leader;
-    if (!leader_)
+    if (!leader_) {
+        formations_.clear();
         for (auto id : members_) {
             auto &member = characters(id);
             if (member.companion_order() != CompanionOrder::None)
                 member.ai_controller()->set_order(CompanionOrder::None);
         }
+    }
     spdlog::info("[party] id={} leader changed from={} to={}", keyid_,
                  previous ? previous->value : 0, leader_ ? leader_->value : 0);
 }
@@ -92,6 +105,7 @@ void Party::command(Character const &commander, Character &member, CompanionOrde
         (order != CompanionOrder::Follow && order != CompanionOrder::Wait))
         throw Error("character {} cannot command character {} in party {}", commander.id().value,
                     member.id().value, keyid_);
+    remove_from_formation(member.id());
     auto const previous = member.companion_order();
     member.ai_controller()->set_order(order);
     if (previous != order)
@@ -151,6 +165,7 @@ void Party::update_service(double hours, CharacterLookup const &characters,
         auto &home = parties.at(c.home_party);
         home.members_.push_back(id);
         std::erase(members_, id);
+        remove_from_formation(id);
         member.party_ = &home;
         if (auto *ai = member.ai_controller())
             ai->resume_behavior();
@@ -191,8 +206,10 @@ void Party::recruit(Character &recruiter, Character &candidate)
         }
     }
     members_.push_back(candidate.id());
-    if (source != this)
+    if (source != this) {
+        source->remove_from_formation(candidate.id());
         std::erase(source->members_, candidate.id());
+    }
     std::erase(source->captives_, candidate.id());
     candidate.party_ = this;
     // AI recruits follow the new leader; human recruits keep their input controller.

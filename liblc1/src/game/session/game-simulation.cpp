@@ -115,6 +115,9 @@ InputStamp GameSimulation::submit(PlayerId id, PlayerControls input,
         input.release_attack |= previous.release_attack;
         input.nod |= previous.nod;
         input.interact |= previous.interact;
+        input.formation_orders.insert(input.formation_orders.begin(),
+                                      previous.formation_orders.begin(),
+                                      previous.formation_orders.end());
         if (!input.social)
             input.social = previous.social;
         if (!input.proportions)

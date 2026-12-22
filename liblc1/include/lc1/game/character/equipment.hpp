@@ -9,6 +9,7 @@ enum class EquipmentType : std::uint8_t {
     Head,
     Body,
     Foot,
+    Shield,
 };
 
 std::string_view to_string(EquipmentType type);

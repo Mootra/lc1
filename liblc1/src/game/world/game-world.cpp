@@ -135,6 +135,8 @@ void GameWorld::load(Save const &save)
             party->command(this->character(*party->leader()), *character, state.companion_order);
         }
     }
+    for (auto const &[id, record] : save.parties())
+        parties_.at(id).formations_ = record.formations.value();
     spdlog::info("[world] ready continent={} characters={} players={} controllers={} elapsed_ms={}",
                  continent_.identity().id, characters_.size(), players_.size(), controllers_.size(),
                  std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -315,6 +317,7 @@ bool GameWorld::remove_npc(CharacterId id)
             ai->forget_action_target(npc);
     std::erase_if(controllers_,
                   [&](auto const &controller) { return controller.get() == npc.controller(); });
+    party.remove_from_formation(id);
     std::erase_if(party.contracts_, [id](auto const &c) { return c.member == id.value; });
     std::erase(party.members_, id);
     std::erase(party.captives_, id);
@@ -596,15 +599,35 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
     for (auto &[id, player] : players_)
         if (auto command = std::exchange(player.controls.social, std::nullopt))
             apply_social(*player.character, *command);
+    for (auto &[id, player] : players_) {
+        for (auto const &request : player.controls.formation_orders)
+            issue_formation(*player.character, request);
+        player.controls.formation_orders.clear();
+    }
     update_combat(delta_seconds);
+    update_formations(delta_seconds);
     // Leaders move before followers, with stable keyid order inside each phase. The player
     // participates in the first phase, so its intent is applied before followers decide.
-    for (auto *character : character_roster_)
-        if (character->companion_order() != CompanionOrder::Follow)
-            character->update(delta_seconds, continent_, trees_, ore_nodes_);
-    for (auto *character : character_roster_)
-        if (character->companion_order() == CompanionOrder::Follow)
-            character->update(delta_seconds, continent_, trees_, ore_nodes_);
+    auto obstacle = [](Character const &actor) {
+        auto body = actor.collision_body();
+        return CharacterObstacle{actor.position(), body.half_width,
+                                 actor.dead() || actor.debug_flying() ? 0.F : body.height};
+    };
+    std::vector<CharacterObstacle> bodies;
+    bodies.reserve(character_roster_.size());
+    for (auto *actor : character_roster_)
+        bodies.push_back(obstacle(*actor));
+    for (bool following : {false, true}) {
+        for (std::size_t i = 0; i < character_roster_.size(); ++i) {
+            auto &actor = *character_roster_[i];
+            if ((actor.companion_order() == CompanionOrder::Follow) != following)
+                continue;
+            // Exclude self and publish each resolved position before the next sweep.
+            bodies[i].height = 0;
+            actor.update(delta_seconds, continent_, trees_, ore_nodes_, bodies);
+            bodies[i] = obstacle(actor);
+        }
+    }
 
     for (auto &tree : trees_)
         if (tree.instance.cuts == tree.definition.cuts_required)
@@ -978,6 +1001,7 @@ bool GameWorld::transfer_control(PlayerId id, CharacterId target)
     auto const previous = player.character->id();
     auto *controller = player.character->controller();
     player.character->set_controller(nullptr);
+    next->party()->remove_from_formation(next->id());
     next->set_controller(controller);
     player.character = next;
     player.controls = {};

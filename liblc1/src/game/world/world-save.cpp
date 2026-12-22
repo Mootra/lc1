@@ -60,7 +60,8 @@ SerializedParty serialize_party(Party const &party)
                            .leader = party.leader() ? party.leader()->value : 0,
                            .members = {},
                            .captives = {},
-                           .contracts = party.contracts()};
+                           .contracts = party.contracts(),
+                           .formations = party.formations()};
     for (auto member : party.members())
         record.members.push_back(member.value);
     for (auto captive : party.captives())

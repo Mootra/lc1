@@ -50,6 +50,7 @@ class CharacterPresentation {
 
         TorchEmitter torch{};
         scene::Model *helmet = nullptr;
+        scene::Model *shield = nullptr;
         std::optional<std::size_t> head_mount;
         std::optional<std::size_t> eyes_mount;
         glm::mat4 eyes_offset{1};

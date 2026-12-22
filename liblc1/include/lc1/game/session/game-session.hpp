@@ -66,7 +66,6 @@ class GameSession {
     void request_save(std::string_view name);
     void refresh_saves();
     void update_title();
-
     bool should_captures_cursor() const;
 
     Window *window_;        // Required non-null borrow; Application's Window outlives this.

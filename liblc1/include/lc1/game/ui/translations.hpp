@@ -270,7 +270,17 @@ struct MusicText {
     std::string directory;
 };
 
+struct FormationText {
+    std::string title, all, assign, disband, selected, commander, release, leader_only, drag, empty,
+        stats, route, columns, interval, fire, kneel, roster, close;
+    std::array<std::string, 5> tabs;
+    std::array<std::string, 7> shapes;
+    std::array<std::string, 9> orders;
+    std::string face;
+};
+
 struct Translations {
+    FormationText formation;
     MenuText menu;
     SettingsText settings;
     SaveText save;

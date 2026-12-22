@@ -123,6 +123,8 @@ class GameWorld {
     void build_world(Save const &save);
     void link_party_members(Save const &save);
     void refresh_character_roster();
+    void issue_formation(Character &leader, FormationRequest const &request);
+    void update_formations(float delta_seconds);
     void update_combat(float delta_seconds);
     Character *character_by_id(std::uint32_t keyid, std::string_view what) const;
     Character *find_interaction_target(Character &actor, std::span<Character *const> nearby) const;

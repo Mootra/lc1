@@ -7,6 +7,13 @@
 
 namespace lc1 {
 
+// Upright cylinder used only for horizontal character movement.
+struct CharacterObstacle {
+    glm::vec3 feet;
+    float radius;
+    float height;
+};
+
 // First intersection fraction in [0, 1], including an origin inside the box.
 std::optional<float> segment_box_fraction(glm::vec3 from, glm::vec3 to, glm::vec3 min,
                                           glm::vec3 max);
@@ -16,7 +23,8 @@ std::optional<float> segment_box_fraction(glm::vec3 from, glm::vec3 to, glm::vec
 class WorldCollision {
   public:
     explicit WorldCollision(Continent const &continent, std::span<Tree const> trees = {},
-                            std::span<OreNode const> ores = {}, Terrain const *terrain = nullptr);
+                            std::span<OreNode const> ores = {}, Terrain const *terrain = nullptr,
+                            std::span<CharacterObstacle const> characters = {});
     WorldCollision(Continent &&) = delete;
     WorldCollision(Continent const &&) = delete;
 
@@ -52,6 +60,7 @@ class WorldCollision {
 
   private:
     Continent const *continent_;
+    std::span<CharacterObstacle const> characters_; // Borrowed for this movement only.
     Terrain terrain_; // Shared immutable snapshot for the duration of this query.
     std::span<OreNode const> ores_;
     std::span<Tree const> trees_; // Borrowed for the collision query. Trees outlive this view.

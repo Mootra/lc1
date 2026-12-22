@@ -256,6 +256,17 @@ void item_icon(game::ResourceDefinition const &resource, ImVec2 origin, float si
             line(x, 0.31F, x + 0.18F, 0.31F, gold);
         }
         break;
+    case 9: {
+        std::array points{p(.2F, .18F), p(.8F, .18F), p(.76F, .62F), p(.5F, .86F), p(.24F, .62F)};
+        draw->AddConvexPolyFilled(points.data(), points.size(), steel);
+        line(.5F, .2F, .5F, .78F, gold, .05F);
+        line(.23F, .38F, .77F, .38F, gold, .05F);
+        break;
+    }
+    case 1010:
+        line(.15F, .85F, .74F, .26F, leather, .055F);
+        draw->AddTriangleFilled(p(.89F, .11F), p(.57F, .28F), p(.72F, .43F), steel);
+        break;
     case 1004:
         draw->PathArcTo(p(0.28F, 0.5F), size * 0.34F, -1.3F, 1.3F);
         draw->PathStroke(leather, 0, size * 0.055F);
@@ -574,7 +585,9 @@ void equipment_details(PanelText const &labels, CharacterSnapshot const &person,
             std::max(160.0F * scale,
                      ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 2);
         std::array const slot_names{labels.inventory.head.c_str(), labels.inventory.body.c_str(),
-                                    labels.inventory.feet.c_str(), labels.inventory.hand.c_str()};
+                                    labels.inventory.feet.c_str(),
+                                    labels.messages.item_name(game::shield.keyid).c_str(),
+                                    labels.inventory.hand.c_str()};
         float const slot_height = 58.0F * scale;
         // Draw slots first so a click updates both detail cards in the same frame.
         auto const start = ImGui::GetCursorPos();
@@ -612,16 +625,17 @@ void equipment_details(PanelText const &labels, CharacterSnapshot const &person,
         }
         ImGui::EndChild();
         ImGui::SetCursorPos(start);
-        constexpr std::array types{EquipmentType::Head, EquipmentType::Body, EquipmentType::Foot};
+        constexpr std::array types{EquipmentType::Head, EquipmentType::Body, EquipmentType::Foot,
+                                   EquipmentType::Shield};
         auto const worn_armor = [&](EquipmentType type) -> game::ResourceDefinition const * {
             auto const found = person.equipment.find(type);
             return found == person.equipment.end() ? nullptr : game::find_resource(found->second);
         };
         auto const *main_hand = person.main_hand ? game::find_resource(*person.main_hand) : nullptr;
         game::ResourceDefinition const *current = nullptr;
-        if (slot == 3)
+        if (slot == 4)
             current = main_hand;
-        else if (slot >= 0 && slot < 3)
+        else if (slot >= 0 && slot < 4)
             current = worn_armor(types[slot]);
         if (ImGui::BeginChild("Item cards", {cards_width, content_height})) {
             float const card_height =
@@ -632,7 +646,7 @@ void equipment_details(PanelText const &labels, CharacterSnapshot const &person,
                         accent, "%s",
                         format_text(labels.inventory.current, slot_names[slot]).c_str());
                     ImGui::TextUnformatted(labels.messages.item_name(current->keyid).c_str());
-                    if (slot < 3) {
+                    if (slot < 4) {
                         show_text(
                             labels.character.armor,
                             info.world.definitions->equipments.at(current->keyid).property().armor);
@@ -671,7 +685,7 @@ void equipment_details(PanelText const &labels, CharacterSnapshot const &person,
                         show_text(labels.character.armor, armor->second.property().armor);
                     }
                     if (weapon != info.world.definitions->weapons.end()) {
-                        show_text(labels.inventory.slot, slot_names[3]);
+                        show_text(labels.inventory.slot, slot_names[4]);
                         if (weapon->second.action() == WeaponAction::DigTerrain)
                             ImGui::TextWrapped("%s", labels.inventory.dig.c_str());
                         else if (weapon->second.action() == WeaponAction::ToggleLight)
@@ -842,6 +856,7 @@ std::u32string hud_codepoints()
     for (auto language : {Language::English, Language::SimplifiedChinese}) {
         if (auto ui = read_ui(language)) {
             rfl::to_view(ui->hud).apply(append);
+            rfl::to_view(ui->formation).apply(append);
             rfl::to_view(ui->save).apply(append);
         }
     }
@@ -1469,7 +1484,7 @@ void GameUi::player_info(GameUiContext const &info, GameUiActions &actions)
                 selected_slot_ = static_cast<int>(found->second.type());
             else if (auto const found = info.world.definitions->weapons.find(resource->keyid);
                      found != info.world.definitions->weapons.end())
-                selected_slot_ = 3;
+                selected_slot_ = 4;
             if (selected_slot_ >= 0)
                 slot_target_ = static_cast<float>(selected_slot_);
         }

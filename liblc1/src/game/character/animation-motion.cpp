@@ -106,9 +106,8 @@ std::optional<TimedCharacterAnimation> Character::timed_animation() const
     return result;
 }
 
-void Character::update_animation_motion(float delta_seconds, Continent const &continent,
-                                        CharacterIntent const &intent, std::span<Tree const> trees,
-                                        std::span<OreNode const> ores)
+void Character::update_animation_motion(float delta_seconds, WorldCollision const &collision,
+                                        CharacterIntent const &intent)
 {
     auto &animation = *timed_motion_;
     auto const &profile = *animation_motion_;
@@ -116,7 +115,6 @@ void Character::update_animation_motion(float delta_seconds, Continent const &co
         animation = {profile[clip].duration > 0 ? clip : fallback};
         animation_turn_start_ = body_yaw();
     };
-    WorldCollision const collision{continent, trees, ores, terrain_};
     auto const body = collision_body();
     auto const before = position();
     running_ = false;

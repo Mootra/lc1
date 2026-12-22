@@ -84,6 +84,21 @@ class GameUi {
 
     void toggle_player_info();
 
+    bool commanding() const { return commanding_; }
+
+    void set_commanding(bool enabled)
+    {
+        commanding_ = enabled;
+        selection_start_.reset();
+        line_start_.reset();
+        selected_soldiers_.clear();
+        group_ = 0;
+    }
+
+    void command_panel(GameUiContext const &info, Continent const &continent,
+                       GameInputRouter const &router, glm::vec2 cursor, PlayerControls &controls,
+                       bool keyboard, bool mouse);
+
     // Esc: opens the debug panel and menu over the running game, and closes them again.
     // While they are open gameplay input stops and the cursor is released in every view
     // mode, because gameplay_enabled() is false.
@@ -104,6 +119,12 @@ class GameUi {
                                               FrameExtent extent) const;
 
   private:
+    bool commanding_ = false;
+    unsigned group_ = 0;
+    std::vector<std::uint32_t> selected_soldiers_;
+    std::optional<glm::vec2> selection_start_, line_start_;
+    int command_page_ = 0;
+
     void player_info(GameUiContext const &info, GameUiActions &actions);
     void load_language(Language language);
     void persist_settings() const;

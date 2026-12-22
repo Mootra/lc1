@@ -352,6 +352,23 @@ scene::ModelDefinition::Source make_inventory_model(std::string_view name)
         box({-0.06F, 0.51F, -0.055F}, {0.06F, 0.68F, 0.055F}, {0.3F, 0.32F, 0.34F});
         box({-0.035F, 0.46F, -0.24F}, {0.035F, 0.73F, -0.055F}, {0.55F, 0.58F, 0.6F});
     }
+    else if (name == "spear") {
+        box({-.024F, -.55F, -.024F}, {.024F, 1.48F, .024F}, {.32F, .16F, .06F});
+        for (int i = 0; i < 8; ++i) {
+            float w = .064F - .007F * i;
+            box({-w, 1.45F + .04F * i, -.014F}, {w, 1.49F + .04F * i, .014F}, {.64F, .68F, .71F});
+        }
+    }
+    else if (name == "shield") {
+        for (int i = 0; i < 9; ++i) {
+            float x = (i - 4) * .092F;
+            box({x - .045F, -.53F + std::abs(x) * .63F, -.03F}, {x + .045F, .52F, .03F},
+                i % 2 ? glm::vec3{.14F, .21F, .29F} : glm::vec3{.19F, .28F, .37F});
+        }
+        for (float y : {-.24F, .36F})
+            box({-.417F, y, -.045F}, {.417F, y + .05F, .045F}, {.62F, .45F, .19F});
+        box({-.085F, -.085F, -.09F}, {.085F, .085F, .04F}, {.7F, .57F, .33F});
+    }
     else if (name == "bow") {
         for (int i = 0; i < 16; ++i) {
             float const angle = -1.3F + (static_cast<float>(i) + 0.5F) * 2.6F / 16;

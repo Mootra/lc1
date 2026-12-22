@@ -1,4 +1,5 @@
 #include "game-world/fixture.hpp"
+#include "lc1/game/physics/world-collision.hpp"
 #include "lc1/game/player/player-view.hpp"
 #include "lc1/game/resources/catalog.hpp"
 #include "lc1/game/world/world-snapshot.hpp"
@@ -9,6 +10,106 @@
 #include <utility>
 
 namespace tests {
+void follow_detour()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    for (auto &record : data.characters) {
+        if (record.keyid == 1 || record.keyid >= 100024) {
+            record.x = 0;
+            record.z = record.keyid == 1        ? 42.F
+                       : record.keyid == 100024 ? 47.F
+                                                : 49.F + float(record.keyid - 100025) * 1.5F;
+            record.body_yaw = 0;
+        }
+    }
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
+    auto &leader = world.player(PlayerId{1});
+    auto &blocker = world.character(CharacterId{100024});
+    auto const start = blocker.position();
+    auto *party = leader.party();
+    auto &first = world.character(CharacterId{100025});
+    party->recruit(leader, first);
+    auto advance = [&](int frames) {
+        for (int i = 0; i < frames; ++i) {
+            world.update(1.F / 60, {});
+            for (auto id : party->members()) {
+                auto const &member = world.character(id);
+                for (auto other : party->members()) {
+                    if (other <= id)
+                        continue;
+                    auto const &peer = world.character(other);
+                    check(glm::distance(member.position(), peer.position()) + .001F >=
+                              member.half_width() + peer.half_width(),
+                          "following teammates cannot pass through one another");
+                }
+                check(glm::distance(member.position(), blocker.position()) + .001F >=
+                          member.half_width() + blocker.half_width(),
+                      "followers never cross through the blocker");
+            }
+        }
+    };
+    advance(105);
+    check(first.position().z < start.z && glm::distance(first.position(), leader.position()) < 2.1F,
+          "a follower sidesteps a stationary character and reaches the leader");
+    for (unsigned id : {100026, 100027, 100028})
+        party->recruit(leader, world.character(CharacterId{id}));
+    advance(240);
+    for (unsigned id : {100025, 100026, 100027, 100028}) {
+        auto &follower = world.character(CharacterId{id});
+        check(glm::distance(follower.position(), leader.position()) < 2.1F,
+              "rear followers pass their teammates and reach the leader");
+    }
+    auto &last = world.character(CharacterId{100028});
+    auto const settled = last.position();
+    leader.set_body_yaw(90);
+    advance(30);
+    check(glm::distance(last.position(), settled) < .01F,
+          "turning in place does not reposition settled followers");
+}
+
+void character_contacts()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    for (auto &record : data.characters) {
+        if (record.keyid == 1 || record.keyid == 100024) {
+            record.x = 0;
+            record.z = record.keyid == 1 ? 46 : 44;
+        }
+    }
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
+    auto &actor = world.player(PlayerId{1});
+    auto &npc = world.character(CharacterId{100024});
+    auto const start = npc.position();
+    TestInteraction forward{.player_intent = {.move = {0, -1}, .sprint = true}};
+    update_world(world, .6F, forward);
+    auto const distance = actor.position().z - start.z;
+    check(npc.position() == start && distance >= actor.half_width() + npc.half_width() &&
+              distance < actor.half_width() + npc.half_width() + .01F,
+          "sprinting into a stationary NPC stops at the combined radii");
+    update_world(world, .1F, {.player_intent = {.move = {1, -1}}});
+    check(actor.position().x > .1F && glm::distance(actor.position(), npc.position()) >=
+                                          actor.half_width() + npc.half_width(),
+          "diagonal input slides around an NPC");
+    npc.take_damage(npc.max_health());
+    update_world(world, .4F, forward);
+    check(actor.position().z < start.z, "a fallen NPC does not block movement");
+    std::array obstacles{CharacterObstacle{start, .5F, 1.8F}};
+    WorldCollision collision{world.continent(), {}, {}, nullptr, obstacles};
+    auto hit = collision.move(start + glm::vec3{0, 0, 2}, {0, -5}, .3F, 1.8F);
+    check(std::abs(hit.z - start.z - .8F) < .002F,
+          "a single long sweep cannot tunnel through a wide character");
+    auto above = collision.move(start + glm::vec3{0, 2, 2}, {0, -5}, .3F, 1.8F);
+    check(above.z < start.z, "disjoint vertical spans pass freely");
+    auto away = collision.move(start + glm::vec3{0, 0, .2F}, {0, 1}, .3F, 1.8F);
+    check(away.z > start.z + 1, "overlapping spawn positions can separate");
+}
+
 void movement_during_npc_dialog()
 {
     using namespace lc1;

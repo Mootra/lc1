@@ -21,6 +21,8 @@ void AiCharacterController::set_order(CompanionOrder order)
     if (order != CompanionOrder::None && order != CompanionOrder::Follow &&
         order != CompanionOrder::Wait)
         throw Error("invalid companion order");
+    goal_.reset();
+    passing_side_ = 0;
     order_ = order;
 }
 
@@ -111,6 +113,43 @@ std::optional<CompanionOrder> AiCharacterController::companion_order() const
     return order_ == CompanionOrder::None ? std::nullopt : order_;
 }
 
+void AiCharacterController::steer_follow(CharacterIntent &intent, WorldCollision const &collision)
+{
+    if (engaged())
+        return;
+    auto const &actor = character();
+    auto const start = actor.position();
+    auto const body = actor.collision_body();
+    auto const forward = glm::normalize(intent.move);
+    auto const lateral = glm::vec2{-forward.y, forward.x};
+    // Close ranks must not treat the next marching soldier as a stationary obstacle.
+    auto const lookahead =
+        std::min(follow_gap_, goal_ ? body.half_width * 1.5F : std::max(1.2F, body.half_width * 4));
+    auto clear = [&](glm::vec2 direction) {
+        auto const step = direction * lookahead;
+        auto const end = collision.move(start, step, body.half_width, body.height);
+        return glm::distance(glm::vec2{end.x - start.x, end.z - start.z}, step) < .005F;
+    };
+    if (clear(forward)) {
+        passing_side_ = 0;
+        return;
+    }
+    // Prefer the previous passing side until the direct line clears.
+    float const first = passing_side_ != 0 ? passing_side_ : 1.F;
+    for (float side : {first, -first}) {
+        for (glm::vec2 turn :
+             {glm::vec2{.8660254F, .5F}, glm::vec2{.5F, .8660254F}, glm::vec2{0, 1}}) {
+            auto const direction = forward * turn.x + lateral * (side * turn.y);
+            if (!clear(direction))
+                continue;
+            passing_side_ = side;
+            intent.move = direction * glm::length(intent.move);
+            intent.body_direction = glm::vec3{direction.x, 0, direction.y};
+            return;
+        }
+    }
+}
+
 CharacterIntent AiCharacterController::companion_update(float delta_seconds,
                                                         Character const &character)
 {
@@ -123,9 +162,17 @@ CharacterIntent AiCharacterController::companion_update(float delta_seconds,
 
     auto direction = leader->position() - character.position();
     direction.y = 0.0F;
+    float stop_distance = std::max(character.companion_stop_distance(),
+                                   character.half_width() + leader->half_width());
+    if (goal_) {
+        auto const &slot = goal_->slot;
+        direction = glm::vec3{slot.position.x - character.position().x, 0,
+                              slot.position.y - character.position().z};
+        stop_distance = std::lerp(.24F, .09F, goal_->discipline);
+        intent.body_direction = glm::vec3{slot.facing.x, 0, slot.facing.y};
+        intent.crouch = goal_->kneel && glm::length(direction) < stop_distance + .1F;
+    }
     float const distance = glm::length(direction);
-    float const stop_distance = std::max(character.companion_stop_distance(),
-                                         character.half_width() + leader->half_width());
     if (distance <= stop_distance || character.walk_speed() <= 0.0F)
         return intent;
 
@@ -136,9 +183,11 @@ CharacterIntent AiCharacterController::companion_update(float delta_seconds,
     if (delta_seconds <= 0.0F)
         return intent;
 
-    float const step_seconds =
-        std::min(delta_seconds, (distance - stop_distance) / character.walk_speed());
-    float const scale = std::clamp(step_seconds / delta_seconds, 0.0F, 1.0F);
+    follow_gap_ = distance - stop_distance;
+    // Separate the run and walk thresholds to avoid changing gait every tick.
+    intent.sprint = (!goal_ || !goal_->march) && follow_gap_ > (character.running() ? 1.F : 3.F);
+    float const speed = intent.sprint ? character.run_speed() : character.walk_speed();
+    float const scale = std::min(1.F, follow_gap_ / speed / delta_seconds);
     intent.move = glm::vec2{heading.x, heading.z} * scale;
     intent.face_movement = true;
     return intent;

@@ -146,7 +146,7 @@ inventory:
 hud:
   runtime: "Window size: {0}x{1}\nFPS: {2:.1f}\nLighting: {3}\nExposure: {4:.2f}\nX {5:.2f}  Y {6:.2f}  Z {7:.2f}"
   window: "lc1 · {0} · {1} · Lighting: {2} · Exposure: {3:.2f}"
-  party: "Companions: {0}"
+  party: "Companions: {0}  |  G Command"
   owed: "{0} owed {1} Moneta{2}"
   leaving: " (leaving next payday)"
   flight: "Flight · Space: up · Ctrl: down · P: off"
@@ -235,3 +235,27 @@ music:
   refresh: "Refresh"
   empty: "(no directory)"
   directory: "[dir] {0}"
+
+formation:
+  title: Army command
+  all: All
+  assign: Assign selection
+  disband: Free follow
+  selected: '{} selected'
+  commander: Appoint captain
+  release: Relieve captain
+  leader_only: Only the party leader can issue orders.
+  drag: 'Box-select with left mouse. Right-click to move or charge an enemy. Drag right to set a line.'
+  empty: 'Select group 1–9 and assign soldiers from the roster.'
+  stats: 'Group {} · {} troops  |  Morale {:.0f}%  Training {:.0f}%'
+  route: Routing
+  columns: Files (0 auto)
+  interval: Spacing
+  fire: Fire at will
+  kneel: Front rank kneels
+  roster: Roster
+  close: 'Exit command [G]'
+  tabs: ['March F1','Shape F3','Battle F5','Fire F7','Spacing F8']
+  shapes: [Column,Line,Loose,Wedge,Shield wall,Square,Circle]
+  orders: [Follow,Move,Hold,Advance,Charge,Engage,Retreat,Regroup,Drill]
+  face: Face camera heading

@@ -13,6 +13,7 @@
 - GameSession 在更新入口解析一次动作，先处理视角切换，再准备玩家输入帧；切换帧丢弃观察位移。主线程把路由结果和视角帧复制为统一的 `PlayerControls` 消息，包含角色控制、交互和对话选项；交互门控复用视角帧的键盘启用状态。会话通过绑定了 `PlayerId` 的 Connection 提交。模拟线程的玩家控制器读取各自绑定的值输入，不访问路由器或设备。
   GameSession 根据菜单和视角状态直接调用 `Window::set_cursor_captured()`，由 Window 在捕获变化时重置基线。控制模式、焦点和 context 分别参与玩法门控，
   不能用是否捕获光标来反推输入是否启用。
+- `G` 切换[编队指挥](design/party.md#编队操作)，释放光标，Gameplay 内改用数字键选择编队。F1、F3、F5、F7、F8 切换命令页。框选、拖拽和预览只在本地，确认后通过 `PlayerControls::formation_orders` 按提交顺序送入模拟。失焦或切换角色时取消指挥模式。
 - Esc 调试面板的 Relations 操作通过 `PlayerControls::social` 提交，渲染帧合并时保留尚未消费的单次请求，GameWorld 在移动前执行。见[外交与战斗](character.md#势力关系与战斗-ai)。
 - F2 按下时触发玩家单次点头，按住不重复；沿用玩法键盘输入门控。点头经过角色 intent 和动作序号发布，各观察者可播放同一动作。
 - P 每次按下切换当前角色的调试飞行，按住不重复。开启时 WASD 沿现有视角方向飞行，

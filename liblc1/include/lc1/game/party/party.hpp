@@ -1,4 +1,6 @@
 #pragma once
+#include "lc1/game/party/formation.hpp"
+
 #include "lc1/game/party/service.hpp"
 
 #include "lc1/game/character/character-lookup.hpp"
@@ -56,6 +58,10 @@ class Party {
     void dismiss(Character &leader, Character &member);
     void update_service(double hours, CharacterLookup const &characters,
                         std::map<std::uint32_t, Party> &parties);
+
+    std::vector<Formation> const &formations() const { return formations_; }
+
+    void remove_from_formation(CharacterId member);
     bool can_recruit(Character const &recruiter, Character const &candidate) const;
     // Requires can_recruit(). Transfers membership and releases our own captives.
     // Human controls are preserved; AI recruits follow the new leader.
@@ -70,6 +76,7 @@ class Party {
     std::optional<CharacterId> leader_;
     std::vector<CharacterId> members_;
     std::vector<CharacterId> captives_;
+    std::vector<Formation> formations_;
     std::vector<ServiceContract> contracts_;
     std::vector<CharacterId> dismissals_;
 };

@@ -1,4 +1,6 @@
 #pragma once
+#include "lc1/game/party/formation.hpp"
+
 #include "lc1/game/world/relations.hpp"
 
 #include "lc1/game/actions.hpp"
@@ -58,6 +60,7 @@ struct PlayerControls {
     int response_index = -1;
     std::optional<ProportionsRequest> proportions{};
     std::optional<SocialRequest> social{};
+    std::vector<FormationRequest> formation_orders{};
 };
 
 // Turns player actions into a CharacterIntent. It owns device-to-action mapping, mouse

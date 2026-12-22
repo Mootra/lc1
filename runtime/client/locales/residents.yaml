@@ -606,3 +606,7 @@ residents:
   - {id: 1028, original: "猎人·德琳", role: hunter}
   - {id: 1029, original: "猎人·希琳", role: hunter}
   - {id: 1030, original: "行商·丹伦", role: traveling_merchant}
+  - {id: 1101, original: "佣兵·赫尔曼", role: mercenary}
+  - {id: 1102, original: "佣兵·克莱尔", role: mercenary}
+  - {id: 1103, original: "佣兵·奥托", role: mercenary}
+  - {id: 1104, original: "佣兵·莱昂", role: mercenary}

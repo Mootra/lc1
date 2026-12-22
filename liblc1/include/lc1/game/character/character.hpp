@@ -34,6 +34,7 @@ namespace lc1 {
 class AiCharacterController;
 
 class Continent;
+struct CharacterObstacle;
 class Equipment;
 class Faction;
 class Interactable;
@@ -109,6 +110,7 @@ class Character {
 
     std::map<EquipmentType, Equipment *> const &equipment() const;
     Weapon *main_hand() const;
+    bool blocks_with_shield(glm::vec3 source) const;
     ModelConfig const &model_config() const;
 
     std::shared_ptr<ModelConfig const> const &shared_model_config() const;
@@ -199,7 +201,8 @@ class Character {
     // Resolves the installed controller once, then applies character rules and physics.
     // A character without a controller receives an empty intent.
     void update(float delta_seconds, Continent const &continent, std::span<Tree const> trees = {},
-                std::span<OreNode const> ores = {});
+                std::span<OreNode const> ores = {},
+                std::span<CharacterObstacle const> characters = {});
 
     // Ambient dialog requests are accepted only while standing still, grounded and not
     // asking to jump or sprint. This rule belongs to the character, so a player and an AI
@@ -274,9 +277,8 @@ class Character {
         return animation_motion_ ? animation_motion_->attack_end : combat::active_end;
     }
 
-    void update_animation_motion(float delta_seconds, Continent const &continent,
-                                 CharacterIntent const &intent, std::span<Tree const> trees,
-                                 std::span<OreNode const> ores);
+    void update_animation_motion(float delta_seconds, WorldCollision const &collision,
+                                 CharacterIntent const &intent);
 
     friend class MeleeWeapon;
     friend class Axe;

@@ -17,3 +17,5 @@
 
 - {keyid: 8, path: "builtin:soil"}
 - {keyid: 1009, path: "builtin:shovel"}
+- {keyid: 9, path: "builtin:shield"}
+- {keyid: 1010, path: "builtin:spear"}

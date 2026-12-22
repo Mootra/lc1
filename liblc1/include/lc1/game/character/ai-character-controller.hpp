@@ -1,4 +1,5 @@
 #pragma once
+#include "lc1/game/party/formation.hpp"
 
 #include "lc1/game/character/character-controller.hpp"
 #include "lc1/game/character/character-lookup.hpp"
@@ -18,9 +19,24 @@ class AiCharacterController : public CharacterController {
 
     bool engaged() const { return combat_intent_.has_value(); }
 
-    void disengage() { combat_intent_.reset(); }
+    void disengage()
+    {
+        combat_intent_.reset();
+        goal_.reset();
+    }
+
+    void position_in_formation(FormationGoal goal)
+    {
+        goal_ = goal;
+        combat_intent_.reset();
+    }
+
+    bool in_formation() const { return goal_.has_value(); }
+
+    bool guarding() const { return goal_ && goal_->guard; }
 
     void engage(Character const &target, CombatResponse response, WorldCollision const &collision);
+    void steer_follow(CharacterIntent &intent, WorldCollision const &collision);
     void set_order(CompanionOrder order);
 
     void resume_behavior() { order_.reset(); }
@@ -41,5 +57,8 @@ class AiCharacterController : public CharacterController {
     // No order runs the subclass behavior. Explicit None discards it and stays idle.
     std::optional<CompanionOrder> order_;
     std::optional<CharacterIntent> combat_intent_;
+    std::optional<FormationGoal> goal_;
+    float passing_side_ = 0;
+    float follow_gap_ = 0;
 };
 } // namespace lc1

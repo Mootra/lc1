@@ -124,6 +124,7 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 | `members` | 普通成员角色编号列表，不含队长 |
 | `captives` | 俘虏角色编号列表 |
 | `contracts` | 可选，按签约顺序保存的服役合同，默认空列表 |
+| `formations` | 可选，默认为空。每队编号 1–9，保存成员顺序、指挥官、阵型、命令、锚点、朝向、目标、间距、列数、射击和蹲姿、士气、训练、溃退和齐射计时。成员必须是本队非玩家普通成员且命令为 Follow，不能重复编队。见[编队操作](design/party.md#编队操作)。 |
 
 一份合同记录普通成员 `member`、离队后返回的其他队伍 `home_party`、签约时的 `type` 和 `weekly_wage`、距发薪剩余的游戏小时 `hours_remaining`（大于 0 且不超过 168）与连续欠薪周数 `missed_weeks`（0 至 2）。一个成员最多一份合同。读档不重新签约或扣签约金。
 

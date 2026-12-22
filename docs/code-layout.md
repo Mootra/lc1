@@ -24,7 +24,7 @@
 | `physics/` | 角色运动求解、静态碰撞查询、运动配置与重力常量；碰撞规则见[角色物理](physics.md) |
 | `terrain/` | 三维 Density Field、稀疏编辑、结构支撑、地表和地下水流、表面提取，见[大陆设计](continent.md#可编辑地形) |
 | `continent/` | 大陆数据与地理查询、布局/原型/生成数据、地形绘制 |
-| `party/` | 队伍、阵营和队员命令 |
+| `party/` | 队伍、阵营、命令和[阵型几何](design/party.md#编队操作)。GameWorld 在移动前根据命令与敌情设置 AI 目标，GameUi 使用同一套几何计算预览。 |
 | `dialog/` | 对话脚本、单场会话、入口规则与冷却 |
 | `world/` | `GameWorld` 装配与更新、从运行对象生成存档记录、`WorldPresentation`、可交互对象 |
 | `session/` | `GameSession` 主线程协调、`GameSimulation` 固定步长线程、`Save` 的 YAML 读写、版本迁移和记录校验 |

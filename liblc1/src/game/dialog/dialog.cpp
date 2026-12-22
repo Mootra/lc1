@@ -557,10 +557,11 @@ bool DialogSystem::cooling_down(Character const &character) const
 bool DialogSystem::can_start(Character const &talker, Character const &target,
                              DialogTrigger trigger) const
 {
-    auto const available = [](Character const &actor) {
+    auto const available = [trigger](Character const &actor) {
         auto const *ai = actor.ai_controller();
         return !actor.detained() && !actor.dead() && !actor.reacting_to_hit() &&
-               (!ai || !ai->engaged());
+               (!ai ||
+                (!ai->engaged() && (trigger != DialogTrigger::Nearby || !ai->in_formation())));
     };
     return &talker != &target && available(talker) && available(target) && !find(talker) &&
            !find(target) &&

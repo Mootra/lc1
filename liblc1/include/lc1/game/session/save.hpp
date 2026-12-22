@@ -1,4 +1,6 @@
 #pragma once
+#include "lc1/game/party/formation.hpp"
+
 #include "lc1/game/world/relations.hpp"
 
 #include "lc1/game/party/service.hpp"
@@ -76,6 +78,7 @@ struct SerializedParty {
     std::vector<std::uint32_t> members; // Ordinary members only; excludes the leader.
     std::vector<std::uint32_t> captives;
     rfl::DefaultVal<std::vector<ServiceContract>> contracts{};
+    rfl::DefaultVal<std::vector<Formation>> formations{};
 };
 
 struct SerializedPlayer {

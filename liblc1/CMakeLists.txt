@@ -196,6 +196,9 @@ add_library(lc1_game STATIC
     src/game/continent/view.cpp
 
     src/game/party/party.cpp
+    src/game/party/formation.cpp
+    src/game/world/formations.cpp
+    src/game/ui/formation-ui.cpp
     src/game/party/faction.cpp
 
     src/game/resources/crafting.cpp

@@ -20,6 +20,7 @@ void CharacterPresentation::sync(scene::Scene &scene, ModelResources &resources,
             scene.remove_model(weapon.model);
         scene.remove_model(models.character);
         scene.remove_model(models.helmet);
+        scene.remove_model(models.shield);
         scene.remove_light(models.hand_light);
     }
 
@@ -125,6 +126,7 @@ void CharacterPresentation::sync(scene::Scene &scene, ModelResources &resources,
                         .weapons = std::move(weapons),
                         .hand_light = hand_light,
                         .helmet = helmet,
+                        .shield = scene.add_model(items.model(game::shield.keyid)),
                         .head_mount = definition.find_node("Head"),
                         .eyes_mount = eyes_mount,
                         .eyes_offset = config.eyes_offset.value().transform().matrix(),
@@ -388,6 +390,13 @@ void CharacterPresentation::update_instances(bool first_person)
             models.weapon->model->state.visible = nearby;
         auto const observer = first_person && state.keyid == local.keyid;
         models.character->state.use_view_indices = observer;
+        models.shield->state.visible =
+            nearby && !state.dead && state.equipment.contains(EquipmentType::Shield);
+        models.shield->state.view_visible = !observer;
+        if (models.shield->state.visible)
+            models.shield->state.world_transform =
+                body * glm::translate(glm::mat4{1}, glm::vec3{-.12F, state.pose.body.height * .56F,
+                                                              -state.pose.body.half_width - .13F});
         models.helmet->state.view_visible = !observer;
         auto const head = state.equipment.find(EquipmentType::Head);
         models.helmet->state.visible =

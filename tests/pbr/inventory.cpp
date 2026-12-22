@@ -225,6 +225,66 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
             save_capture(hud, frame == 11 ? "artifacts/hud.ppm" : "artifacts/hud-zh-CN.ppm");
         }
     }
+    ui.toggle_player_info();
+    ui.set_commanding(true);
+    lc1::GameInputRouter router{lc1::default_game_bindings(), lc1::GameInputContext::Gameplay};
+    lc1::InputState input;
+    lc1::PlayerControls orders;
+    auto &leader = world.player(lc1::PlayerId{1});
+    auto *party = leader.party();
+    for (auto *person : world.characters()) {
+        if (party->members().size() >= 5)
+            break;
+        auto &candidate = world.character(person->id());
+        if (!candidate.dead() && candidate.ai_controller() &&
+            party->can_recruit(leader, candidate) && party->can_afford(leader, candidate))
+            party->recruit(leader, candidate);
+    }
+    world.update(0,
+                 {{lc1::PlayerId{1},
+                   {.formation_orders = {{.action = lc1::FormationAction::Assign, .number = 1}}}}});
+    auto const troops = lc1::capture_world(world);
+    for (int tick = 0; tick < 4; ++tick) {
+        input.begin_frame();
+        if (tick == 0) {
+            input.on_key(lc1::Key::Digit1, true);
+            input.on_key(lc1::Key::F3, true);
+        }
+        if (tick == 1)
+            input.on_key(lc1::Key::MouseRight, true);
+        if (tick == 3)
+            input.on_key(lc1::Key::MouseRight, false);
+        router.update(input);
+        imgui.begin_frame();
+        io.DisplaySize = {1280, 900};
+        ui.command_panel({.world = troops,
+                          .player_id = lc1::PlayerId{1},
+                          .presentation = presentation,
+                          .player_view = player_view,
+                          .window = window,
+                          .music = music,
+                          .saves = {},
+                          .current_save = "01"},
+                         world.continent(), router, {tick < 2 ? 680.F : 940.F, 460.F}, orders, true,
+                         true);
+        imgui.end_frame();
+        auto const picture =
+            capture(device, renderer, frames[tick % 2], camera, backdrop,
+                    {.width = 1280, .height = 900}, {}, vk::Format::eR8G8B8A8Unorm, {}, nullptr,
+                    [&](lc1::CommandBuffer &commands, lc1::GpuImage const &target) {
+                        lc1::RenderGraph graph;
+                        graph.import_resource("output.ui_text");
+                        imgui.add_pass(graph, {&target.view(), target.extent()});
+                        check(graph.compile().has_value(), "compile formation overlay");
+                        graph.execute(commands);
+                    });
+        if (tick == 2)
+            save_capture(picture, "artifacts/formation-zh-CN.ppm");
+    }
+    check(orders.formation_orders.size() == 1 && orders.formation_orders.front().number == 1 &&
+              orders.formation_orders.front().order == lc1::FormationOrder::Move &&
+              orders.formation_orders.front().columns > 1,
+          "a strategic right drag commits one line order for the selected unit");
     device.wait_idle();
 }
 } // namespace tests::pbr

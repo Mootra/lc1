@@ -684,6 +684,22 @@ void Save::validate_references()
             if (!members.insert(id).second)
                 throw Error("party {} has duplicate member {}", party.keyid, id);
         }
+        std::unordered_set<unsigned> groups, assigned;
+        for (auto const &group : party.formations.value()) {
+            if (!party.leader || !group.number || group.number > 9 ||
+                !groups.insert(group.number).second || group.members.empty() ||
+                !std::isfinite(group.x) || !std::isfinite(group.z) || !std::isfinite(group.yaw) ||
+                !(group.spacing >= .8F && group.spacing <= 4.F) ||
+                !(group.morale >= 0 && group.morale <= 1) ||
+                !(group.training >= 0 && group.training <= 1) ||
+                (group.commander && !std::ranges::contains(group.members, group.commander)))
+                throw Error("invalid formation {} in party {}", group.number, party.keyid);
+            for (auto id : group.members)
+                if (!members.contains(id) || controlled_characters.contains(id) ||
+                    !assigned.insert(id).second ||
+                    characters_.at(id).companion_order != CompanionOrder::Follow)
+                    throw Error("invalid formation member {} in party {}", id, party.keyid);
+        }
         std::unordered_set<std::uint32_t> contracted;
         for (auto const &c : party.contracts.value()) {
             if (!members.contains(c.member) || !contracted.insert(c.member).second ||

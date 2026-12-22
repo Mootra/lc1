@@ -290,8 +290,10 @@ void visit_terrain_obstacles(Continent const &continent, GroundBounds query, Vis
 } // namespace
 
 WorldCollision::WorldCollision(Continent const &continent, std::span<Tree const> trees,
-                               std::span<OreNode const> ores, Terrain const *terrain)
-    : continent_(&continent), terrain_(terrain ? *terrain : Terrain{}), ores_(ores), trees_(trees)
+                               std::span<OreNode const> ores, Terrain const *terrain,
+                               std::span<CharacterObstacle const> characters)
+    : continent_(&continent), characters_(characters), terrain_(terrain ? *terrain : Terrain{}),
+      ores_(ores), trees_(trees)
 {
 }
 
@@ -486,6 +488,29 @@ glm::vec3 WorldCollision::move(glm::vec3 feet, glm::vec2 displacement, float hal
         }
         GroundBounds const sweep_area{glm::min(position, position + remaining) - half_width,
                                       glm::max(position, position + remaining) + half_width};
+        // Sweep the centre against the combined radii. Existing overlaps can separate
+        // freely, but moving deeper into an occupied body is blocked at time zero.
+        for (auto const &other : characters_) {
+            if (other.feet.x + other.radius < sweep_area.min.x ||
+                other.feet.x - other.radius > sweep_area.max.x ||
+                other.feet.z + other.radius < sweep_area.min.y ||
+                other.feet.z - other.radius > sweep_area.max.y || other.height == 0 ||
+                feet.y >= other.feet.y + other.height || feet.y + height <= other.feet.y)
+                continue;
+            auto const offset = position - glm::vec2{other.feet.x, other.feet.z};
+            float const approach = -glm::dot(offset, remaining);
+            if (approach <= 0)
+                continue;
+            float const distance = half_width + other.radius;
+            float const separation = glm::dot(offset, offset) - distance * distance;
+            float const determinant =
+                approach * approach - glm::dot(remaining, remaining) * separation;
+            if (determinant <= 0)
+                continue;
+            float const time = std::max(0.F, separation / (approach + std::sqrt(determinant)));
+            if (time < contact.time)
+                contact = {time, glm::normalize(offset + time * remaining)};
+        }
         visit_terrain_obstacles(*continent_, sweep_area, consider);
         for (auto index :
              continent_->collision_candidates(position, half_width + glm::length(remaining))) {

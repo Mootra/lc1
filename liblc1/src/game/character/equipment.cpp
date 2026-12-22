@@ -11,6 +11,8 @@ std::string_view to_string(EquipmentType type)
         return "Body";
     case EquipmentType::Foot:
         return "Foot";
+    case EquipmentType::Shield:
+        return "Shield";
     default:
         return "Unknown";
     }

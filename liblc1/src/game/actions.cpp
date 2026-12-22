@@ -43,6 +43,17 @@ std::vector<GameBinding> default_game_bindings()
         {GameInputContext::Gameplay, GameAction::DecreaseExposure, Key::PageDown},
         // NOLINTEND
     };
+    bindings.push_back({GameInputContext::Gameplay, GameAction::CommandMode, Key::G});
+    for (int i = 0; i < 10; ++i)
+        bindings.push_back({GameInputContext::Gameplay,
+                            static_cast<GameAction>(int(GameAction::Group0) + i),
+                            static_cast<Key>(int(Key::Digit0) + i)});
+    for (auto [action, key] :
+         {std::pair{GameAction::MovementOrders, Key::F1},
+          std::pair{GameAction::ShapeOrders, Key::F3}, std::pair{GameAction::BattleOrders, Key::F5},
+          std::pair{GameAction::FireOrders, Key::F7},
+          std::pair{GameAction::SpacingOrders, Key::F8}})
+        bindings.push_back({GameInputContext::Gameplay, action, key});
     return bindings;
 }
 
