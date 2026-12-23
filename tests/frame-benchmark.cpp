@@ -1,5 +1,5 @@
 // Fixed-step offscreen benchmark using the checkout's server save and two fenced slots.
-// Terrain streaming is asynchronous. Allow the scene to settle before measuring.
+// Settle the requested view without advancing simulation before warm-up.
 #include "../lc1/graphics-settings.hpp"
 #include "lc1/game/player/player-view.hpp"
 #include "lc1/game/session/save.hpp"
@@ -28,6 +28,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -95,8 +96,8 @@ struct Series {
         for (auto const sample : samples)
             sum += sample;
         auto const at = [&](double quantile) {
-            return samples[static_cast<std::size_t>(quantile *
-                                                    static_cast<double>(samples.size() - 1))];
+            auto const rank = std::ceil(quantile * static_cast<double>(samples.size()));
+            return samples[static_cast<std::size_t>(rank) - 1];
         };
         std::println("{:<14} mean {:8.3f}  median {:8.3f}  p95 {:8.3f}  p99 {:8.3f} ms", name,
                      sum / static_cast<double>(samples.size()), at(0.5), at(0.95), at(0.99));
@@ -193,8 +194,42 @@ void run(Options const &options)
         throw lc1::Error("unknown view {}", options.view);
     }
 
+    auto const &camera = options.view == "player" || player_view.first_person()
+                             ? player_view.camera()
+                             : fixed_camera;
+    auto const update_presentation = [&](float delta, bool measured) {
+        auto const &pose = snapshot.player(lc1::PlayerId{1}).pose;
+        if (!player_view.first_person())
+            player_view.update_camera(delta, pose, {}, snapshot.trees, snapshot.ore_nodes,
+                                      &snapshot.terrain);
+        lc1::WorldPresentationInput const input{
+            .first_person = player_view.first_person(),
+            .map_focus = options.view == "player" ? player_view.map_focus() : std::nullopt,
+            .camera_position =
+                player_view.first_person() ? pose.eye_position() : camera.position()};
+        if (!presentation.update(delta, input)) {
+            if (measured)
+                throw lc1::Error("terrain streaming resumed during measurement");
+            auto const deadline = Clock::now() + std::chrono::seconds{30};
+            do {
+                if (Clock::now() >= deadline)
+                    throw lc1::Error("benchmark terrain did not settle within 30 seconds");
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            } while (!presentation.update(0, input));
+        }
+        if (player_view.first_person())
+            player_view.update_camera(delta, pose, presentation.observer_eye_transform());
+        presentation.update_listener(camera);
+    };
+    auto const settle_started = Clock::now();
+    update_presentation(0, false);
+    auto capacity = presentation.object_capacity();
+    std::println("terrain settled in {:.0f} ms, {} draws, {} draw capacity",
+                 milliseconds(Clock::now() - settle_started), presentation.scene().draw_count(),
+                 capacity);
+
     struct Slot {
-        lc1::FrameResources resources;
+        std::optional<lc1::FrameResources> resources;
         lc1::GpuImage output;
         vk::raii::CommandPool pool;
         lc1::CommandBuffer commands;
@@ -212,7 +247,7 @@ void run(Options const &options)
              .queueFamilyIndex = device.queue_family()});
         vk::raii::CommandBuffers buffers{device.raii(),
                                          {.commandPool = *pool, .commandBufferCount = 1}};
-        slots.push_back({renderer.make_frame_resources(presentation.object_capacity()),
+        slots.push_back({renderer.make_frame_resources(capacity),
                          lc1::GpuImage{device, vk::Format::eR8G8B8A8Unorm, options.extent, 1,
                                        vk::SampleCountFlagBits::e1,
                                        vk::ImageUsageFlagBits::eColorAttachment |
@@ -225,10 +260,12 @@ void run(Options const &options)
     }
 
     constexpr float step = 1.0F / 60.0F;
-    std::array series{Series{"frame", {}},  Series{"cpu total", {}}, Series{"simulation", {}},
-                      Series{"update", {}}, Series{"record", {}},    Series{"gpu", {}}};
+    std::array series{Series{"frame", {}},  Series{"render cpu", {}}, Series{"simulation", {}},
+                      Series{"update", {}}, Series{"record", {}},     Series{"gpu", {}}};
     auto &[frame_series, cpu_series, simulation_series, update_series, record_series, gpu_series] =
         series;
+    for (auto &entry : series)
+        entry.samples.reserve(options.frames);
     auto const period = device.raii_physical().getProperties().limits.timestampPeriod;
     auto const finish = [&](Slot &slot) {
         if (!slot.pending)
@@ -236,7 +273,6 @@ void run(Options const &options)
         if (device.raii().waitForFences(*slot.fence, vk::True, 10'000'000'000ULL) !=
             vk::Result::eSuccess)
             throw lc1::Error("benchmark frame did not complete");
-        device.raii().resetFences(*slot.fence);
         std::array<std::uint64_t, 2> times{};
         if (slot.timestamps.getResults(0, 2, sizeof(times), times.data(), sizeof(std::uint64_t),
                                        vk::QueryResultFlagBits::e64) != vk::Result::eSuccess)
@@ -246,92 +282,106 @@ void run(Options const &options)
                 static_cast<double>((times[1] - times[0]) & timestamp_mask) * period / 1e6);
         slot.pending = false;
     };
+    auto const drain = [&] {
+        for (auto &slot : slots)
+            finish(slot);
+    };
+    unsigned growths = 0;
     auto previous = snapshot;
     auto current = snapshot;
     auto const total = std::uint64_t{options.warmup} + options.frames;
     Clock::time_point start;
-    for (std::uint64_t index = 0; index < total; ++index) {
-        if (index == options.warmup) {
-            for (auto &slot : slots)
-                finish(slot);
-            start = Clock::now();
+    try {
+        for (std::uint64_t index = 0; index < total; ++index) {
+            if (index == options.warmup) {
+                drain();
+                start = Clock::now();
+            }
+            bool const measured = index >= options.warmup;
+            auto const simulation_started = Clock::now();
+            // The game advances this on its own 60 Hz thread; it is timed separately.
+            world.update(step, {});
+            previous = std::move(current);
+            current = lc1::capture_world(world);
+            auto const frame_started = Clock::now();
+            auto &slot = slots[index % slots.size()];
+            finish(slot);
+            auto const cpu_started = Clock::now();
+            snapshot = lc1::interpolate_world(previous, current, 0.5F);
+            if (options.view == "pan") {
+                auto const angle = static_cast<float>(index) * step;
+                fixed_camera.look_at(fixed_camera.position() +
+                                     glm::vec3{std::sin(angle), -0.05F, std::cos(angle)});
+            }
+            update_presentation(step, measured);
+            auto const required = presentation.object_capacity();
+            if (required > capacity) {
+                // Match Application::run_loop. Collect every in-flight timestamp before
+                // replacing either slot, even when the scene grows during measurement.
+                drain();
+                capacity = std::max(required, std::min(lc1::Renderer::max_object_capacity,
+                                                       capacity + capacity / 4));
+                for (auto &frame : slots)
+                    frame.resources.emplace(renderer.make_frame_resources(capacity));
+                ++growths;
+            }
+            auto const update_finished = Clock::now();
+            slot.commands.reset();
+            slot.commands.begin(vk::CommandBufferUsageFlagBits::eOneTimeSubmit);
+            auto const &commands = slot.commands.raii();
+            commands.resetQueryPool(*slot.timestamps, 0, 2);
+            commands.writeTimestamp2(vk::PipelineStageFlagBits2::eTopOfPipe, *slot.timestamps, 0);
+            slot.output.transition_layout(
+                commands, vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
+                vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eMemoryWrite,
+                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                vk::AccessFlagBits2::eColorAttachmentWrite);
+            renderer.record(slot.commands, *slot.resources, {&slot.output.view(), options.extent},
+                            presentation.scene(), camera, presentation.output(),
+                            {.font = &presentation.font(),
+                             .world = presentation.world_labels(camera, lc1::Language::English),
+                             .screen = {}});
+            commands.writeTimestamp2(vk::PipelineStageFlagBits2::eBottomOfPipe, *slot.timestamps,
+                                     1);
+            slot.commands.end();
+            vk::CommandBufferSubmitInfo const command{.commandBuffer = *commands};
+            device.raii().resetFences(*slot.fence);
+            device.raii_queue().submit2(vk::SubmitInfo2{}.setCommandBufferInfos(command),
+                                        *slot.fence);
+            slot.pending = true;
+            slot.measured = measured;
+            auto const frame_finished = Clock::now();
+            if (measured) {
+                simulation_series.samples.push_back(
+                    milliseconds(frame_started - simulation_started));
+                frame_series.samples.push_back(milliseconds(frame_finished - simulation_started));
+                cpu_series.samples.push_back(milliseconds(frame_finished - cpu_started));
+                update_series.samples.push_back(milliseconds(update_finished - cpu_started));
+                record_series.samples.push_back(milliseconds(frame_finished - update_finished));
+            }
         }
-        bool const measured = index >= options.warmup;
-        auto const simulation_started = Clock::now();
-        // The game advances this on its own 60 Hz thread; it is timed separately.
-        world.update(step, {});
-        previous = std::move(current);
-        current = lc1::capture_world(world);
-        auto const frame_started = Clock::now();
-        auto &slot = slots[index % slots.size()];
-        finish(slot);
-        auto const cpu_started = Clock::now();
-        snapshot = lc1::interpolate_world(previous, current, 0.5F);
-        auto const &pose = snapshot.player(lc1::PlayerId{1}).pose;
-        if (!player_view.first_person())
-            player_view.update_camera(step, pose, {}, snapshot.trees, snapshot.ore_nodes,
-                                      &snapshot.terrain);
-        if (options.view == "pan") {
-            auto const angle = static_cast<float>(index) * step;
-            fixed_camera.look_at(fixed_camera.position() +
-                                 glm::vec3{std::sin(angle), -0.05F, std::cos(angle)});
-        }
-        auto const &camera = options.view == "player" || player_view.first_person()
-                                 ? player_view.camera()
-                                 : fixed_camera;
-        presentation.update(
-            step, {.first_person = player_view.first_person(),
-                   .map_focus = options.view == "player" ? player_view.map_focus() : std::nullopt,
-                   .camera_position =
-                       player_view.first_person() ? pose.eye_position() : camera.position()});
-        if (player_view.first_person())
-            player_view.update_camera(step, pose, presentation.observer_eye_transform());
-        presentation.update_listener(camera);
-        auto const update_finished = Clock::now();
-        slot.commands.reset();
-        slot.commands.begin(vk::CommandBufferUsageFlagBits::eOneTimeSubmit);
-        auto const &commands = slot.commands.raii();
-        commands.resetQueryPool(*slot.timestamps, 0, 2);
-        commands.writeTimestamp2(vk::PipelineStageFlagBits2::eTopOfPipe, *slot.timestamps, 0);
-        slot.output.transition_layout(
-            commands, vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eMemoryWrite,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::AccessFlagBits2::eColorAttachmentWrite);
-        renderer.record(slot.commands, slot.resources, {&slot.output.view(), options.extent},
-                        presentation.scene(), camera, presentation.output(),
-                        {.font = &presentation.font(),
-                         .world = presentation.world_labels(camera, lc1::Language::English),
-                         .screen = {}});
-        commands.writeTimestamp2(vk::PipelineStageFlagBits2::eBottomOfPipe, *slot.timestamps, 1);
-        slot.commands.end();
-        vk::CommandBufferSubmitInfo const command{.commandBuffer = *commands};
-        device.raii_queue().submit2(vk::SubmitInfo2{}.setCommandBufferInfos(command), *slot.fence);
-        slot.pending = true;
-        slot.measured = measured;
-        auto const frame_finished = Clock::now();
-        if (measured) {
-            simulation_series.samples.push_back(milliseconds(frame_started - simulation_started));
-            frame_series.samples.push_back(milliseconds(frame_finished - frame_started));
-            cpu_series.samples.push_back(milliseconds(frame_finished - cpu_started));
-            update_series.samples.push_back(milliseconds(update_finished - cpu_started));
-            record_series.samples.push_back(milliseconds(frame_finished - update_finished));
-        }
+        drain();
     }
-    for (auto &slot : slots)
-        finish(slot);
+    catch (...) {
+        // A failed update or recording can leave the other frame in flight.
+        device.wait_idle();
+        throw;
+    }
     auto const elapsed = milliseconds(Clock::now() - start);
+    for (auto const &entry : series)
+        if (entry.samples.size() != options.frames)
+            throw lc1::Error("missing samples for {}", entry.name);
+    std::println("final {} draws, {} draw capacity, {} growths", presentation.scene().draw_count(),
+                 capacity, growths);
     std::println("throughput {:.2f} frames/s ({:.3f} ms/frame including simulation and drain)",
                  1000.0 * options.frames / elapsed, elapsed / options.frames);
     memory("rendered");
 
-    std::println("view {} preset '{}' {}x{} frames {}", options.view, options.preset,
-                 options.extent.width, options.extent.height, options.frames);
-    for (auto &entry : series) {
-        if (entry.samples.size() != options.frames)
-            throw lc1::Error("missing samples for {}", entry.name);
+    std::println("view {} preset '{}' {}x{} warmup {} frames {} validation {}", options.view,
+                 options.preset, options.extent.width, options.extent.height, options.warmup,
+                 options.frames, validate);
+    for (auto &entry : series)
         entry.print();
-    }
 
     if (!options.capture.empty()) {
         auto &slot = slots[(total - 1) % slots.size()];

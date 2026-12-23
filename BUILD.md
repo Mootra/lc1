@@ -336,10 +336,17 @@ cd build/linux-x86_64/Release
 ./lc1_frame_benchmark --view player --preset "Native Performance" --width 1920 --height 1080 --warmup 60 --frames 300 --capture native.ppm
 ```
 
-Repeat with `--preset High` and a different capture path. Terrain streams asynchronously,
-so allow enough warm-up frames and repeat measurements. Throughput includes simulation
-and queue drain, excluding presentation. VMA figures describe live allocations.
-Set `LC1_VALIDATION=1` for a separate validation run and unset it for timings.
+Repeat with `--preset High` and a different capture path. Use the same benchmark source on
+both revisions, build each revision's own shaders and alternate run order. Check that the
+settled and final draw counts agree across runs. The benchmark polls terrain streaming with
+zero simulation time before warm-up. A 30-second timeout or renewed streaming during measurement
+fails the run. If the scene outgrows either frame slot, both slots finish before resizing.
+
+Throughput includes simulation and the final queue drain, excluding startup, warm-up, screen
+presentation and image readback. `frame` covers simulation through submission, including the
+slot wait. `render cpu` starts after that wait. Percentiles use nearest rank. VMA reports live
+and reserved bytes per heap. Set `LC1_VALIDATION=1` for a separate validation run and unset it
+for timings.
 
 After installing dependencies, configure CMake to disable test builds or enable
 AddressSanitizer:
