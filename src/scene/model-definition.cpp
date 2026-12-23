@@ -16,6 +16,7 @@ ModelDefinition::ModelDefinition(std::size_t mesh_count, std::vector<ModelNode> 
             fail("model parent must precede its child");
         if (node.mesh_index && *node.mesh_index >= mesh_count)
             fail("model node mesh index is out of range");
+        draw_count_ += node.mesh_index.has_value();
         node.transform.matrix();
     }
     for (auto const &animation : animations_)
@@ -34,8 +35,7 @@ std::span<AnimationClip const> ModelDefinition::animations() const
 
 std::size_t ModelDefinition::draw_count() const
 {
-    return static_cast<std::size_t>(std::ranges::count_if(
-        nodes_, [](auto const &node) { return node.mesh_index.has_value(); }));
+    return draw_count_;
 }
 
 std::optional<std::size_t> ModelDefinition::find_node(std::string_view name) const

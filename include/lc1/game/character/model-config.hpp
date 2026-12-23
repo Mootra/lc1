@@ -99,6 +99,8 @@ struct ModelConfig {
 
 // Checks YAML content without loading external assets or creating a device.
 void validate_model_config(ModelConfig const &config);
+scene::ModelDefinition configured_animations(ModelConfig const &config,
+                                             std::filesystem::path const &asset_root);
 float configured_animation_duration(ModelConfig const &config, std::string const &name,
                                     std::filesystem::path const &asset_root);
 std::vector<bool> first_person_hidden_nodes(ModelConfig const &config,

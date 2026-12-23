@@ -162,6 +162,15 @@ std::string ModelConfig::animation_name(CharacterAnimation action) const
     }
 }
 
+scene::ModelDefinition configured_animations(ModelConfig const &config,
+                                             std::filesystem::path const &asset_root)
+{
+    auto const path = asset_root / path_from_utf8(config.path.value());
+    if (config.nodes.value().empty() && (path.extension() == ".gltf" || path.extension() == ".glb"))
+        return scene::ModelDefinition::load_gltf_animations(path);
+    return load_configured_model(config, asset_root, CharacterBody{}).definition();
+}
+
 float configured_animation_duration(ModelConfig const &config, std::string const &name,
                                     std::filesystem::path const &asset_root)
 {
@@ -178,11 +187,11 @@ float configured_animation_duration(ModelConfig const &config, std::string const
             }
         fail("model is missing animation {}", name);
     }
-    auto const model = load_configured_model(config, asset_root, CharacterBody{});
-    auto const index = model.definition().find_animation(name);
+    auto const model = configured_animations(config, asset_root);
+    auto const index = model.find_animation(name);
     if (!index)
         fail("model is missing animation {}", name);
-    return model.definition().animations()[*index].duration();
+    return model.animations()[*index].duration();
 }
 
 void validate_model_config(ModelConfig const &config)
@@ -242,7 +251,7 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
                               asset_root / path_from_utf8(config.path.value()));
     auto const &material = config.material.value();
     auto const parameters = material.material().parameters;
-    auto embedded = std::move(imported).embedded_materials();
+    auto [meshes, nodes, animations, skins, embedded] = std::move(imported).release();
     for (auto &entry : embedded.materials) {
         if (material.base_color.value())
             entry.parameters.base_color_factor = parameters.base_color_factor;
@@ -255,19 +264,11 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
         if (material.normal_scale.value())
             entry.parameters.normal_scale = parameters.normal_scale;
     }
-    std::vector<scene::Mesh> meshes;
-    for (std::size_t i = 0; i < imported.mesh_count(); ++i) {
-        auto const vertices = imported.vertices(i);
-        auto const indices = imported.indices(i);
-        meshes.emplace_back(std::vector<Vertex>{vertices.begin(), vertices.end()},
-                            std::vector<std::uint32_t>{indices.begin(), indices.end()});
-    }
-    auto nodes = model_nodes(config);
-    auto animations = model_animations(config);
-    if (nodes.empty()) {
-        auto const &definition = imported.definition();
-        nodes.assign(definition.nodes().begin(), definition.nodes().end());
-        animations.assign(definition.animations().begin(), definition.animations().end());
+    if (!config.nodes.value().empty()) {
+        if (!skins.empty())
+            fail("configured nodes cannot replace a skinned hierarchy");
+        nodes = model_nodes(config);
+        animations = model_animations(config);
     }
     // A parent node applies the configured local transform to the complete imported hierarchy.
     for (auto &node : nodes)
@@ -277,9 +278,6 @@ scene::ModelDefinition::Source load_configured_model(ModelConfig const &config,
     for (auto &clip : animations)
         for (auto &channel : clip.channels)
             ++channel.node;
-    std::vector<scene::SkinnedMesh> skins{imported.skins().begin(), imported.skins().end()};
-    if (!skins.empty() && !config.nodes.value().empty())
-        fail("configured nodes cannot replace a skinned hierarchy");
     for (auto &skin : skins) {
         ++skin.node;
         for (auto &joint : skin.skin.joints)

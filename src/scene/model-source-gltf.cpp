@@ -164,12 +164,13 @@ NodeTransform node_transform(tinygltf::Node const &node)
     return result;
 }
 
-Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &primitive,
-                      std::vector<VertexInfluences> &influences)
+struct Attributes {
+    std::vector<Vertex> vertices;
+    std::vector<VertexInfluences> influences;
+};
+
+Attributes read_attributes(tinygltf::Model const &model, tinygltf::Primitive const &primitive)
 {
-    if ((primitive.mode != -1 && primitive.mode != TINYGLTF_MODE_TRIANGLES) ||
-        !primitive.targets.empty() || !primitive.extensions.empty())
-        fail("unsupported glTF primitive mode, morph targets or extensions");
     auto const position = primitive.attributes.find("POSITION");
     if (position == primitive.attributes.end())
         fail("glTF primitive has no POSITION");
@@ -178,6 +179,7 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
     if (positions.count() == 0 || positions.count() > std::numeric_limits<std::uint32_t>::max())
         fail("invalid glTF vertex count");
     std::vector<Vertex> vertices(positions.count());
+    std::vector<VertexInfluences> influences;
     for (std::size_t i = 0; i < vertices.size(); ++i) {
         vertices[i].position = positions.vec3(i);
         vertices[i].uv = {0, 0};
@@ -217,7 +219,6 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
             influences[i].weights /= sum;
         }
     }
-    bool has_normals = false;
     for (auto const &[name, index] : primitive.attributes) {
         if (name == "POSITION" || name == "JOINTS_0" || name == "WEIGHTS_0")
             continue;
@@ -261,8 +262,14 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
                     fail("glTF vertex alpha is unsupported");
             }
         }
-        has_normals |= name == "NORMAL";
     }
+    return {std::move(vertices), std::move(influences)};
+}
+
+Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &primitive,
+                      Attributes &attributes, std::vector<VertexInfluences> &influences)
+{
+    auto &vertices = attributes.vertices;
     std::vector<std::uint32_t> indices;
     if (primitive.indices >= 0) {
         AccessorReader values{model, primitive.indices, TINYGLTF_TYPE_SCALAR};
@@ -285,10 +292,11 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
     }
     if (indices.empty() || indices.size() % 3 != 0)
         fail("glTF primitive requires complete triangles");
-    if (!has_normals) {
+    if (!primitive.attributes.contains("NORMAL")) {
         std::vector<Vertex> flat;
-        std::vector<VertexInfluences> flat_influences;
         flat.reserve(indices.size());
+        if (!attributes.influences.empty())
+            influences.reserve(indices.size());
         for (std::size_t i = 0; i < indices.size(); i += 3) {
             auto const normal =
                 glm::cross(vertices[indices[i + 1]].position - vertices[indices[i]].position,
@@ -299,19 +307,18 @@ Mesh import_primitive(tinygltf::Model const &model, tinygltf::Primitive const &p
                 auto vertex = vertices[indices[i + corner]];
                 vertex.normal = glm::normalize(normal);
                 flat.push_back(vertex);
-                if (!influences.empty())
-                    flat_influences.push_back(influences[indices[i + corner]]);
+                if (!attributes.influences.empty())
+                    influences.push_back(attributes.influences[indices[i + corner]]);
             }
         }
-        vertices = std::move(flat);
-        influences = std::move(flat_influences);
         std::iota(indices.begin(), indices.end(), 0U);
+        return {std::move(flat), std::move(indices)};
     }
+    influences = std::move(attributes.influences);
     return {std::move(vertices), std::move(indices)};
 }
-} // namespace
 
-ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path const &path)
+tinygltf::Model read_gltf(std::filesystem::path const &path, bool decode_images)
 {
     auto const extension = path.extension();
     if (extension != ".gltf" && extension != ".glb")
@@ -324,9 +331,10 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
                                 .decode = [](auto const &, auto *, void *) { return false; },
                                 .user_data = nullptr});
     loader.SetImageLoader(
-        [embedded](tinygltf::Image *image, int index, std::string *error, std::string *warning,
-                   int width, int height, unsigned char const *bytes, int size, void *) {
-            if (!embedded || image->bufferView < 0)
+        [decode_images, embedded](tinygltf::Image *image, int index, std::string *error,
+                                  std::string *warning, int width, int height,
+                                  unsigned char const *bytes, int size, void *) {
+            if (!decode_images || !embedded || image->bufferView < 0)
                 return true;
             return tinygltf::LoadImageData(image, index, error, warning, width, height, bytes, size,
                                            nullptr);
@@ -348,8 +356,136 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
             return !embedded || image.bufferView < 0;
         }))
         fail("model textures must be embedded in a GLB bufferView");
+    return source;
+}
+
+struct Hierarchy {
+    std::vector<ModelNode> nodes;
+    std::vector<AnimationClip> animations;
+    std::vector<std::optional<std::size_t>> mapping;
+};
+
+Hierarchy read_hierarchy(tinygltf::Model const &source,
+                         std::vector<std::vector<std::size_t>> const *mesh_indices)
+{
+    // Keep a common identity root outside authored hierarchy and animation targets.
+    std::vector<ModelNode> nodes{{.name = "Import root"}};
+    std::vector<std::optional<std::size_t>> mapping(source.nodes.size());
+    std::vector<int> roots;
+    if (!source.scenes.empty()) {
+        auto const scene_index = source.defaultScene < 0 ? 0 : source.defaultScene;
+        roots = element(source.scenes, scene_index).nodes;
+    }
+    else {
+        std::vector<bool> children(source.nodes.size());
+        for (auto const &node : source.nodes)
+            for (auto const child : node.children) {
+                element(source.nodes, child);
+                children[static_cast<std::size_t>(child)] = true;
+            }
+        for (std::size_t i = 0; i < children.size(); ++i)
+            if (!children[i])
+                roots.push_back(static_cast<int>(i));
+    }
+    std::vector<std::pair<int, std::size_t>> pending;
+    for (auto it = roots.rbegin(); it != roots.rend(); ++it)
+        pending.emplace_back(*it, 0);
+    while (!pending.empty()) {
+        auto const [index, parent] = pending.back();
+        pending.pop_back();
+        auto const &node = element(source.nodes, index);
+        if (mapping[static_cast<std::size_t>(index)])
+            fail("glTF nodes contain a cycle or multiple parents");
+        if (!node.weights.empty())
+            fail("glTF morph weights are unsupported");
+        auto const imported = nodes.size();
+        mapping[static_cast<std::size_t>(index)] = imported;
+        nodes.push_back(
+            {.name = node.name, .parent_index = parent, .transform = node_transform(node)});
+        if (mesh_indices && node.mesh >= 0) {
+            auto const &primitives = element(*mesh_indices, node.mesh);
+            if (primitives.size() == 1)
+                nodes[imported].mesh_index = primitives.front();
+            else
+                for (auto const mesh : primitives)
+                    nodes.push_back({.name = node.name + "/primitive",
+                                     .parent_index = imported,
+                                     .mesh_index = mesh});
+        }
+        for (auto it = node.children.rbegin(); it != node.children.rend(); ++it)
+            pending.emplace_back(*it, imported);
+    }
+    if (source.scenes.empty() && std::ranges::any_of(mapping, [](auto const &v) { return !v; }))
+        fail("glTF hierarchy contains an unreachable cycle");
+
+    std::vector<AnimationClip> animations;
+    animations.reserve(source.animations.size());
+    for (auto const &animation : source.animations) {
+        AnimationClip clip{.name = animation.name, .channels = {}};
+        clip.channels.reserve(animation.channels.size());
+        for (auto const &channel : animation.channels) {
+            auto const &target = element(source.nodes, channel.target_node);
+            auto const mapped = mapping[static_cast<std::size_t>(channel.target_node)];
+            if (!mapped)
+                continue;
+            if (!target.matrix.empty())
+                fail("glTF animation cannot target a matrix node");
+            auto const &sampler = element(animation.samplers, channel.sampler);
+            AnimationChannel imported{
+                .node = *mapped, .times = {}, .values = std::vector<glm::vec3>{}};
+            if (sampler.interpolation == "STEP")
+                imported.interpolation = AnimationChannel::Interpolation::Step;
+            else if (sampler.interpolation != "LINEAR")
+                fail("unsupported glTF animation interpolation");
+            if (channel.target_path == "translation")
+                imported.path = AnimationChannel::Path::Translation;
+            else if (channel.target_path == "rotation")
+                imported.path = AnimationChannel::Path::Rotation;
+            else if (channel.target_path == "scale")
+                imported.path = AnimationChannel::Path::Scale;
+            else
+                fail("unsupported glTF animation target: {}", channel.target_path);
+            AccessorReader times{source, sampler.input, TINYGLTF_TYPE_SCALAR};
+            times.require_float();
+            bool const rotation = imported.path == AnimationChannel::Path::Rotation;
+            AccessorReader values{source, sampler.output,
+                                  rotation ? TINYGLTF_TYPE_VEC4 : TINYGLTF_TYPE_VEC3};
+            values.require_float();
+            if (times.count() != values.count())
+                fail("glTF animation key count mismatch");
+            imported.times.reserve(times.count());
+            if (rotation)
+                imported.values = std::vector<glm::quat>{};
+            std::visit([&](auto &keys) { keys.reserve(times.count()); }, imported.values);
+            for (std::size_t i = 0; i < times.count(); ++i) {
+                imported.times.push_back(static_cast<float>(times.read(i)));
+                if (rotation)
+                    std::get<std::vector<glm::quat>>(imported.values)
+                        .emplace_back(values.read(i, 3), values.read(i, 0), values.read(i, 1),
+                                      values.read(i, 2));
+                else
+                    std::get<std::vector<glm::vec3>>(imported.values).push_back(values.vec3(i));
+            }
+            clip.channels.push_back(std::move(imported));
+        }
+        if (!clip.channels.empty())
+            animations.push_back(std::move(clip));
+    }
+    return {std::move(nodes), std::move(animations), std::move(mapping)};
+}
+} // namespace
+
+ModelDefinition ModelDefinition::load_gltf_animations(std::filesystem::path const &path)
+{
+    auto hierarchy = read_hierarchy(read_gltf(path, false), nullptr);
+    return ModelDefinition{0, std::move(hierarchy.nodes), std::move(hierarchy.animations)};
+}
+
+ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path const &path)
+{
+    auto source = read_gltf(path, true);
     EmbeddedMaterials imported_materials;
-    if (embedded && !source.materials.empty()) {
+    if (path.extension() == ".glb" && !source.materials.empty()) {
         std::vector<std::optional<std::size_t>> image_indices(source.images.size());
         auto const texture_image = [&](auto const &binding) -> std::optional<std::size_t> {
             if (binding.index < 0)
@@ -390,13 +526,26 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
     }
 
     std::vector<Mesh> meshes;
-    std::vector<std::vector<VertexInfluences>> influences;
+
+    struct PrimitiveSkin {
+        std::vector<VertexInfluences> influences;
+        std::uint32_t highest_unused_joint = 0;
+    };
+
+    std::vector<PrimitiveSkin> primitive_skins;
     std::vector<std::vector<std::size_t>> mesh_indices(source.meshes.size());
     for (std::size_t i = 0; i < source.meshes.size(); ++i) {
         auto const &mesh = source.meshes[i];
         if (!mesh.weights.empty())
             fail("glTF morph weights are unsupported");
+        // Material splits commonly share every accessor. Flat shading expands only indexed
+        // corners, so keep the decoded input until a different stream replaces it.
+        Attributes attributes;
+        tinygltf::Primitive const *previous = nullptr;
         for (auto const &primitive : mesh.primitives) {
+            if ((primitive.mode != -1 && primitive.mode != TINYGLTF_MODE_TRIANGLES) ||
+                !primitive.targets.empty() || !primitive.extensions.empty())
+                fail("unsupported glTF primitive mode, morph targets or extensions");
             if (!imported_materials.materials.empty()) {
                 auto const material = primitive.material < 0
                                           ? source.materials.size()
@@ -411,109 +560,52 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
                 imported_materials.mesh_materials.push_back(material);
             }
             mesh_indices[i].push_back(meshes.size());
-            influences.emplace_back();
-            meshes.push_back(import_primitive(source, primitive, influences.back()));
-        }
-    }
-    // Keep a common identity root outside authored hierarchy and animation targets.
-    std::vector<ModelNode> nodes{{.name = "Import root"}};
-    std::vector<std::optional<std::size_t>> mapping(source.nodes.size());
-    std::vector<int> roots;
-    if (!source.scenes.empty()) {
-        auto const scene_index = source.defaultScene < 0 ? 0 : source.defaultScene;
-        roots = element(source.scenes, scene_index).nodes;
-    }
-    else {
-        std::vector<bool> children(source.nodes.size());
-        for (auto const &node : source.nodes)
-            for (auto const child : node.children) {
-                element(source.nodes, child);
-                children[static_cast<std::size_t>(child)] = true;
-            }
-        for (std::size_t i = 0; i < children.size(); ++i)
-            if (!children[i])
-                roots.push_back(static_cast<int>(i));
-    }
-    std::vector<std::pair<int, std::size_t>> pending;
-    for (auto it = roots.rbegin(); it != roots.rend(); ++it)
-        pending.emplace_back(*it, 0);
-    while (!pending.empty()) {
-        auto const [index, parent] = pending.back();
-        pending.pop_back();
-        auto const &node = element(source.nodes, index);
-        if (mapping[static_cast<std::size_t>(index)])
-            fail("glTF nodes contain a cycle or multiple parents");
-        if (!node.weights.empty())
-            fail("glTF morph weights are unsupported");
-        auto const imported = nodes.size();
-        mapping[static_cast<std::size_t>(index)] = imported;
-        nodes.push_back(
-            {.name = node.name, .parent_index = parent, .transform = node_transform(node)});
-        if (node.mesh >= 0) {
-            auto const &primitives = element(mesh_indices, node.mesh);
-            if (primitives.size() == 1)
-                nodes[imported].mesh_index = primitives.front();
-            else
-                for (auto const mesh : primitives)
-                    nodes.push_back({.name = node.name + "/primitive",
-                                     .parent_index = imported,
-                                     .mesh_index = mesh});
-        }
-        for (auto it = node.children.rbegin(); it != node.children.rend(); ++it)
-            pending.emplace_back(*it, imported);
-    }
-    if (source.scenes.empty() && std::ranges::any_of(mapping, [](auto const &v) { return !v; }))
-        fail("glTF hierarchy contains an unreachable cycle");
-
-    std::vector<AnimationClip> animations;
-    for (auto const &animation : source.animations) {
-        AnimationClip clip{.name = animation.name, .channels = {}};
-        for (auto const &channel : animation.channels) {
-            auto const &target = element(source.nodes, channel.target_node);
-            auto const mapped = mapping[static_cast<std::size_t>(channel.target_node)];
-            if (!mapped)
+            auto &binding = primitive_skins.emplace_back();
+            if (!previous || primitive.attributes != previous->attributes)
+                attributes = read_attributes(source, primitive);
+            meshes.push_back(import_primitive(source, primitive, attributes, binding.influences));
+            previous = primitive.attributes.contains("NORMAL") ? nullptr : &primitive;
+            if (previous || primitive.indices < 0)
                 continue;
-            if (!target.matrix.empty())
-                fail("glTF animation cannot target a matrix node");
-            auto const &sampler = element(animation.samplers, channel.sampler);
-            AnimationChannel imported{
-                .node = *mapped, .times = {}, .values = std::vector<glm::vec3>{}};
-            if (sampler.interpolation == "STEP")
-                imported.interpolation = AnimationChannel::Interpolation::Step;
-            else if (sampler.interpolation != "LINEAR")
-                fail("unsupported glTF animation interpolation");
-            if (channel.target_path == "translation")
-                imported.path = AnimationChannel::Path::Translation;
-            else if (channel.target_path == "rotation")
-                imported.path = AnimationChannel::Path::Rotation;
-            else if (channel.target_path == "scale")
-                imported.path = AnimationChannel::Path::Scale;
-            else
-                fail("unsupported glTF animation target: {}", channel.target_path);
-            AccessorReader times{source, sampler.input, TINYGLTF_TYPE_SCALAR};
-            times.require_float();
-            bool const rotation = imported.path == AnimationChannel::Path::Rotation;
-            AccessorReader values{source, sampler.output,
-                                  rotation ? TINYGLTF_TYPE_VEC4 : TINYGLTF_TYPE_VEC3};
-            values.require_float();
-            if (times.count() != values.count())
-                fail("glTF animation key count mismatch");
-            if (rotation)
-                imported.values = std::vector<glm::quat>{};
-            for (std::size_t i = 0; i < times.count(); ++i) {
-                imported.times.push_back(static_cast<float>(times.read(i)));
-                if (rotation)
-                    std::get<std::vector<glm::quat>>(imported.values)
-                        .emplace_back(values.read(i, 3), values.read(i, 0), values.read(i, 1),
-                                      values.read(i, 2));
-                else
-                    std::get<std::vector<glm::vec3>>(imported.values).push_back(values.vec3(i));
+
+            // Validate the full accessor in Mesh first. Only the referenced subset belongs to
+            // this primitive's bounds, deformation and GPU buffers. Preserve triangle order.
+            auto &geometry = meshes.back();
+            auto &vertices = geometry.vertices_;
+            auto &weights = binding.influences;
+            std::vector<std::uint32_t> remap(vertices.size());
+            for (auto index : geometry.indices_)
+                remap[index] = 1;
+            std::uint32_t count = 0;
+            for (std::size_t v = 0; v < vertices.size(); ++v) {
+                if (!remap[v]) {
+                    if (!weights.empty())
+                        for (int j = 0; j < 4; ++j)
+                            binding.highest_unused_joint =
+                                std::max(binding.highest_unused_joint, weights[v].joints[j]);
+                    continue;
+                }
+                remap[v] = count;
+                if (v != count) {
+                    vertices[count] = vertices[v];
+                    if (!weights.empty())
+                        weights[count] = weights[v];
+                }
+                ++count;
             }
-            clip.channels.push_back(std::move(imported));
+            if (count != vertices.size()) {
+                for (auto &index : geometry.indices_)
+                    index = remap[index];
+                vertices.resize(count);
+                vertices.shrink_to_fit();
+                if (!weights.empty()) {
+                    weights.resize(count);
+                    weights.shrink_to_fit();
+                }
+            }
         }
-        if (!clip.channels.empty())
-            animations.push_back(std::move(clip));
     }
+    auto [nodes, animations, mapping] = read_hierarchy(source, &mesh_indices);
     // Validate even unused skin records at the file boundary.
     std::vector<Skin> skins;
     for (auto const &skin : source.skins) {
@@ -554,14 +646,17 @@ ModelDefinition::Source ModelDefinition::load_from_gltf(std::filesystem::path co
         auto const &primitives = element(mesh_indices, node.mesh);
         for (std::size_t p = 0; p < primitives.size(); ++p) {
             auto const mesh = primitives[p];
-            if (influences[mesh].empty())
+            auto const &binding = primitive_skins[mesh];
+            if (binding.influences.empty())
                 fail("glTF skinned mesh requires vertex influences");
+            if (binding.highest_unused_joint >= skin.joints.size())
+                fail("invalid skin vertex influence");
             auto const target = primitives.size() == 1 ? *mapping[i] : *mapping[i] + 1 + p;
             bindings.push_back({.node = target,
                                 .skin = skin,
                                 .vertices = meshes[mesh].vertices_,
                                 .indices = meshes[mesh].indices_,
-                                .influences = influences[mesh]});
+                                .influences = binding.influences});
         }
     }
     return ModelDefinition::Source{std::move(meshes), std::move(nodes), std::move(animations),

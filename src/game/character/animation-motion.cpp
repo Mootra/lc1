@@ -62,7 +62,7 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
         fail("invalid attack window in {}", path.string());
     AnimationMotion motion{.attack_start = attack_start * combat::swing_duration,
                            .attack_end = attack_end * combat::swing_duration};
-    auto const model = load_configured_model(config, asset_root, CharacterBody{});
+    auto const model = configured_animations(config, asset_root);
     for (auto const &[name, entry] : file->actions) {
         auto const action = rfl::string_to_enum<CharacterAnimation>(name);
         if (!action || *action == CharacterAnimation::Count || !loops(entry.next.value()) ||
@@ -74,10 +74,10 @@ std::optional<AnimationMotion> load_animation_motion(ModelConfig const &config,
         auto const binding = config.animation_bindings.value().find(name);
         auto const &clip =
             binding == config.animation_bindings.value().end() ? entry.clip : binding->second;
-        auto const index = model.definition().find_animation(clip);
+        auto const index = model.find_animation(clip);
         if (!index)
             fail("model is missing animation {} for {}", clip, name);
-        auto const duration = model.definition().animations()[*index].duration();
+        auto const duration = model.animations()[*index].duration();
         if (!std::isfinite(duration) || duration <= 0)
             fail("animation {} must have a positive duration", clip);
         motion.clips[static_cast<std::size_t>(*action)] = {clip,

@@ -3,6 +3,7 @@
 
 #include <tiny_gltf.h>
 
+#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <filesystem>
@@ -180,7 +181,14 @@ void files_and_animation(Fixture &fixture)
         correction.children = source.scenes[0].nodes;
         source.scenes[0].nodes = {static_cast<int>(source.nodes.size())};
         source.nodes.push_back(std::move(correction));
-        auto model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source, binary));
+        auto const file = fixture.write(source, binary);
+        auto model = lc1::scene::ModelDefinition::load_from_file(file);
+        auto const motion = lc1::scene::ModelDefinition::load_gltf_animations(file);
+        auto const move = motion.find_animation("Move");
+        check(motion.draw_count() == 0 && move &&
+                  motion.animations()[*move].duration() ==
+                      model.definition().animations()[0].duration(),
+              "simulation and rendered model must agree on clip duration without loading meshes");
         check(model.mesh_count() == 1 && model.indices().size() == 3, "triangle geometry");
         check(near(model.vertices()[1].position, {1, 0, 0}), "strided positions");
         check(near(model.vertices()[1].normal, {0, 0, 1}), "strided normals with accessor offset");
@@ -194,6 +202,11 @@ void files_and_animation(Fixture &fixture)
         check(draws.size() == 1, "one draw");
         check(near(glm::vec3{instance.node_world_matrix(*child)[3]}, {2, 6, 0}),
               "animation target remapping and correction order");
+        source.scenes[0].nodes = {static_cast<int>(source.nodes.size())};
+        source.nodes.emplace_back();
+        check(!lc1::scene::ModelDefinition::load_gltf_animations(fixture.write(source, binary))
+                   .find_animation("Move"),
+              "motion must ignore animation channels outside the selected scene");
     }
 }
 
@@ -321,6 +334,36 @@ void skinning(Fixture &fixture)
     check(deformed[1].position == rest[1].position, "zero influence leaves vertex unchanged");
     check(std::abs(deformed[2].position.x - rest[2].position.x - 2) < 1e-5F,
           "full influence moves vertex");
+
+    // Two primitives share the accessor, but the second only addresses the two endpoints.
+    // Its unused vertex must not enlarge the bounds or enter skinning/BLAS input.
+    auto sparse = source;
+    auto &primitives = sparse.meshes[0].primitives;
+    auto endpoints = primitives.front();
+    auto &data = sparse.buffers.front().data;
+    auto view = sparse.bufferViews[1];
+    view.byteOffset = data.size();
+    for (auto index : {2U, 0U, 2U})
+        append(data, index, 2);
+    auto accessor = sparse.accessors[2];
+    accessor.bufferView = static_cast<int>(sparse.bufferViews.size());
+    sparse.bufferViews.push_back(view);
+    endpoints.indices = static_cast<int>(sparse.accessors.size());
+    sparse.accessors.push_back(accessor);
+    primitives.push_back(endpoints);
+    auto split = lc1::scene::ModelDefinition::load_from_file(fixture.write(sparse, true));
+    check(split.vertices(0).size() == 3 && split.vertices(1).size() == 2,
+          "each primitive retains only its indexed vertices");
+    lc1::scene::ModelState split_pose{split.definition()};
+    split_pose.set_local_transform(*split.definition().find_node("joint"), transform);
+    auto const &second = split.skins()[1];
+    auto const endpoints_deformed = split_pose.skin_vertices(second);
+    check(endpoints_deformed.size() == 2 && second.indices.size() == 3 &&
+              endpoints_deformed[second.indices[0]] == deformed[2] &&
+              endpoints_deformed[second.indices[1]] == deformed[0] &&
+              second.indices[2] == second.indices[0] &&
+              std::ranges::equal(second.indices, split.indices(1)),
+          "triangle order, repeated indices and skin weights survive remapping");
     lc1::scene::ModelState other{model.definition()};
     check(other.skin_vertices(binding)[0].position == rest[0].position,
           "skin instances are independent");
