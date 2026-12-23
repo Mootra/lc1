@@ -217,6 +217,24 @@ cd build/linux-x86_64/Debug
 描述符堆测试步骤见[专门文档](docs/descriptor-heap-test.md)。GPU 检查需要满足运行条件，
 并确认验证层没有错误；编译成功和 CPU 测试通过不能替代 GPU 执行。
 
+### 离屏帧基准
+
+在开启测试的 Release 构建中显式生成 `lc1_frame_benchmark`，从构建输出目录运行。
+运行环境与 GPU 测试相同，需要显示环境和支持时间戳查询的 GPU。基准使用复制到
+`test-data/saves/01` 的随包存档、固定模拟步长和两个帧槽。
+
+```sh
+LC1_VALIDATION=1 ./lc1_frame_benchmark --view player --warmup 5 --frames 10
+./lc1_frame_benchmark --preset "Native Performance" --view player \
+    --width 1920 --height 1080 --warmup 60 --frames 300 --capture player.ppm
+```
+
+跨版本比较时固定画质、视角、分辨率、存档、预热和采样帧数，同时核对末帧截图。
+验证层检查和计时分开运行。吞吐量包含模拟，未计入交换链呈现。VMA 分别报告存活分配与保留块的大小。
+另用 `./lc1_pbr_tests --torch` 和 `./lc1_pbr_tests --village` 在验证层开启时检查完整世界的绘制。
+
+### 可选配置
+
 需要关闭测试构建或启用 AddressSanitizer 时，可在依赖安装后配置：
 
 ```sh

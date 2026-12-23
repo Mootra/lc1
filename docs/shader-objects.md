@@ -13,7 +13,8 @@ push constant range 均为空；资源索引仍通过原生 descriptor heap 与 
 均已声明这一要求。动态状态命令使用 shader object 提供的能力，不额外要求整组
 extended dynamic state 扩展或无关 feature。
 
-`render/GraphicsShaders` 只拥有一个顶点阶段和可选片元阶段。它以 `bindShadersEXT`
+`render/GraphicsShaders` 持有常规顶点入口，以及按需加载的平面三角形、蒙皮顶点和片元入口。
+每次绘制只选用一个顶点入口。光追路径已经变形的网格走常规入口。它以 `bindShadersEXT`
 绑定 shader，显式解除未使用的 tessellation/geometry 阶段；深度通道也解除 fragment。
 当前设备没有启用 mesh/task shader。阶段接口由现有 Slang 入口约定匹配，shader 创建时
 设置实际的 `nextStage`。它不持有固定功能状态、pipeline 或 layout。
@@ -37,11 +38,11 @@ viewport/scissor 由调用方用 `setViewportWithCount` / `setScissorWithCount` 
 
 | 通道 | 顶点输入 | 采样 | 颜色附件 | 深度 |
 |---|---|---|---|---|
-| PBR | 完整 Vertex | 1×/2×/4×，逐采样着色 | RGBA16F | 测试并写入 |
+| PBR | 常规与蒙皮网格用完整 Vertex，平面三角形用位置和逐面属性 | 1×/2×/4×，逐采样着色 | RGBA16F | 测试并写入 |
 | 世界文字（并入 PBR 通道） | 完整 Vertex | 同 PBR | RGBA16F，alpha 混合 | 测试并写入 |
-| 火焰/火星粒子（并入 HDR 通道） | 无，程序六顶点贴片 | 同 PBR | RGBA16F，alpha 混合 | 测试，不写入 |
+| 火焰/火星粒子（并入 HDR 通道） | 每个可见粒子一条实例记录，着色器生成六顶点贴片 | 同 PBR | RGBA16F，alpha 混合 | 测试，不写入 |
 | Bloom 提取/模糊 | 无，全屏三角形 | 1× | 半分辨率 RGBA16F | 关闭 |
-| Ray-query 可见度 | 完整 Vertex | 1× | RGBA32Uint + RGBA32Sfloat | 测试并写入 |
+| Ray-query 可见度 | 与 PBR 共用已变形顶点或平面三角形 | 1× | RGBA32Uint + RGBA32Sfloat | 测试并写入 |
 | 时间累积 | 无，全屏三角形 | 1× | RGBA32Uint + RGBA32Sfloat | 关闭 |
 | 空间滤波 | 无，全屏三角形 | 1× | RGBA32Uint | 关闭 |
 | 色调映射 | 无，全屏三角形 | 1× | 调用方输出格式 | 关闭 |

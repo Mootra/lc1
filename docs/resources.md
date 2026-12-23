@@ -11,8 +11,8 @@
 - `scene::Scene` 中的实例、`DrawItem`、`scene::Object`、`RenderTarget` 借用资源；资源在成员声明顺序中先于使用者。
   材质所有者保持纹理存活到 GPU 使用结束，Device 比所有 GPU 资源长寿。
 - `GpuBuffer::upload` 必须执行所需 VMA flush；描述符使用前完整初始化，绘制容量溢出显式失败。
-- 每帧改写的 frame uniform buffer 与动态 vertex staging 使用 persistent mapping；
-  上传仍通过 VMA copy/flush，映射随 allocation 释放。写入仍须等待对应 frame slot 的 fence。
+- 每帧改写的 uniform 表、蒙皮变换与粒子实例缓冲使用持久映射，等待对应帧槽的 fence 后写入并 flush。
+  材质和对象分别按设备的 uniform 偏移对齐要求分配切片，每个描述符只覆盖一个元素。
 
 坐标采用右手系、Y 向上；glTF 无需轴转换，Z-up 数据需要导入校正（教程房间绕 X 轴 −90°）。
 校正通过模型根节点变换表达，CPU 几何保持导入坐标；法线、镜像与绕序见[角色与模型校正](character.md#模型校正)，
@@ -168,18 +168,14 @@ CUBICSPLINE、morph 和额外权重组（如 JOINTS_1）明确报错，不产生
 
 ### 骨骼蒙皮
 
-Scene 按 model entry 缓存最近一次 skinning 的模型空间矩阵与不可变顶点结果。GPU asset identity
-及矩阵完全一致时复用结果；世界平移/旋转不属于 skinning cache key，仍在 draw 的 model matrix 中处理。
-姿态或 asset 改变时生成新结果，旧 DrawItem 的 shared ownership 保证已提交 snapshot 不受修改。
-缓存随 scene entry 删除而释放；frame snapshot 可继续持有 CPU 顶点，GPU borrow 生命周期规则不变。
-发生变化的 mesh 在同一次 draws() 调用中批量计算；达到 32768 个顶点时使用最多四个 CPU worker，
-其中调用线程也参与计算，Scene 按需创建并复用最多三个后台 worker；小型 preview 保持串行。
-worker 由 Scene 独占拥有，Scene 销毁时停止并 join；Scene 移动不改变 worker 对象的地址。
-每个 worker 只读取已提交的姿态，写入独立的顶点结果；所有任务结束后才更新 cache
-并生成 DrawItem，不跨帧保留任务，也不在 worker 上调用 Vulkan。异常经 future 传回调用线程。
-每批任务先全部完成，再传播其中的异常，确保失败也不会留下借用本次局部数据的后台任务。
-同一任务计算变形顶点的 bounds 和 tangent availability，并随不可变 snapshot 交给上传阶段；
-GPU recording 不再重复扫描顶点计算这些属性。
+Scene 按实例缓存最近一次蒙皮的模型空间矩阵和不可变结果。复用要求资产与矩阵都相同。
+世界平移和旋转由 draw 的 model matrix 表达。旧帧持有自己的姿态快照，删除实例或切换姿态都不会改写它。
+无相机的完整展开可取得 CPU 变形顶点，用于几何查询与测试。渲染时只计算各组关节权重对应的仿射变换。
+相机在蒙皮前用关节包围盒的保守范围进行视锥剔除。纯光栅路径跳过视野外的网格，
+有射线查询时仍保留完整的投影与遮挡几何。
+
+同一次展开中的大型任务由调用线程和 Scene 持有的后台线程分担。每个任务读取已提交的姿态，
+写入独立的结果，所有任务完成后再组装 DrawItem 或传播异常。后台线程不调用 Vulkan。
 
 GLB/glTF 支持一个顶点最多四个关节的线性混合蒙皮。加载器读取 `skin.joints`、可选
 `inverseBindMatrices`（缺省单位矩阵）、`JOINTS_0` 和 `WEIGHTS_0`；支持 8/16 位关节索引、
@@ -192,22 +188,18 @@ GLB/glTF 支持一个顶点最多四个关节的线性混合蒙皮。加载器�
 `ModelState` 使用独立的节点动画姿态，在 CPU 计算
 `inverse(mesh_node) × joint_node × inverse_bind`，按权重混合顶点变换。
 每次 Scene 绘制展开只计算一次实例的模型空间累计矩阵，网格实例与所有蒙皮网格共用这份局部快照，
-`ModelState` 不缓存模型空间矩阵；Scene 按上述规则复用相同姿态的顶点结果。蒙皮调色板仅保留参与顶点变换的前三行，混合时跳过零权重。
+`ModelState` 不缓存模型空间矩阵。蒙皮调色板仅保留参与顶点变换的前三行，混合时跳过零权重。
 法线方向由混合线性变换的余因子矩阵与行列式符号计算，归一化后等价于逆转置，复用余因子避免再次求逆。
 切线重新正交化并保留镜像手性。零缩放和奇异变换继续明确失败，不降低现有可逆变换约束。
 
-Scene 的 DrawItem 保存本帧变形顶点的不可变快照。Renderer 在各个 FrameResources 中独立拥有
-动态顶点/索引缓冲、上传暂存和 BLAS，仅在对应帧槽 fence 完成后复用。
-`Skinned geometry` pass 在同一次帧提交中集中上传本帧的变形顶点，在需要 ray query 时再批量构建或更新 BLAS，随后更新 TLAS。
-每个动态 mesh 在各帧槽首次需要 ray query 时以 `ALLOW_UPDATE | PreferFastBuild` 构建 BLAS，之后用 in-place `UPDATE`；
-vertex/index format、顶点数、triangle 数和 index buffer 保持不变，rasterization 与 ray query 使用完整原始几何。
-index buffer 仅在首次使用时复制；其 staging 在该槽下一次 fence 完成后释放。
-copy → geometry reads 和 BLAS → TLAS/ray query 的 barrier 按整批录制，每个 mesh 保有独立的 BLAS storage 与 scratch，
-scratch 分配覆盖 build 和 update 两种需求。批量录制不引入逐 mesh 等待；
-光栅、ray-query 阴影和 DDGI 读取相同的变形几何，不使用绑定姿态阴影，也不逐帧等待队列空闲。
-阴影历史使用原始资产身份，避免不同帧槽缓冲导致全场景拓扑失效；变形接收面本身拒绝历史。
-当前使用 CPU 蒙皮与 GPU 上传。角色 BLAS 更新沿用初次构建时的 flags，静态几何仍以追踪性能优先。
-尚无 GPU 蒙皮、动画混合或 root motion。
+同一网格中关节索引和权重完全相同的顶点共用一份变换。加载时，`GpuModel` 将顶点到变换组的索引表
+与网格一起批量上传，复制屏障覆盖顶点和计算着色器。绑定顶点、拓扑和组索引在资产存活期间保持不变。
+
+每个帧槽等待自己的 fence 后才改写变换缓冲。纯光栅路径在顶点着色器直接应用变换。
+开启阴影或 DDGI 射线查询时，`Skinned geometry` 用计算着色器生成该帧槽的变形顶点，
+光栅、BLAS 构建与 DDGI 通过屏障读取同一结果。姿态快照未变时沿用该槽上次的变形结果。
+动态 BLAS 首次以 `ALLOW_UPDATE | PreferFastBuild` 构建，后续在拓扑不变的前提下原位更新。
+阴影历史使用原始资产身份，变形接收面拒绝历史。帧槽暂存和 TLAS 的约定见[射线查询](ray-query-shadows.md#加速结构与范围)。
 
 兰博接入资源由 `python scripts/prepare-rumble.py` 从原始 `models/rumble/source.glb` 生成；
 保留内嵌材质、骨架、权重与所选的待机、跑步、攻击、死亡和玩笑动画。
@@ -267,5 +259,5 @@ GPU 目标 `lc1_pbr_tests` 增加共享网格的多节点动画回读，检查�
 人物面板用各网格包围盒与当前节点变换计算人物及装备的整体范围，自动取景；预览资产仍借用原有 GPU 模型。
 
 静态 mesh 的 BLAS 延迟到首个 ray-query consumer 录制时构建。画质设置关闭所有 ray-query consumer 后，
-动态 vertex 上传继续执行，BLAS/TLAS 不再更新；已有 allocations 保留供重新开启使用。设置与 pass 依赖见
+各帧槽再次使用时释放该槽的变形网格、TLAS 和构建暂存。资产持有的静态 BLAS 可供重新开启时复用。设置与 pass 依赖见
 [RenderGraph](render-graph.md#graphics-settings)。

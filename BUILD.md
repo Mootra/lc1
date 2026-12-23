@@ -286,6 +286,25 @@ Other explicit GPU targets are `lc1_temporal_shadow_tests`, `lc1_shadow_path_tes
 GPU checks require a suitable runtime environment and clean validation output.
 Successful compilation and CPU tests do not replace GPU execution.
 
+### Offscreen frame benchmark
+
+Build the optional `lc1_frame_benchmark` target with tests enabled in a Release build.
+It uses the shipped save staged under `test-data/saves/01`, a fixed simulation step and two
+frame slots. Run from the build output directory with the same runtime environment as the GPU tests.
+A display and a GPU with timestamp queries are required.
+
+```sh
+LC1_VALIDATION=1 ./lc1_frame_benchmark --view player --warmup 5 --frames 10
+./lc1_frame_benchmark --preset "Native Performance" --view player \
+    --width 1920 --height 1080 --warmup 60 --frames 300 --capture player.ppm
+```
+
+Keep the preset, view, resolution, save and frame counts identical across revisions.
+Run validation separately from timings. Throughput includes simulation and excludes
+swapchain presentation. The VMA report separates live allocations from reserved blocks.
+Check the final image as well as the numbers. Use `./lc1_pbr_tests --torch` and
+`./lc1_pbr_tests --village` to exercise full-world rendering with validation.
+
 After installing dependencies, configure CMake to disable test builds or enable
 AddressSanitizer:
 
