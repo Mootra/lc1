@@ -28,7 +28,17 @@ cd build/linux-x86_64/Debug
 需要支持上述两个扩展和对应 feature 的 Vulkan 1.4 GPU，以及 Khronos validation
 layer。测试始终启用 validation 和 synchronization validation；不支持时报告错误。
 
+## 初始容量验证
+
+CPU `descriptor_heap_capacity` 检查 image/buffer 共用预算、reserved range 和分区 alignment、
+不足一个 slot 的剩余 bytes、实际需求超过初始目标以及无法容纳所需 descriptor 的失败路径。
+GPU 测试以空 heap 和生产容量计算得到的较大 heap 分别运行逐采样绘制与像素回读，
+验证真实设备上的分配、绑定和 validation；原有小容量耗尽测试保持不变。
+
 ## 验证内容
+
+`DescriptorHeap` 与 `ResourceHeap` 的调用方必须显式传入所有 capacity；不需要 AS descriptor 时传入 `0`。
+分配或重写 image descriptor 时必须显式传入 image layout。
 
 测试直接使用项目的 `lc1::DescriptorHeap`：
 
@@ -109,8 +119,10 @@ auto const sampler_index = cache.sampler();
 ```
 
 同一资源重复查询返回相同索引，不重复分配；不同资源不会因内容相同而合并。
-当前 heap 只支持整张 sampled image view、整块 uniform buffer 和一种固定 sampler，
-cache 保持这个范围。若未来增加 view、offset/range、layout 或 sampler 参数，必须同时
+cache 只处理整张 sampled image view、整块 uniform buffer 和一种固定 sampler。
+每帧的 frame、object、material 表直接调用 `DescriptorHeap::allocate_buffer(buffer, offset, size)`，
+每条记录占一个对齐的独立区间。测试检查零长度、越界和未对齐的请求在分配槽位前被拒绝。
+若未来为 cache 增加 view、offset/range、layout 或 sampler 参数，必须同时
 扩展 key，不能将不同描述符当作同一个缓存项。
 
 image 以 `vk::ImageView`、buffer 以 `vk::Buffer` 为键，不使用 C++ 对象地址；移动资源

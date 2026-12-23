@@ -1,10 +1,11 @@
 import octahedral;
+import ray_shadows;
 
 // Four nested 16x8x16 volumes, at 4/16/64/256m spacing. Each octahedral tile has a 6x6 interior
 // and one mirrored border texel, allowing ordinary bilinear texture sampling.
 struct DdgiGeometry {
-    float *vertices; // Packed lc1::Vertex, or xyz for unindexed flat triangles.
-    uint *auxiliary; // Index pairs/words, or a normal and color per flat face (stride 0).
+    float *vertices; // Packed lc1::Vertex: 15 scalar floats, no std430 vec3 padding.
+    uint *indices; // uint16 pairs or uint32; 16-bit buffers are padded to 4 bytes.
     uint object_index;
     uint material_index;
     uint index_stride;
@@ -105,7 +106,18 @@ float4 ddgi_level_irradiance(uint data_index, uint cascade, float3 position, flo
     }
     float edge = saturate(min(min(min(grid.x, grid.y), grid.z),
                               min(min(15.0 - grid.x, 7.0 - grid.y), 15.0 - grid.z)));
-    float3 value = weight_sum > 1e-5 ? max(sum / weight_sum, float3(0)) : float3(0);
+    float3 value = max(sum / max(weight_sum, 1e-8), float3(0));
+    // A facade can be between probes buried in the wall and probes hidden
+    // by the roof. Test open sky at the receiver instead of borrowing light
+    // through the wall from another cascade.
+    if (weight_sum < 0.0001 && ready_weight > 0 && any(data.sky_radiance.rgb > 0)) {
+        float3 up = float3(0, 1, 0);
+        float3 ray = normalize(normal + 0.85 * up);
+        RaytracingAccelerationStructure scene = RaytracingAccelerationStructure(data.scene);
+        float visible = trace_shadow_visibility(scene, position + geometric_normal * 0.01, ray, 1e7);
+        float3 sky = data.sky_radiance.rgb * (1.57079633 * (1 + normal.y) * visible);
+        value = lerp(sky, value, smoothstep(0.0, 0.0001, weight_sum));
+    }
     return float4(value, smoothstep(0.0, 1.0, edge) * saturate(ready_weight));
 }
 
@@ -120,5 +132,7 @@ float3 ddgi_irradiance(uint data_index, float3 position, float3 geometric_normal
         if (remaining < 1e-4)
             break;
     }
-    return result;
+    // Beyond the outer volume use the same sky hemisphere as the non-GI path.
+    ConstantBuffer<DdgiData> data = ResourceDescriptorHeap[data_index];
+    return result + data.sky_radiance.rgb * (remaining * 1.57079633 * (1 + normal.y));
 }

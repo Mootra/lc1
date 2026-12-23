@@ -1,6 +1,6 @@
 // Shared cloud/sky uniform layout and explicit column-wise reconstruction.
 struct CloudData {
-    // World position from clip space, stored column by column: whole-matrix loads
+    // Camera-relative position from clip space, stored column by column: whole-matrix loads
     // through a heap ConstantBuffer are mishandled by the NVIDIA driver here, see
     // docs/external-defects.md.
     float4 inverse_view_projection_0;
@@ -18,6 +18,7 @@ struct CloudData {
                                      // z radiance scale
     uint4 steps;                     // x view steps, y light steps, z debug mode, w reserved
     float4 sky_color; // unmodified scene background, independent of cloud ambient scale
+    float4 horizon;
 };
 
 // Copy every field out of the heap buffer before marching: the loops below read the
@@ -39,15 +40,22 @@ CloudData load_cloud_data(ConstantBuffer<CloudData> source)
     data.march = source.march;
     data.steps = source.steps;
     data.sky_color = source.sky_color;
+    data.horizon = source.horizon;
     return data;
 }
 
-float3 clip_to_world(float2 ndc, float depth, CloudData data)
+float3 camera_offset(float2 ndc, float depth, CloudData data)
 {
     float4 homogeneous = data.inverse_view_projection_0 * ndc.x +
                                data.inverse_view_projection_1 * ndc.y +
                                data.inverse_view_projection_2 * depth +
                                data.inverse_view_projection_3 * 1.0;
     return homogeneous.xyz / homogeneous.w;
+}
+
+float3 world_ray(float2 ndc, CloudData data)
+{
+    // Any point on the ray gives the direction. Avoid division at the far plane.
+    return normalize(camera_offset(ndc, 0.0, data));
 }
 

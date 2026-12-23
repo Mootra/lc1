@@ -1,0 +1,9 @@
+request:
+  text: '{target_name}, may I join your party?'
+  choices:
+    accept: Yes, join us.
+    decline: Not now.
+joined:
+  text: Thank you. I am now a member of your party.
+  choices:
+    goodbye: Welcome aboard.

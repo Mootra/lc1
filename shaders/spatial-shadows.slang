@@ -25,7 +25,7 @@ uint4 spatialFrag(float4 position : SV_Position) : SV_Target0
     if (surface_id == 0)
         return center;
 
-    uint light_count = min(lighting.count, 10u);
+    uint light_count = lighting.shadow_count;
     bool has_area_light = false;
     for (uint i = 0; i < light_count; ++i)
         has_area_light = has_area_light || (lighting.lights[i].type == 3 && lighting.lights[i].radius > 0.0);

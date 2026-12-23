@@ -1,17 +1,12 @@
 #include "lc1/scene/scene.hpp"
 #include "lc1/error.hpp"
 #include "lc1/vk/render/material.hpp"
+#include "support/check.hpp"
 
 #include <iostream>
 #include <stdexcept>
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
-
+namespace tests {
 template <typename F> void rejects(F &&action)
 {
     try {
@@ -38,11 +33,8 @@ void scene_lifetime_and_snapshots()
           "particles are separate from opaque mesh draws");
     rejects([&] { scene.set_particles({{.opacity = -1}}); });
     check(scene.particles().size() == 1, "invalid particles preserve the previous scene");
-    auto const snapshot = scene.particle_snapshot();
     scene.set_particles({});
     check(scene.particles().empty(), "particle emitters can be removed");
-    check(snapshot && snapshot->size() == 1 && snapshot->front().opacity == 0.5F,
-          "an earlier frame retains its particles when the emitter is removed");
     auto *sun = scene.add_light({.intensity = 3.0F});
     auto const lights = scene.lights();
     sun->parameters.intensity = 8.0F;
@@ -110,16 +102,4 @@ void model_ownership_animation_and_mounts()
     scene.remove_model(player);
     check(npc->node_world_matrix(1)[3].y == 3, "removing one model preserves other instances");
 }
-} // namespace
-
-int main()
-{
-    try {
-        scene_lifetime_and_snapshots();
-        model_ownership_animation_and_mounts();
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

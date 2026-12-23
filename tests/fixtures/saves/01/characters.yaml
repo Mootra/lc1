@@ -6,7 +6,7 @@
 # so reflect-cpp writes each entry as a [key, value] pair.
 - keyid: 1
   name: player
-  sex: true
+  gender: female
   age: 30
   party: 1
   level: 1
@@ -36,14 +36,14 @@
   flashlight_on: false
 - keyid: 2
   name: example
-  sex: true
+  gender: female
   age: 25
   party: 1
   level: 1
   equipment: []
   main_hand: 0
   x: 30.000000
-  y: 0.600000
+  y: 0.0
   z: 34.000000
   body_yaw: 0.000000
   look_yaw: 0.000000
@@ -57,7 +57,7 @@
   flashlight_on: false
 - keyid: 100024
   name: Ed
-  sex: true
+  gender: female
   age: 24
   party: 3
   level: 4
@@ -80,8 +80,9 @@
   health_lost: 0.000000
   flashlight_on: false
 - keyid: 100025
+  recruitment: {type: Volunteer, signing_bonus: 0, weekly_wage: 0, minimum_renown: 0}
   name: Ron
-  sex: true
+  gender: female
   age: 21
   party: 3
   level: 2
@@ -102,8 +103,9 @@
   health_lost: 0.000000
   flashlight_on: false
 - keyid: 100026
+  recruitment: {type: Volunteer, signing_bonus: 0, weekly_wage: 0, minimum_renown: 0}
   name: Martin
-  sex: true
+  gender: female
   age: 30
   party: 3
   level: 3
@@ -125,8 +127,9 @@
   health_lost: 0.000000
   flashlight_on: false
 - keyid: 100027
+  recruitment: {type: Volunteer, signing_bonus: 0, weekly_wage: 0, minimum_renown: 0}
   name: Thomas
-  sex: true
+  gender: female
   age: 19
   party: 3
   level: 1
@@ -147,8 +150,9 @@
   health_lost: 0.000000
   flashlight_on: false
 - keyid: 100028
+  recruitment: {type: Volunteer, signing_bonus: 0, weekly_wage: 0, minimum_renown: 0}
   name: Anna
-  sex: false
+  gender: male
   age: 27
   party: 3
   level: 5

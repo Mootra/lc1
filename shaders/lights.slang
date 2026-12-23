@@ -14,7 +14,7 @@ struct Light {
     // Require 0 <= inner <= outer < pi/2; equal angles give a hard edge.
     float2 spot_angles;
     uint shadow_sample_count;
-    uint padding;
+    float range;
 };
 
 // Evaluated contribution for one shading point. Distance and angular weights
@@ -37,7 +37,7 @@ float3 light_strength(Light light)
 
 float distance_attenuation(float distance_squared)
 {
-    // Unbounded inverse-square falloff. sample_light rejects the singularity.
+    // sample_light rejects the singularity.
     return 1.0 / max(distance_squared, 1e-8);
 }
 
@@ -58,8 +58,12 @@ LightSample sample_light(Light light, float3 position)
     float3 direction = offset * rsqrt(length_squared);
 
     float attenuation = 1.0;
-    if (!directional)
-        attenuation = distance_attenuation(length_squared);
+    if (!directional) {
+        if (length_squared >= light.range * light.range)
+            return empty_light_sample();
+        float fade = 1.0 - smoothstep(0.8 * light.range, light.range, sqrt(length_squared));
+        attenuation = distance_attenuation(length_squared) * fade;
+    }
 
     if (light.type == 2) {
         float axis_length_squared = dot(light.direction, light.direction);

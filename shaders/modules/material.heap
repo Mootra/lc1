@@ -21,4 +21,5 @@ struct Material {
     SamplerState emissive_texture_sampler;
 
     uint flags;
+    float triplanar_scale;
 };

@@ -1,0 +1,15 @@
+greeting:
+  text: Hello, I am {target_name}!
+  choices:
+    invite: Join my party.
+    goodbye: Goodbye.
+offer:
+  text: Do you want me to join your party, {talker_name}?
+  choices:
+    recruit: Yes, join us.
+    back: Let me think about it.
+    goodbye: Goodbye.
+joined:
+  text: I am now a member of your party.
+  choices:
+    goodbye: Welcome aboard.

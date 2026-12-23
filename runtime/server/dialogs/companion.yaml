@@ -1,0 +1,47 @@
+version: 3
+entry: greeting
+nodes:
+  - id: greeting
+    speaker: Target
+    respondent: Talker
+    choices:
+      - id: chat
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 10
+        next: reply
+      - id: follow
+        condition: CanCommand
+        action: Follow
+        recruiter: Talker
+        npc_priority: -1
+        next: end
+      - id: wait
+        condition: CanCommand
+        action: Wait
+        recruiter: Talker
+        npc_priority: -1
+        next: end
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end
+  - id: reply
+    speaker: Target
+    respondent: Talker
+    choices:
+      - id: dismiss
+        condition: CanCommand
+        action: Dismiss
+        recruiter: Talker
+        npc_priority: -1
+        next: end
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end

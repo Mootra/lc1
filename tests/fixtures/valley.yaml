@@ -1,0 +1,187 @@
+id: valley
+version: 1
+origin: [-640, -512]
+tile_size: 16
+seed: 417
+minimum_support: 0.5
+
+# 从上游往下游读：雪坡 → 钟楼旁的高山湖 → 三级瀑布 → 观瀑亭 → 水磨坊 → 木桥。
+# 从出生点 [0, 32] 找河，先向西走约 34 m 到 [-34, 32]，对应本节末尾的村口河段。
+# from、to 是河道中心线的 [X, Z]，elevations 是两端的河岸海拔，省略时为 [0, 0]。
+# radius 是河道半宽，depth 是河床基准深度，单位均为米。实际水深随模拟变化。
+# spring_flow 是 from 处泉眼的最大补水量（m³/s）。设为 0 仍可流过上游来水。
+# spring_radius 为出水区半径（m），省略时为单格。地下水位和地表水位之差决定实际流量。
+# prettier-ignore
+rivers:
+  # 雪坡源头（202 → 166 m）。泉眼在 [-264, 85]，溪流从湖的西侧汇入。
+  - {from: [-264, 85], to: [-250, 84], elevations: [202, 182], radius: 1.4, depth: 1.6, spring_flow: 0.025}
+  - {from: [-250, 84], to: [-240, 76], elevations: [182, 168], radius: 1.25, depth: 1.6, spring_flow: 0}
+  - {from: [-240, 76], to: [-230, 77], elevations: [168, 166], radius: 2.1, depth: 2, spring_flow: 0}
+
+  # 钟楼西侧的高山湖（166 m）。第一段是西侧宽水面，第二段从湖中泉眼 [-218, 82] 延伸到东岸。
+  - {from: [-230, 77], to: [-218, 82], elevations: [166, 166], radius: 10, depth: 4, spring_flow: 0}
+  - {from: [-218, 82], to: [-207, 82], elevations: [166, 166], radius: 9, depth: 3.5, spring_flow: 0.025}
+
+  # 湖东出水口（166 → 163 m）。这里另有一个补水点 [-207, 82]，下游接第一道瀑布。
+  - {from: [-207, 82], to: [-194, 77], elevations: [166, 163], radius: 4, depth: 2.8, spring_flow: 0.025, spring_radius: 1.5}
+
+  # 第一道瀑布（163 → 134 m）。紧接着的平段是瀑底水潭，再往下是通往第二道瀑布的急流。
+  - {from: [-194, 77], to: [-184, 79], elevations: [163, 134], radius: 3, depth: 2.6, spring_flow: 0}
+  - {from: [-184, 79], to: [-177, 82], elevations: [134, 134], radius: 5.4, depth: 3.8, spring_flow: 0}
+  - {from: [-177, 82], to: [-168, 81], elevations: [134, 124], radius: 3.6, depth: 2.6, spring_flow: 0}
+
+  # 第二道瀑布（124 → 92 m）。瀑底水潭从 [-157, 76] 延伸到 [-151, 75]。
+  - {from: [-168, 81], to: [-157, 76], elevations: [124, 92], radius: 3, depth: 2.6, spring_flow: 0}
+  - {from: [-157, 76], to: [-151, 75], elevations: [92, 92], radius: 5, depth: 3.6, spring_flow: 0}
+
+  # 断渠遗址旁的峡谷（92 → 73 m）。沿河向东绕过两处弯道，到第三道瀑布顶端。
+  - {from: [-151, 75], to: [-141, 79], elevations: [92, 82], radius: 3.4, depth: 2.5, spring_flow: 0}
+  - {from: [-141, 79], to: [-129, 76], elevations: [82, 73], radius: 3.8, depth: 2.5, spring_flow: 0}
+
+  # 第三道瀑布（73 → 50 m）。落水处 [-121, 71] 是最后一个瀑底水潭的起点。
+  - {from: [-129, 76], to: [-121, 71], elevations: [73, 50], radius: 3, depth: 2.6, spring_flow: 0}
+  - {from: [-121, 71], to: [-115, 71], elevations: [50, 50], radius: 4.8, depth: 3.5, spring_flow: 0}
+
+  # 出峡谷（50 → 24 m）。河道向东北转，沿山坡下到磨坊上方。
+  - {from: [-115, 71], to: [-99, 67], elevations: [50, 40], radius: 4, depth: 2.6, spring_flow: 0}
+  - {from: [-99, 67], to: [-87, 56], elevations: [40, 29], radius: 3.6, depth: 2.6, spring_flow: 0}
+  - {from: [-87, 56], to: [-81, 44], elevations: [29, 26], radius: 3.6, depth: 2.4, spring_flow: 0}
+  - {from: [-81, 44], to: [-72, 37], elevations: [26, 24], radius: 3.5, depth: 2.3, spring_flow: 0}
+
+  # 磨坊上方的小水潭（24 m）。从 [-70, 37] 开始收窄，接山脚泉眼。
+  - {from: [-72, 37], to: [-70, 37], elevations: [24, 24], radius: 3.6, depth: 2.1, spring_flow: 0}
+  - {from: [-70, 37], to: [-65, 38], elevations: [24, 23], radius: 2.3, depth: 1.7, spring_flow: 0}
+  - {from: [-65, 38], to: [-61, 35], elevations: [23, 20], radius: 2.3, depth: 1.7, spring_flow: 0}
+
+  # 山脚泉眼 [-61, 35]（20 → 0 m）。溪流沿陡坡下泄，到 [-39, 34] 进入村口平地。
+  - {from: [-61, 35], to: [-56, 36], elevations: [20, 15], radius: 2.5, depth: 1.7, spring_flow: 0.12, spring_radius: 0.5}
+  - {from: [-56, 36], to: [-52, 39], elevations: [15, 10], radius: 2.5, depth: 1.7, spring_flow: 0}
+  - {from: [-52, 39], to: [-47, 36], elevations: [10, 5], radius: 2.6, depth: 1.7, spring_flow: 0}
+  - {from: [-47, 36], to: [-43, 33], elevations: [5, 1.5], radius: 2.6, depth: 1.7, spring_flow: 0}
+  - {from: [-43, 33], to: [-39, 34], elevations: [1.5, 0], radius: 2.8, depth: 1.5, spring_flow: 0}
+
+  # 村口河湾（岸高 0 m）。观瀑亭在东岸 [-25, 25]，河道在出生点正西 [-34, 32] 转向南。
+  - {from: [-39, 34], to: [-34, 32], radius: 3.1, depth: 1.5, spring_flow: 0}
+  - {from: [-34, 32], to: [-36, 42], radius: 2.3, depth: 1.5, spring_flow: 0}
+
+  # 水磨坊到木桥。水轮中心在 [-32.8, 48]，河道从 [-31, 55] 穿过木桥。
+  - {from: [-36, 42], to: [-31, 55], radius: 2.2, depth: 1.5, spring_flow: 0}
+
+  # 木桥下游。河道在 [-35, 64] 结束，西侧 [-40, 65] 是断钟古道的登山口。
+  - {from: [-31, 55], to: [-35, 64], radius: 3.4, depth: 1.8, spring_flow: 0}
+
+# 断钟古道。沿山南侧折返上山，从木桥西侧走到湖畔钟楼。坐标为 [X, 海拔, Z]。
+pilgrim_path:
+  - [-40, 0, 65]
+  - [-47, 3, 69]
+  - [-57, 8, 86]
+  - [-70, 15, 101]
+  - [-80, 19, 99]
+  - [-92, 29, 81]
+  - [-102, 34, 84]
+  - [-107, 46, 119]
+  - [-118, 52, 126]
+  - [-127, 67, 90]
+  - [-137, 72, 91]
+  - [-141, 89, 136]
+  - [-150, 93, 141]
+  - [-158, 111, 98]
+  - [-165, 114, 96]
+  - [-169, 131, 135]
+  - [-179, 136, 143]
+  - [-184, 151, 105]
+  - [-195, 159, 97]
+  - [-206.5, 166, 96]
+  - [-214, 166, 96]
+spawn: [0, 0, 32]
+# prettier-ignore
+locations:
+  - {id: 43, name: Shattered Aqueduct, type: Ruins, low: [-147, 74], high: [-121, 97], entrance: [-132, 90.5]}
+  - {id: 44, name: Shrine of the Last Bell, type: Ruins, low: [-229, 73], high: [-198, 105], entrance: [-205, 96.13]}
+  - {id: 40, name: Cascade Pavilion, type: Wilderness, low: [-30, 20], high: [-20, 36], entrance: [-25, 32]}
+  - {id: 41, name: Mill Crossing, type: Wilderness, low: [-38, 43], high: [-24, 58], entrance: [-26, 55]}
+  - {id: 1, name: Longwind City, type: City, low: [-160, -384], high: [160, 0], entrance: [0, 0]}
+  - {id: 2, name: Southfield Village, type: Village, low: [-64, 80], high: [64, 196], entrance: [0, 112]}
+routines: []
+roads:
+  - id: 1
+    name: City South Road
+    from: 1
+    to: 2
+    width: 8
+    points: [[0, 0], [0, 64], [5, 78], [0, 96], [0, 112]]
+  # The riverside loop shares the gate and rejoins the main road at the village.
+  - id: 40
+    name: Falls Walk
+    from: 1
+    to: 40
+    width: 3
+    points: [[0, 0], [0, 19], [-6, 25], [-13, 28], [-21, 32], [-25, 32]]
+  - id: 41
+    name: Mill Lane
+    from: 40
+    to: 41
+    width: 2.6
+    points: [[-25, 32], [-23, 38], [-22, 45], [-22, 51], [-23, 55], [-26, 55]]
+  - id: 42
+    name: Harvest Bend
+    from: 41
+    to: 2
+    width: 2.4
+    points: [[-26, 55], [-37.6, 55], [-39.8, 61], [-40, 65], [-37, 70], [-28, 74], [-13, 72], [-3, 76], [5, 78], [0, 96], [0, 112]]
+# XZ endpoints, outer radius, elevation and flat crest half-width in metres.
+# prettier-ignore
+ridges:
+  # The western divide. A recessed saddle frames the bell above the lake.
+  - {start: [-465, -90], end: [-487, 3], radius: 208, peak: 305, crest: 26, ruggedness: 0.38, erosion_scale: 95}
+  - {start: [-452, -56], end: [-417, -28], radius: 172, peak: 563, crest: 13, ruggedness: 0.35, erosion_scale: 50}
+  - {start: [-426, -36], end: [-384, 0], radius: 127, peak: 432, crest: 18, ruggedness: 0.61, erosion_scale: 56}
+  - {start: [-406, -118], end: [-361, -142], radius: 158, peak: 375, crest: 12, ruggedness: 0.65, erosion_scale: 49}
+  - {start: [-482, -192], end: [-441, -158], radius: 167, peak: 394, crest: 7, ruggedness: 0.53, erosion_scale: 74}
+  - {start: [-353, -161], end: [-289, -60], radius: 152, peak: 258, crest: 8, ruggedness: 0.51, erosion_scale: 55}
+  # Across the old valley a forked ridge rises behind the level shelf.
+  - {start: [-547, 204], end: [-525, 279], radius: 209, peak: 516, crest: 11, ruggedness: 0.36, erosion_scale: 67}
+  - {start: [-473, 290], end: [-423, 341], radius: 142, peak: 397, crest: 8, ruggedness: 0.45, erosion_scale: 62}
+  - {start: [-352, 364], end: [-259, 330], radius: 137, peak: 254, crest: 12, ruggedness: 0.56, erosion_scale: 55}
+  - {start: [-244, 206], end: [-219, 233], radius: 98, peak: 203, crest: 7, ruggedness: 0.49, erosion_scale: 48}
+  # High snowfield, tarn and the rock shoulders on either side of the gorge.
+  - {start: [-332, 16], end: [-290, 39], radius: 102, peak: 306, crest: 18, ruggedness: 0.35}
+  - {start: [-308, 65], end: [-298, 75], radius: 60, peak: 266, crest: 12, ruggedness: 0.12}
+  - {start: [-272, 75], end: [-264, 98], radius: 77, peak: 222, crest: 13, ruggedness: 0.15}
+  - {start: [-226, 71], end: [-210, 104], radius: 90, peak: 172, crest: 24}
+  - {start: [-255, 27], end: [-223, 30], radius: 64, peak: 224, crest: 3, ruggedness: 0.61, erosion_scale: 38}
+  - {start: [-255, 162], end: [-217, 152], radius: 63, peak: 203, crest: 6, ruggedness: 0.6, erosion_scale: 42}
+  - {start: [-212, -5], end: [-189, 21], radius: 77, peak: 154, crest: 4, ruggedness: 0.58, erosion_scale: 36}
+  - {start: [-176, 83], end: [-177, 110], radius: 56, peak: 137, crest: 9}
+  - {start: [-151, 126], end: [-150, 81], radius: 48, peak: 97, crest: 5}
+  - {start: [-132, 79], end: [-131, 106], radius: 34, peak: 80, crest: 6}
+  - {start: [-119, 74], end: [-117, 106], radius: 32, peak: 61, crest: 5}
+  - {start: [-98, 68], end: [-100, 95], radius: 29, peak: 42, crest: 6}
+  - {start: [-86, 55], end: [-88, 66], radius: 23, peak: 33, crest: 4}
+  - {start: [-156, 43], end: [-144, 43], radius: 40, peak: 96, crest: 3, ruggedness: 0.68}
+  - {start: [-194, 161], end: [-183, 174], radius: 51, peak: 155, crest: 3, ruggedness: 0.75}
+  # Bedrock under the outside bends keeps the channel below both banks.
+  - {start: [-112, 62], end: [-107, 65], radius: 20, peak: 49, crest: 6}
+  - {start: [-85, 50], end: [-80, 43], radius: 20, peak: 30, crest: 7}
+  - {start: [-76, 40], end: [-68, 37], radius: 15, peak: 25, crest: 6}
+  # The last hanging pool above the mill.
+  - {start: [-72, 37], end: [-75, 39], radius: 34, peak: 24, crest: 4}
+  - {start: [-79, 34], end: [-77, 38], radius: 14, peak: 31, crest: 0.8, ruggedness: 0.65}
+  - {start: [-69, 25], end: [-61, 26], radius: 13, peak: 26, crest: 0.4, ruggedness: 0.6}
+  - {start: [-64, 47], end: [-57, 48], radius: 13, peak: 16, crest: 1, ruggedness: 0.55}
+  - {start: [-56, 29], end: [-49, 26], radius: 10, peak: 16, crest: 0.5, ruggedness: 0.65}
+  - {start: [-50, 46], end: [-48, 50], radius: 8, peak: 12, crest: 0.5, ruggedness: 0.55}
+  - {start: [-42, 23], end: [-47, 17], radius: 12, peak: 7, crest: 0.6, ruggedness: 0.5}
+  - {start: [-75, 64], end: [-68, 70], radius: 16, peak: 9, crest: 1.5, ruggedness: 0.45}
+  - {start: [102, 44], end: [139, 64], radius: 44, peak: 12.3, crest: 0}
+  - {start: [240, -125], end: [240, 190], radius: 52, peak: 16, crest: 7}
+  - {start: [261, -112], end: [320, -310], radius: 88, peak: 35, crest: 12}
+  - {start: [336, -286], end: [595, -430], radius: 128, peak: 62, crest: 20}
+  - {start: [-132, 128], end: [-226, 196], radius: 63, peak: 28, crest: 12}
+  - {start: [-218, 180], end: [-465, 238], radius: 102, peak: 47, crest: 36}
+  - {start: [-272, -185], end: [-372, 22], radius: 102, peak: 55, crest: 18}
+  - {start: [-363, 12], end: [-657, 92], radius: 105, peak: 68, crest: 14}
+  - {start: [-632, 95], end: [-863, -138], radius: 166, peak: 92, crest: 29, ruggedness: 0.85}
+# prettier-ignore
+tunnels:
+  - {from: [184, 2, 100], to: [296, 2, 100], radius: 2.25}

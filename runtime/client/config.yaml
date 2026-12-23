@@ -1,0 +1,11 @@
+logging:
+  level: info
+  file: ""
+  performance: false
+enable_validation: auto
+local_player: 1
+device_filter: ""
+game_config:
+  asset_root: runtime/client/assets
+  presentation_root: runtime/client/presentation
+  ui_settings_file: runtime/client/user-settings.yaml

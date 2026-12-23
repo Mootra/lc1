@@ -1,0 +1,9 @@
+greeting:
+  text: Hello, {talker_name}. What brings you here?
+  choices:
+    chat: How are things here?
+    goodbye: Goodbye.
+news:
+  text: It has been a quiet day. Safe travels.
+  choices:
+    goodbye: You too.

@@ -1,0 +1,449 @@
+if(NOT BUILD_TESTING)
+    return()
+endif()
+
+
+
+# Keep the documented standalone test binaries beside the application.
+if(NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+endif()
+
+function(lc1_add_test_executable target library)
+    add_executable(${target} ${ARGN})
+    target_link_libraries(${target} PRIVATE ${library})
+    lc1_enable_warnings(${target})
+    if(MINGW)
+        target_link_options(${target} PRIVATE -static)
+    endif()
+endfunction()
+
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+add_test(NAME descriptor_heap_shader_interfaces
+    COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/check_heap_shaders.py"
+        --sample-shading "${PROJECT_BINARY_DIR}/shaders/shader.spv"
+        "${PROJECT_BINARY_DIR}/shaders/shader.spv"
+        "${PROJECT_BINARY_DIR}/shaders/visibility.spv"
+        "${PROJECT_BINARY_DIR}/shaders/shadow-trace.spv"
+        "${PROJECT_BINARY_DIR}/shaders/ddgi-trace.spv"
+        "${PROJECT_BINARY_DIR}/shaders/ddgi-blend.spv"
+        "${PROJECT_BINARY_DIR}/shaders/ddgi-resolve.spv"
+        "${PROJECT_BINARY_DIR}/shaders/temporal-shadows.spv"
+        "${PROJECT_BINARY_DIR}/shaders/spatial-shadows.spv"
+        "${PROJECT_BINARY_DIR}/shaders/tone-map.spv"
+        "${PROJECT_BINARY_DIR}/shaders/text.spv"
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+add_test(NAME heap_struct_generator
+    COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test_heap_struct_generator.py"
+        --slangc "${SLANGC_EXECUTABLE}"
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+add_executable(lc1_error_tests
+    error.cpp
+    "${PROJECT_SOURCE_DIR}/liblc1/src/error.cpp"
+)
+target_include_directories(lc1_error_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/liblc1/include"
+)
+lc1_enable_warnings(lc1_error_tests)
+add_test(NAME error_diagnostics
+    COMMAND lc1_error_tests
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+lc1_add_test_executable(lc1_descriptor_heap_capacity_tests lc1_engine
+    descriptor-heap-capacity.cpp
+)
+add_test(NAME descriptor_heap_capacity
+    COMMAND lc1_descriptor_heap_capacity_tests
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+lc1_add_test_executable(lc1_input_tests lc1_engine input.cpp)
+add_test(NAME input_routing
+    COMMAND lc1_input_tests
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+
+# List each case once. CTest and the executable use the same names and order.
+# Generate the dispatch table at configure time so discovery needs no executable,
+# runtime libraries or GPU, including when cross-compiling.
+set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+function(lc1_add_suite suite target library)
+    cmake_parse_arguments(PARSE_ARGV 3 cases "CUSTOM_MAIN" "INPUT"
+        "SOURCES;UNIT;INTEGRATION;RUNTIME")
+    lc1_add_test_executable(${target} ${library} ${cases_SOURCES})
+    if(NOT cases_CUSTOM_MAIN)
+        target_sources(${target} PRIVATE support/main.cpp)
+    endif()
+
+    set(parameter "")
+    if(cases_INPUT)
+        set(parameter "std::filesystem::path const &")
+    endif()
+    set(declarations "")
+    set(entries "")
+    foreach(kind IN ITEMS UNIT INTEGRATION RUNTIME)
+        string(TOLOWER "${kind}" label)
+        foreach(name IN LISTS cases_${kind})
+            string(APPEND declarations "void ${name}(${parameter});\n")
+            string(APPEND entries "    {\"${name}\", ${name}},\n")
+            add_test(NAME ${suite}.${name}
+                COMMAND ${target} ${cases_INPUT} --case ${name}
+                WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+            set_tests_properties(${suite}.${name} PROPERTIES
+                LABELS "${suite};${label}")
+        endforeach()
+    endforeach()
+
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/${target}")
+    configure_file(support/cases.hpp.in "${generated}/cases.hpp" @ONLY)
+    target_include_directories(${target} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${generated}")
+    target_compile_definitions(${target} PRIVATE
+        LC1_TEST_FIXTURES_DIR="${fixtures}")
+endfunction()
+
+lc1_add_suite(world_map lc1_world_map_tests lc1_game
+    SOURCES world-map.cpp
+    UNIT
+        identity_and_queries polyline_queries invalid_maps prototype_network
+)
+
+lc1_add_test_executable(lc1_swe_benchmark lc1_game EXCLUDE_FROM_ALL swe-benchmark.cpp)
+
+lc1_add_suite(terrain lc1_terrain_tests lc1_game
+    SOURCES terrain.cpp
+    UNIT terrain_edits terrain_materials terrain_surface terrain_backfill tunnel_collision terrain_stability water_inertia water_cycle dry_excavation spring_source mountain_stream divert_river foundation_failure
+    INTEGRATION terrain_save terrain_generated terrain_simulation cave_traversal ridge_traversal pit_rim landscape_save
+)
+
+lc1_add_suite(continent lc1_continent_tests lc1_game
+    SOURCES continent.cpp
+    UNIT
+        grid_and_terrain collision_and_sliding terrain_collision_candidates
+        terrain_coverage relief_across_chunks
+        camera_projection perspective_camera_zoom camera_lock_and_edge_pan
+    INTEGRATION
+        player_and_city forest_trunks present_relief valley_relief continental_watersheds bell_ascent mill_walk scenario_blocks showcase_platform_jump
+        switchback_stairs
+)
+
+lc1_add_suite(character lc1_character_tests lc1_game
+    CUSTOM_MAIN
+    SOURCES
+        character.cpp
+        character/animation.cpp
+        character/blacksmith.cpp
+        character/controllers.cpp
+        character/dialog.cpp
+    UNIT
+        debug_flight prone_toggle remiel_point_input remiel_secondary_motion
+        leg_height_proportions crouching jumping long_frame_platform_motion
+        ceiling_collision motion_configuration height_and_support
+        pose_and_movement player_controllers bound_player_controller
+        intent_rules model_node_transforms
+    INTEGRATION
+        blacksmith_forging unavailable_processing dialog_script_validation
+        recruitment_dialog companion_orders controller_intent_boundary
+        patrol_round_trip patrol_swing_requests concrete_ai_behaviors
+)
+
+add_test(NAME villager_locomotion
+    COMMAND lc1_character_tests --villager-activity
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+set_tests_properties(villager_locomotion PROPERTIES LABELS "character;unit")
+
+lc1_add_suite(resources lc1_resources_tests lc1_game
+    SOURCES resources.cpp
+    UNIT
+        catalog_identity bag_weight bag_exchange crafting_capacity
+        crafting_overflow recipe_identity repeated_inputs iron_processing
+)
+
+lc1_add_suite(combat lc1_combat_tests lc1_game
+    SOURCES combat.cpp
+    UNIT
+        axe_tree_hits fallen_tree_processing overhead_reaches_log_underfoot
+        directional_attacks polymorphic_weapon_use damage_and_reactions
+        preparation_allows_movement attack_blocks_locomotion
+        gameplay_controls_attack_duration attack_timing_and_deduplication
+        frame_rates_and_multiple_targets geometry_and_occlusion
+        visual_reactions
+)
+
+lc1_add_suite(dialog lc1_dialog_tests lc1_game
+    CUSTOM_MAIN
+    INPUT "${fixtures}/dialogs/catalog.yaml"
+    SOURCES dialog.cpp
+    INTEGRATION
+        rules_and_lifecycle npc_initiates_and_player_decides
+        two_human_participants npc_policy_and_limits
+        ambient_scheduling_and_patrol nearby_search_boundaries invalid_catalogs
+        unicode_catalog
+)
+
+add_test(NAME runtime_dialog_data
+    COMMAND lc1_dialog_tests
+        "${PROJECT_BINARY_DIR}/runtime/server/dialogs/catalog.yaml" --validate
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+lc1_add_suite(save_data lc1_save_tests lc1_game
+    CUSTOM_MAIN
+    SOURCES save.cpp
+    INTEGRATION
+        seed_names_the_player an_existing_character_can_be_the_player
+        a_save_without_an_example_loads invalid_sessions_are_rejected
+        ambient_patrol_bindings multiple_player_bindings
+        dangling_world_references_are_rejected
+        inconsistent_world_records_are_rejected saved_files_remain_editable
+        named_save_slots save_round_trip inventory_saves
+        interrupted_save_installation character_levels
+        model_configuration_round_trip invalid_continents
+)
+
+add_test(NAME runtime_save_data
+    COMMAND lc1_save_tests runtime/server/saves/01
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+lc1_add_suite(model_animation lc1_model_animation_tests lc1_game
+    SOURCES model-animation.cpp
+    UNIT
+        linear_and_independent_playback steps_and_rotations
+        invalid_data_and_atomic_updates mesh_expansion_and_character_content
+        definition_outlives_geometry flashlight_content boxing_pose player_nod_clip
+        first_person_visibility_mask
+    INTEGRATION imported_player_and_weapon
+)
+
+lc1_add_suite(scene lc1_scene_tests lc1_engine
+    SOURCES scene.cpp
+    UNIT
+        scene_lifetime_and_snapshots model_ownership_animation_and_mounts
+)
+
+lc1_add_suite(model lc1_model_tests lc1_engine
+    SOURCES model.cpp
+    UNIT
+        hierarchy_and_instances invalid_models single_mesh_compatibility
+        shared_meshes
+)
+
+lc1_add_suite(model_loading lc1_model_loading_tests lc1_engine
+    CUSTOM_MAIN
+    SOURCES model-loading.cpp
+    INTEGRATION
+        files_and_animation geometry_variants attribute_encodings invalid_files
+        skinning
+)
+
+lc1_add_suite(tangent_space lc1_tangent_tests lc1_engine
+    SOURCES tangent-space.cpp
+    UNIT
+        basic_frame mirrored_chart invalid_input
+)
+
+lc1_add_suite(game_simulation lc1_game_simulation_tests lc1_game
+    SOURCES game-simulation.cpp
+    INTEGRATION
+        presentation_interpolation control_transfer_requests_are_consumed_once
+        showcase_collision configured_gravity fixed_rate_and_messages one_shot_inputs independent_players
+        equipment_and_tool_messages prepared_attack_input failure_and_shutdown
+)
+
+lc1_add_suite(game_world lc1_game_world_tests lc1_game
+    CUSTOM_MAIN
+    SOURCES
+        game-world.cpp
+        game-world/controls.cpp
+        game-world/formations.cpp
+        game-world/relations.cpp
+        game-world/gathering.cpp
+        game-world/inventory.cpp
+        game-world/villager.cpp
+    INTEGRATION
+        inventory_equipment_and_flashlight iron_helmet_salvage
+        discard_and_pick_up shovel_terrain iron_production authored_tree_placements
+        forest_logging prototype_logging tree_felling_and_processing crouch_checkpoint proportions_checkpoint
+        debug_flight_input melee_damage_and_save control_physics_camera_order
+        independent_interactions player_party_membership snapshot_lifetime
+        formation_layouts formation_commands bow_flight formation_fire formation_march formation_passage
+        follow_detour character_contacts movement_during_npc_dialog social_rules party_hostility service_contracts dynamic_npc_roster world_and_save reload_world world_applies_control
+        player_movement_and_save attack_animation_timing house_patrol_save
+        village_residents daily_routine southfield_services scenario_inventory processing_checkpoint
+)
+
+add_test(NAME villager_activity
+    COMMAND lc1_game_world_tests "${PROJECT_BINARY_DIR}/runtime"
+        "${PROJECT_SOURCE_DIR}/runtime/server/saves/01"
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+lc1_add_suite(player_view lc1_player_view_tests lc1_game
+    SOURCES player-view.cpp
+    UNIT
+        shared_position_and_remembered_look zoom_and_unlock_survive_switching
+        disabled_input_preserves_pose independent_capture_gates
+        pointer_pan_and_recenter_priority first_person_pitch_axes
+        animated_eye_mount long_frame_camera_pan directional_mouse_input
+        weapon_mouse_binding third_person_follow third_person_collision
+    RUNTIME villager_eye_forward
+)
+
+lc1_add_suite(game_ui lc1_game_ui_tests lc1_game
+    SOURCES game-ui.cpp
+    UNIT
+        panel_input_gate menu_overlay panel_binding
+    RUNTIME language_settings language_fallback
+)
+
+lc1_add_suite(render_graph lc1_render_graph_tests lc1_engine
+    SOURCES render-graph.cpp
+    UNIT
+        empty_graph_and_command_reference dependency_order unread_attachments
+        imported_resource_versions in_place_versions invalid_in_place_versions
+        invalid_resource_dependencies invalid_pass_definitions
+        compilation_lifetime_and_recovery
+)
+
+lc1_add_suite(environment lc1_environment_tests lc1_game
+    CUSTOM_MAIN
+    INPUT "${fixtures}/environment.yaml"
+    SOURCES environment.cpp
+    INTEGRATION
+        daylight_and_fog clock_and_overrides zone_sound stationary_particles
+)
+
+lc1_add_suite(runtime_data lc1_runtime_data_tests lc1_game
+    SOURCES runtime-data.cpp
+    RUNTIME
+        presentation blacksmith_services dialog_glyphs
+)
+
+lc1_add_test_executable(lc1_soundscape_tests lc1_game soundscape.cpp)
+add_test(NAME soundscape
+    COMMAND lc1_soundscape_tests
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+add_test(NAME audio_playback
+    COMMAND lc1_soundscape_tests --backend
+    "${PROJECT_BINARY_DIR}/runtime/client/assets"
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+set_tests_properties(audio_playback PROPERTIES
+    ENVIRONMENT "ALSOFT_DRIVERS=null"
+)
+
+lc1_add_suite(graphics_settings lc1_graphics_settings_tests lc1_engine
+    SOURCES graphics-settings.cpp "${PROJECT_SOURCE_DIR}/lc1/graphics-settings.cpp"
+    UNIT invalid_settings
+    INTEGRATION settings_round_trip
+    RUNTIME graphics_presets
+)
+target_link_libraries(lc1_graphics_settings_tests PRIVATE imgui::imgui)
+
+lc1_add_test_executable(lc1_cloud_noise_tests lc1_engine cloud-noise.cpp)
+
+lc1_add_suite(font_layout lc1_font_tests lc1_engine
+    SOURCES font.cpp
+    UNIT utf8_decoding
+    RUNTIME
+        chinese_coverage atlas_contents measurement single_line multiple_lines
+        placement oriented_placement
+)
+
+add_test(NAME cloud_noise
+    COMMAND lc1_cloud_noise_tests
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+lc1_add_test_executable(lc1_logging_tests lc1_engine
+    logging.cpp "${PROJECT_SOURCE_DIR}/lc1/logging.cpp")
+add_test(NAME logging COMMAND lc1_logging_tests
+    WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+set_tests_properties(descriptor_heap_shader_interfaces heap_struct_generator
+    logging PROPERTIES LABELS "integration")
+set_tests_properties(error_diagnostics descriptor_heap_capacity input_routing
+    soundscape cloud_noise PROPERTIES LABELS "unit")
+set_tests_properties(runtime_dialog_data runtime_save_data villager_activity
+    audio_playback PROPERTIES LABELS "runtime")
+
+if(MINGW)
+    target_link_options(lc1_error_tests PRIVATE -static)
+endif()
+
+if(NOT CMAKE_CROSSCOMPILING OR MINGW)
+    # GPU integration targets need a display/GPU and the Conan run env.
+    lc1_add_test_executable(lc1_frame_benchmark lc1_game
+        EXCLUDE_FROM_ALL frame-benchmark.cpp
+        "${PROJECT_SOURCE_DIR}/lc1/graphics-settings.cpp"
+    )
+    add_dependencies(lc1_frame_benchmark shaders)
+
+    lc1_add_test_executable(lc1_descriptor_heap_tests lc1_engine
+        EXCLUDE_FROM_ALL descriptor-heap.cpp
+    )
+    add_dependencies(lc1_descriptor_heap_tests descriptor_heap_test_shader)
+
+    lc1_add_test_executable(lc1_descriptor_heap_bulk_tests lc1_engine
+        EXCLUDE_FROM_ALL descriptor-heap-bulk.cpp
+    )
+    add_dependencies(lc1_descriptor_heap_bulk_tests
+        descriptor_heap_bulk_test_shader
+    )
+
+    lc1_add_test_executable(lc1_temporal_shadow_tests lc1_engine
+        EXCLUDE_FROM_ALL temporal-shadows.cpp
+    )
+    add_dependencies(lc1_temporal_shadow_tests shaders)
+
+    lc1_add_test_executable(lc1_terrain_gpu_tests lc1_game EXCLUDE_FROM_ALL
+        terrain-gpu.cpp terrain-benchmark.cpp pbr/capture.cpp
+    )
+    target_compile_definitions(lc1_terrain_gpu_tests PRIVATE LC1_TEST_FIXTURES_DIR="${fixtures}")
+    target_include_directories(lc1_terrain_gpu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_dependencies(lc1_terrain_gpu_tests shaders)
+
+    lc1_add_test_executable(lc1_shadow_path_tests lc1_engine
+        EXCLUDE_FROM_ALL shadow-paths.cpp
+    )
+    add_dependencies(lc1_shadow_path_tests shaders)
+
+    add_executable(lc1_pbr_tests EXCLUDE_FROM_ALL
+        pbr.cpp
+        pbr/atmosphere.cpp
+        pbr/capture.cpp
+        pbr/ddgi.cpp
+        pbr/first-person.cpp
+        pbr/gathering.cpp
+        pbr/inventory.cpp
+        pbr/materials.cpp
+        pbr/model-animation.cpp
+        pbr/player-models.cpp
+        pbr/showcase.cpp
+        "${PROJECT_SOURCE_DIR}/liblc1/src/game/debug/pbr-showcase.cpp"
+        pbr/torch.cpp
+        pbr/village.cpp
+        pbr/horizon.cpp
+        "${PROJECT_SOURCE_DIR}/lc1/imgui-layer.cpp"
+        "${PROJECT_SOURCE_DIR}/lc1/character-preview-renderer.cpp"
+    )
+    target_link_libraries(lc1_pbr_tests PRIVATE
+        lc1_game
+        imgui_backend
+        Freetype::Freetype
+    )
+    target_sources(lc1_pbr_tests PRIVATE
+        "${IMGUI_FREETYPE_DIR}/imgui_freetype.cpp"
+    )
+    target_include_directories(lc1_pbr_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${IMGUI_FREETYPE_DIR}"
+    )
+    lc1_enable_warnings(lc1_pbr_tests)
+    if(MINGW)
+        target_link_options(lc1_pbr_tests PRIVATE -static)
+    endif()
+    add_dependencies(lc1_pbr_tests shaders)
+
+    lc1_add_test_executable(lc1_cloud_tests lc1_engine
+        EXCLUDE_FROM_ALL clouds.cpp
+    )
+    add_dependencies(lc1_cloud_tests shaders)
+endif()

@@ -42,7 +42,7 @@ Libtool、pkg-config 等工具；具体安装列表可参考 [CI 配置](.github
 conan profile detect
 ```
 
-`runtime/assets/` 中启用的资源和文档图片通过 Git LFS 随仓库版本管理。克隆前先安装 Git LFS；
+`runtime/client/assets/` 中启用的资源和文档图片通过 Git LFS 随仓库版本管理。克隆前先安装 Git LFS；
 已有工作区可执行以下命令初始化并下载完整资源：
 
 ```sh
@@ -53,8 +53,8 @@ make
 
 禁用 LFS 自动下载的工作区只有文本指针，构建或运行前需要执行 `git lfs pull`。
 具体跟踪范围见[资源版本管理](docs/resources.md#资源版本管理git-lfs)。
-模型、贴图和字体分别放在 `models/`、`textures/`、`fonts/`；未使用资源移到 `unused/`，
-由 Git 忽略，构建时也不复制。构建会重新生成输出目录中的 assets 副本，清理已移走资源的旧副本。
+模型、贴图和字体分别放在 `models/`、`textures/`、`fonts/`。未使用的本地资源放在
+`unused/`，Git 会忽略该目录。
 
 `make` 默认使用 `PLATFORM=linux-x86_64`、`BUILD_TYPE=Debug`、`JOBS=8`，依次执行
 首次构建所需的依赖安装、CMake 配置和增量构建。后续不会无条件重复安装和配置。
@@ -83,7 +83,9 @@ Make 默认的 8 个并行任务用于控制本地内存占用，可按机器资
    后续仅在 `conanfile.py`、所选 host profile、默认 build profile 或已有的 `conan.lock`
    变化时重新执行 Conan。CMake 输入变化时由构建系统自动重新配置，无变化时不重复显式配置。
    CMake 编译 `lc1_engine`、`lc1_game` 和可执行程序 `lc1`，并调用 Slang 生成 SPIR-V。
-4. 构建同时复制资源和对话文件，只在目标槽位目录不存在时安装存档 template；已有槽位保留全部文件。
+4. CMake 配置时会用一个 symlink 把构建目录的整个 `runtime/` 链接到源码树。
+   同一个 checkout 的各个构建目录共用资源、配置、存档和用户设置。
+   升级已有构建目录时，CMake 会把旧的 runtime 目录移到 `<构建目录>.runtime-backup`，以便取回旧存档。
 
 主要依赖由 [conanfile.py](conanfile.py) 管理，包括 Vulkan-Headers、GLFW、GLM、ImGui、
 模型/纹理加载、字体、音频和 YAML 支持。VMA-Hpp 由 CMake FetchContent 按固定 URL 和
@@ -95,10 +97,7 @@ SHA256 下载，内含 VMA；Slang 和系统 Vulkan loader 由外部环境提供
 build/linux-x86_64/Debug/
 ├── generators/          # Conan toolchain、presets、conanrun.sh 等
 ├── shaders/             # 生成的着色器接口和 .spv
-├── runtime/
-│   ├── assets/          # 从源码树复制的 LFS 资源
-│   ├── dialogs/         # 对话数据
-│   └── saves/           # 种子存档与运行进度
+├── runtime -> <源码树>/runtime  # 包含存档和用户设置
 ├── compile_commands.json
 └── lc1
 ```
@@ -138,14 +137,15 @@ cd build/linux-x86_64/Debug
 
 ### 启动配置
 
-修改 [runtime/config.yaml](runtime/config.yaml) 即可变更启动设置，CMake 会将它复制到构建目录。
-用 `make run ARGS='--config-file /绝对路径/custom.yaml'` 可指定另一份完整配置，`make run-gdb`
+修改 [runtime/client/config.yaml](runtime/client/config.yaml) 后，指向这个源码树的构建目录都会读取更新后的启动设置。
+用 `make run ARGS='--config-file /绝对路径/custom.yaml'` 可指定另一份 Client 配置，`make run-gdb`
 也接受同样的参数。配置文件路径及其中的相对路径都以进程工作目录为基准。`make run` 在构建目录启动，包括 Release。
 
 - `enable_validation: auto` 在 Debug 开启 Vulkan 验证，在 Release 关闭。设置为 `true` 或 `false`
   可显式覆盖。Conan 的 `with_validation_layers` 控制验证层的安装。
 - `local_player` 选择[本地玩家绑定](docs/players.md)。`device_filter` 按名称子串筛选 GPU，空字符串匹配所有可用设备。
-- `game_config` 设置资源根目录、对话目录、[存档根目录和启动槽位名](docs/save-data.md)以及 UI 设置文件。
+- `game_config` 设置资源根目录、[表现配置目录](runtime/client/presentation)（`presentation_root`）和 UI 设置文件。
+- [Server 配置](runtime/server/config.yaml) 选择对话目录、[存档根目录和启动槽位名](docs/save-data.md)。[simulation.yaml](runtime/server/simulation.yaml) 设置模拟频率和倍速，[gameplay.yaml](runtime/server/gameplay.yaml) 设置世界规则。
 
 ## Windows 构建
 
@@ -165,7 +165,7 @@ make run PLATFORM=windows-x86_64 BUILD_TYPE=Release
 ```
 
 Make 使用独立的 `build/wine-prefix`，不使用个人的 `~/.wine`。MinGW profile 默认不安装验证层；
-在没有验证层的 Wine 环境中运行 Debug 时，可复制 `runtime/config.yaml`，将副本中的
+在没有验证层的 Wine 环境中运行 Debug 时，可复制 `runtime/client/config.yaml`，将副本中的
 `enable_validation` 设为 `false`，再用 Wine 中的路径指定该文件。
 
 ```sh
@@ -195,12 +195,27 @@ lc1.exe
 
 ## 测试与可选配置
 
-`BUILD_TESTING` 默认开启，普通构建会生成 CPU 测试程序。Linux 下构建后执行：
+`BUILD_TESTING` 默认关闭。安装依赖后，在 Linux 上开启测试目标并运行 CPU 测试。
 
 ```sh
+cmake --preset linux-x86_64-debug -DBUILD_TESTING=ON
+cmake --build --preset linux-x86_64-debug -j 8
 . ./build/linux-x86_64/Debug/generators/conanrun.sh
 ctest --test-dir build/linux-x86_64/Debug --output-on-failure --no-tests=error
 ```
+
+用 `-L '^unit$'`、`-L '^integration$'` 或 `-L '^runtime$'` 选择测试类别。
+`runtime` 会加载游戏实际使用的脚本、存档或资源。也可以按 label 运行整组测试，或按完整名称运行单个 case。
+
+```sh
+ctest --test-dir build/linux-x86_64/Debug -L '^game_world$' --output-on-failure --no-tests=error
+ctest --test-dir build/linux-x86_64/Debug -R '^character[.]blacksmith_forging$' --output-on-failure --no-tests=error
+```
+
+在 [tests/CMakeLists.txt](tests/CMakeLists.txt) 中使用 `lc1_add_suite` 时，
+把测试函数名写到 `UNIT`、`INTEGRATION` 或 `RUNTIME` 下。CMake 会据此生成 executable
+使用的列表，并把每个 case 单独注册到 CTest。直接启动 executable 默认运行整组测试。
+要单跑一个 case，可以在原有参数后加 `--case NAME`，例如 `./lc1_character_tests --case blacksmith_forging`。
 
 CTest 覆盖世界数据、输入、碰撞、角色、视角、存档等 CPU 测试及着色器接口检查，
 不创建窗口或 Vulkan 设备。GPU 测试需要单独构建并执行，例如：
@@ -217,23 +232,20 @@ cd build/linux-x86_64/Debug
 描述符堆测试步骤见[专门文档](docs/descriptor-heap-test.md)。GPU 检查需要满足运行条件，
 并确认验证层没有错误；编译成功和 CPU 测试通过不能替代 GPU 执行。
 
-### 离屏帧基准
-
-在开启测试的 Release 构建中显式生成 `lc1_frame_benchmark`，从构建输出目录运行。
-运行环境与 GPU 测试相同，需要显示环境和支持时间戳查询的 GPU。基准使用复制到
-`test-data/saves/01` 的随包存档、固定模拟步长和两个帧槽。
+进行固定步长离屏对比前，先安装 Release 依赖。两个版本使用相同的原始 `runtime/server/saves/01`、资源、驱动与画质。
+构建目录里的 runtime 链接指向源码目录，基准程序只读取存档。
 
 ```sh
-LC1_VALIDATION=1 ./lc1_frame_benchmark --view player --warmup 5 --frames 10
-./lc1_frame_benchmark --preset "Native Performance" --view player \
-    --width 1920 --height 1080 --warmup 60 --frames 300 --capture player.ppm
+cmake --preset linux-x86_64-release -DBUILD_TESTING=ON
+cmake --build --preset linux-x86_64-release --target lc1_frame_benchmark
+cd build/linux-x86_64/Release
+. ./generators/conanrun.sh
+./lc1_frame_benchmark --view player --preset "Native Performance" --width 1920 --height 1080 --warmup 60 --frames 300 --capture native.ppm
 ```
 
-跨版本比较时固定画质、视角、分辨率、存档、预热和采样帧数，同时核对末帧截图。
-验证层检查和计时分开运行。吞吐量包含模拟，未计入交换链呈现。VMA 分别报告存活分配与保留块的大小。
-另用 `./lc1_pbr_tests --torch` 和 `./lc1_pbr_tests --village` 在验证层开启时检查完整世界的绘制。
-
-### 可选配置
+把画质改成 `--preset High`，另选截图路径再跑一次。地形采用异步加载，需留足预热帧并重复测量。
+吞吐量包含模拟和等待队列完成的时间，不含屏幕呈现。VMA 数字表示当前存活的分配。
+单独验收时设置 `LC1_VALIDATION=1`，计时前取消该环境变量。
 
 需要关闭测试构建或启用 AddressSanitizer 时，可在依赖安装后配置：
 
@@ -245,6 +257,25 @@ cmake --preset linux-x86_64-debug -Dlc1_enable_asan=ON
 
 这些 CMake 选项会保存在当前构建树的缓存中；需要恢复时显式设置为相反值。
 
+## CMake 约定
+
+通用规则见 [CMake conventions](docs/develop/cmake-conventions.md)。
+Toolchain 检查和 compiler options 位于 [cmake/CompilerOptions.cmake](cmake/CompilerOptions.cmake)。
+
+- 根目录的 [CMakeLists.txt](CMakeLists.txt) 添加 [liblc1/](liblc1/CMakeLists.txt)
+  和 [lc1/](lc1/CMakeLists.txt)，并配置 runtime symlink。源文件在所属 target 中显式列出。
+  Shader 生成配置放在 [shaders/](shaders/)，第三方依赖的接入配置放在 [third-party/](third-party/)。
+- 通过 `find_package` 或 `FetchContent` 提供的 CMake targets 链接依赖。
+  Include 路径、编译宏和 flags 用 `target_*` 命令声明。实现所需的配置用 `PRIVATE`，
+  target 和 consumers 都需要的用 `PUBLIC`，仅 consumers 需要的用 `INTERFACE`。
+  共有的 toolchain 要求可在目录级设置，例如 UTF-8、大型 COFF object 和 ASan。
+- 把生成文件声明为 custom command 的 outputs，并把生成规则接到使用这些文件的 targets 上。
+  单独构建可执行文件的 target 时，也会生成它需要的文件，包括 shaders。
+- 根配置在 `BUILD_TESTING` 开启时用 `add_subdirectory(tests)` 加载
+  [tests/CMakeLists.txt](tests/CMakeLists.txt)。测试可执行文件默认和应用放在同一个 build 目录。
+  CPU 测试用 `add_test` 注册，显式将 `WORKING_DIRECTORY` 设为应用的 build 目录或测试的 fixture 目录。
+  GPU integration tests 用 `EXCLUDE_FROM_ALL` 声明，按需构建。
+
 ## 常见问题
 
 - **Release 提示找不到 `spirv-opt` 或 `slang-glslang`**：Slang 安装不完整。
@@ -252,12 +283,13 @@ cmake --preset linux-x86_64-debug -Dlc1_enable_asan=ON
   使用完整发行包，并通过 `make SLANGC=/path/to/slangc BUILD_TYPE=Release` 指定；
   手动配置对应 `-DSLANGC_EXECUTABLE=/path/to/slangc`，路径会缓存到该构建树。
 - **Debug 提示找不到验证层**：先确认从构建目录加载了 Conan 运行环境，再检查是否安装了验证层依赖。
-- **缺少资源或复制目录失败**：检查 `runtime/assets/` 是否存在且内容齐全。
-  `game_config.asset_root` 影响运行时加载路径，构建时仍会复制源码树中的该目录。
+- **缺少资源**：检查构建目录的 `runtime` symlink 和源码树中的资源文件。
+  `game_config.asset_root` 指定运行时加载路径。
+- **Windows 创建 symlink 失败**：用有权创建 symlink 的终端执行 CMake 配置。
 - **CMake 报 preset 重复或引用失效**：检查生成的 `CMakeUserPresets.json`。
   修改 preset 生成规则后，应为其包含的每个平台和构建类型重新执行 Conan 安装。
-- **需要清理**：`make clean` 删除整个 `build/`，包括所有平台产物、Wine prefix
-  和构建树内的存档进度；清理前备份需要保留的存档。Conan 包缓存不受此命令影响。
+- **需要清理**：`make clean` 删除整个 `build/`，包括所有平台产物和 Wine prefix。
+  游戏当前使用的存档在源码树的 `runtime/server/saves/`。
 
 CI 的平台覆盖、依赖安装策略和执行范围见 [CI 文档](docs/ci.md)，具体命令以
 [工作流](.github/workflows/ci.yml)为准。CI 构建与 CPU 测试不包含游戏启动和 GPU 渲染验证。

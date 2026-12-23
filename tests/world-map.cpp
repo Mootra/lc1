@@ -1,6 +1,7 @@
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/physics/world-collision.hpp"
+#include "support/check.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -12,43 +13,38 @@
 #include <utility>
 #include <vector>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 lc1::ContinentData connected_world()
 {
-    return {.origin = {-32, -32},
-            .tile_size = 16,
-            .tiles = std::vector(4, std::vector<lc1::TileData>(4)),
-            .spawn = {0, 0, -24},
-            .patches = {},
-            .blocks = {},
-            .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain},
-                        {lc1::RegionId{9}, "Sea", lc1::RegionType::Sea}},
-            .locations = {{lc1::LocationId{10},
-                           "Village",
-                           lc1::LocationType::Village,
-                           lc1::RegionId{1},
-                           {{-28, 0}, {-16, 12}},
-                           {-20, 4}},
-                          {lc1::LocationId{20},
-                           "Ruins",
-                           lc1::LocationType::Ruins,
-                           lc1::RegionId{1},
-                           {{16, 0}, {28, 12}},
-                           {20, 4}}},
-            .roads = {{lc1::RoadId{7},
-                       "Road",
-                       lc1::LocationId{10},
-                       lc1::LocationId{20},
-                       4,
-                       {{-20, 4}, {20, 4}}}},
-            .height_samples = {}};
+    return {
+        .origin = {-32, -32},
+        .tile_size = 16,
+        .tiles = std::vector(4, std::vector<lc1::TileData>(4)),
+        .spawn = {0, 0, -24},
+        .patches = {},
+        .blocks = {},
+        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain},
+                    {lc1::RegionId{9}, "Sea", lc1::RegionType::Sea}},
+        .locations = {{lc1::LocationId{10},
+                       "Village",
+                       lc1::LocationType::Village,
+                       lc1::RegionId{1},
+                       {{-28, 0}, {-16, 12}},
+                       {-20, 4}},
+                      {lc1::LocationId{20},
+                       "Ruins",
+                       lc1::LocationType::Ruins,
+                       lc1::RegionId{1},
+                       {{16, 0}, {28, 12}},
+                       {20, 4}}},
+        .roads = {{lc1::RoadId{7},
+                   "Road",
+                   lc1::LocationId{10},
+                   lc1::LocationId{20},
+                   4,
+                   {{-20, 4}, {20, 4}}}},
+    };
 }
 
 template <typename Edit> void rejects(Edit edit, std::string_view reason)
@@ -195,19 +191,4 @@ void prototype_network()
     }
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        identity_and_queries();
-        polyline_queries();
-        invalid_maps();
-        prototype_network();
-        std::cout << "world map: identities, queries, validation and connected traversal passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << "world map test failed: " << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-}
+} // namespace tests

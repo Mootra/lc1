@@ -11,7 +11,7 @@ from pathlib import Path
 import struct
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--assets", type=Path, default=Path("runtime/assets"))
+parser.add_argument("--assets", type=Path, default=Path("runtime/client/assets"))
 args = parser.parse_args()
 source = args.assets / "models/rumble/source.glb"
 data = source.read_bytes()

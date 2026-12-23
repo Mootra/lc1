@@ -122,7 +122,7 @@ glm::uvec4 run_case(lc1::Device const &device, lc1::GraphicsShaders const &shade
                            vma::AllocationCreateFlagBits::eHostAccessSequentialWrite};
     uniform.upload(std::as_bytes(std::span{&temporal, 1}));
     lc1::LightsData lights{};
-    lights.count = 1;
+    lights.count = lights.shadow_count = 1;
     lights.lights[0].type = test.hard_light ? 0 : 3;
     lights.lights[0].radius = 1.0F;
     lc1::GpuBuffer light_uniform{device, sizeof(lights),
@@ -134,15 +134,17 @@ glm::uvec4 run_case(lc1::Device const &device, lc1::GraphicsShaders const &shade
         {.size = sizeof(raw), .usage = vk::BufferUsageFlagBits::eTransferDst},
         {.flags = vma::AllocationCreateFlagBits::eHostAccessRandom,
          .usage = vma::MemoryUsage::eAuto});
-    lc1::DescriptorHeap heap{device, 0, 4, 2};
+    lc1::DescriptorHeap heap{device, 0, 4, 2, 0};
     lc1::PassData pass;
     pass.temporal = heap.allocate_buffer(uniform);
     pass.lights = heap.allocate_buffer(light_uniform);
-    pass.current_visibility = heap.allocate_image(inputs[0]);
+    pass.current_visibility =
+        heap.allocate_image(inputs[0], vk::ImageLayout::eShaderReadOnlyOptimal);
     pass.resolved_visibility = pass.current_visibility;
-    pass.current_surface = heap.allocate_image(inputs[1]);
-    pass.history_visibility = heap.allocate_image(inputs[2]);
-    pass.history_surface = heap.allocate_image(inputs[3]);
+    pass.current_surface = heap.allocate_image(inputs[1], vk::ImageLayout::eShaderReadOnlyOptimal);
+    pass.history_visibility =
+        heap.allocate_image(inputs[2], vk::ImageLayout::eShaderReadOnlyOptimal);
+    pass.history_surface = heap.allocate_image(inputs[3], vk::ImageLayout::eShaderReadOnlyOptimal);
     lc1::one_time_submit(device, [&](lc1::CommandBuffer &wrapped) {
         auto const &commands = wrapped.raii();
         wrapped.bind_descriptor_heap(heap);

@@ -1,0 +1,70 @@
+world:
+  initial_hour: 9.0
+  seconds_per_hour: 60.0
+
+physics:
+  gravity: 9.8
+
+character:
+  turn_degrees_per_second: 540.0
+  crouch_seconds: 0.4
+  prone_seconds: 0.7
+  crouch_speed_scale: 0.5
+  prone_speed_scale: 0.15
+  companion_stop_distance: 2.0
+  attack_cooldown_seconds: 2.0
+  unarmed_damage: 3.0
+  unarmed_reach: 0.8
+  preparation_move_scale: 0.2
+
+interaction:
+  pickup_distance: 2.0
+  # Cosine of the horizontal half-angle for interactions.
+  min_alignment: 0.70710678
+
+villager:
+  arrival_radius: 0.42
+  # Hours relative to the resident's daily start.
+  meal_start: 5.0
+  meal_end: 6.5
+  market_start: 10.5
+  return_home: 13.0
+  patrol_seconds: 2.0
+  delivery_seconds: 4.0
+  trade_seconds: 7.0
+  work_seconds: 10.0
+  action_cycle_seconds: 3.0
+  crouch_seconds: 1.9
+  point_start_seconds: 1.8
+
+# Weather follows world time, independent of hydrology.time_scale. Water depths are in metres.
+weather:
+  cycle_seconds: 120
+  rain_start: 20
+  rain_duration: 20
+  initial_vapor_depth: 0.002
+  rain_per_second: 0.00000035
+  # Reference m/s at 20 °C, 50% relative humidity and 2 m/s wind.
+  ocean_evaporation: 0.00000005
+  land_evaporation: 0.00000002
+  surface_evaporation: 0.00000005
+  rain_evaporation_scale: 0.5 # Fraction of dry-air evaporation at peak rain.
+  temperature: 5 # Mean sea-level °C
+  daily_amplitude: 4 # °C
+  lapse_rate: 0.0065 # °C/m
+  relative_humidity: 0.55
+  wind_speed: 2 # m/s
+  initial_snow_depth: 0.12 # m of water equivalent on high ground
+  melt_mm_per_degree_day: 4
+  infiltration: 0.00001 # m/s over a spring catchment
+  specific_yield: 0.15
+  initial_saturated_thickness: 80 # m above the lowest vent in each aquifer
+
+hydrology:
+  bank_drying_seconds: 24.0
+  runoff_fraction: 0.5
+  flow_rate: 0.8
+  inertia_decay_seconds: 3.0
+  max_transfer_fraction: 0.45
+  # Experimental 2 m interior solver. Keep fine shoreline and spring cells.
+  mixed_swe: false

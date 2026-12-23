@@ -1,0 +1,24 @@
+attack_window: [0.33333333, 0.5]
+actions:
+  Idle: {duration: 4}
+  Walk: {duration: 1.2, speed_from: 0.58333333, speed_to: 0.58333333}
+  Sprint: {duration: 0.6666666, speed_from: 4.5, speed_to: 4.5}
+  Attack: {duration: 1}
+  HitReact: {duration: 0.7}
+  Death: {duration: 2.2}
+  WalkStart: {duration: 0.8, speed_to: 0.58333333, next: Walk, next_phase: 0.5}
+  SprintStart: {duration: 0.8, speed_to: 4.5, next: Sprint}
+  WalkStopLeft: {duration: 0.65, speed_from: 0.58333333}
+  WalkStopRight: {duration: 0.65, speed_from: 0.58333333}
+  SprintStopLeft: {duration: 0.75, speed_from: 4.5}
+  SprintStopRight: {duration: 0.75, speed_from: 4.5}
+  WalkToSprint: {duration: 0.6, speed_from: 0.58333333, speed_to: 4.5, next: Sprint, next_phase: 0.7}
+  SprintToWalk: {duration: 0.6, speed_from: 4.5, speed_to: 0.58333333, next: Walk, next_phase: 0.7}
+  TurnLeft90: {duration: 0.95, turn: 90}
+  TurnRight90: {duration: 0.95, turn: -90}
+  TurnLeft180: {duration: 1.55, turn: 180}
+  TurnRight180: {duration: 1.55, turn: -180}
+  WalkTurnLeft: {duration: 1.2, speed_from: 0.58333333, speed_to: 0.58333333, next: Walk, turn: 45}
+  WalkTurnRight: {duration: 1.2, speed_from: 0.58333333, speed_to: 0.58333333, next: Walk, turn: -45}
+  SprintTurnLeft: {duration: 0.6666667, speed_from: 4.5, speed_to: 4.5, next: Sprint, turn: 45}
+  SprintTurnRight: {duration: 0.6666667, speed_from: 4.5, speed_to: 4.5, next: Sprint, turn: -45}

@@ -1,4 +1,7 @@
 #include "lc1/game/session/save.hpp"
+#include "cases.hpp"
+#include "support/check.hpp"
+#include "support/fixtures.hpp"
 
 #include "lc1/error.hpp"
 #include "lc1/game/world/game-world.hpp"
@@ -7,6 +10,7 @@
 #include <rfl/yaml.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -19,22 +23,7 @@
 #include <string_view>
 #include <system_error>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error{std::string{message}};
-}
-
-// CTest runs from tests/fixtures, independently of the editable runtime saves.
-std::filesystem::path seed_directory()
-{
-    auto const directory = std::filesystem::current_path() / "saves/01";
-    if (!std::filesystem::exists(directory / "session.yaml"))
-        throw std::runtime_error{"run this test from tests/fixtures: " + directory.string()};
-    return directory;
-}
+namespace tests {
 
 // A scratch save directory holding the seed world files, so a test can replace any one of
 // them and still load a complete save.
@@ -45,7 +34,7 @@ class ScratchSave {
         directory_ = std::filesystem::temp_directory_path() /
                      std::format("lc1-save-tests-{}-{:p}", name, static_cast<void const *>(this));
         std::filesystem::remove_all(directory_);
-        std::filesystem::copy(seed_directory(), directory_);
+        std::filesystem::copy(fixtures / "saves/01", directory_);
     }
 
     ~ScratchSave()
@@ -120,7 +109,7 @@ void check_rejected(std::string_view name, std::string_view file, std::string_vi
 
 void seed_names_the_player()
 {
-    lc1::Save const save{seed_directory()};
+    lc1::Save const save{fixtures / "saves/01"};
     check(save.characters().contains(save.player(lc1::PlayerId{1})),
           "the seed player must be a character record");
     check(save.characters().at(save.player(lc1::PlayerId{1})).name == "player",
@@ -162,7 +151,7 @@ void multiple_player_bindings()
     check(save.players().size() == 2 && save.player(lc1::PlayerId{17}) == 1 &&
               save.player(lc1::PlayerId{29}) == 100024,
           "player identity is independent of character identity");
-    lc1::GameWorld world{save, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{save, dialog_catalog, fixtures};
     lc1::Save::write(scratch.directory(), world.snapshot());
     lc1::Save restored{scratch.directory()};
     check(restored.players().size() == 2 && restored.player(lc1::PlayerId{29}) == 100024,
@@ -175,7 +164,7 @@ void multiple_player_bindings()
                   "players: [{keyid: 17, character: 1}, {keyid: 29, character: 1}]\nexample: 2\n");
     check_rejected_in(scratch, "character 1 has multiple players");
     scratch.write("session.yaml", "players: []\nexample: 2\n");
-    lc1::GameWorld npc_world{lc1::Save{scratch.directory()}, "dialogs/catalog.yaml"};
+    lc1::GameWorld npc_world{lc1::Save{scratch.directory()}, dialog_catalog, fixtures};
     npc_world.update(0.1F, {});
     check(npc_world.players().empty() && lc1::capture_world(npc_world).players.empty(),
           "world simulation and snapshots support no connected local player");
@@ -209,7 +198,7 @@ void ambient_patrol_bindings()
         "session.yaml",
         "players: []\nexample: 0\nambient_patrols: [{character: 100025, route: village_square}]\n");
 
-    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml"};
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
     glm::vec3 const start{-3, 0, 34};
     auto const idle = world.character(lookalike).position();
     check(world.character(walker).position() == start && idle != start,
@@ -360,7 +349,7 @@ void dangling_world_references_are_rejected()
 
 lc1::SerializedWorld save_data()
 {
-    auto data = lc1::Save{seed_directory()}.data();
+    auto data = lc1::Save{fixtures / "saves/01"}.data();
     for (auto &character : data.characters) {
         character.x = 1.0F;
         character.y = 0.0F;
@@ -389,8 +378,8 @@ template <typename Function> void rejects_write(Function &&function, std::string
 void saved_files_remain_editable()
 {
     ScratchSave scratch{"editable-records"};
-    lc1::Save const authored{seed_directory()};
-    lc1::GameWorld world{authored, "dialogs/catalog.yaml"};
+    lc1::Save const authored{fixtures / "saves/01"};
+    lc1::GameWorld world{authored, dialog_catalog, fixtures};
     lc1::Save::write(scratch.directory(), world.snapshot());
     check(rfl::yaml::write(authored.data()) ==
               rfl::yaml::write(lc1::Save{scratch.directory()}.data()),
@@ -425,7 +414,7 @@ void named_save_slots()
     auto const invalid_slot = root / " bad";
     std::filesystem::create_directories(invalid_slot);
     std::ofstream{invalid_slot / "characters.yaml"} << "invalid";
-    std::filesystem::copy(seed_directory(), root / "Seed");
+    std::filesystem::copy(fixtures / "saves/01", root / "Seed");
     check(lc1::Save::slots(root) == std::vector<std::string>{"Alpha", "Beta", "Seed", "旅途"},
           "slots include complete saved and initial data in stable name order");
     check(lc1::Save{unicode}.player(lc1::PlayerId{1}) == data.session.players.front().character,
@@ -443,7 +432,7 @@ void named_save_slots()
     rejects_write([&] { lc1::Save::slot_directory(root, std::string(129, 'x')); },
                   "invalid save name");
     auto const broken = lc1::Save::slot_directory(root, "Broken");
-    std::filesystem::copy(seed_directory(), broken);
+    std::filesystem::copy(fixtures / "saves/01", broken);
     std::ofstream{broken / "characters.yaml"} << "invalid";
     auto const slots = lc1::Save::slots(root);
     check(std::ranges::find(slots, "Broken") != slots.end(),
@@ -461,12 +450,15 @@ void save_round_trip()
               initial.characters().at(1).look_pitch == -20.0F && initial.characters().at(2).patrol,
           "save restores poses and patrol state");
     check(initial.characters().at(100024).equipment ==
-              lc1::Save{seed_directory()}.characters().at(100024).equipment,
+              lc1::Save{fixtures / "saves/01"}.characters().at(100024).equipment,
           "equipment enum maps survive serialization");
 
     // Move the player and transfer an ordinary member between two parties.
     auto &player_state = *std::ranges::find(data.characters, 1, &lc1::SerializedCharacter::keyid);
     player_state.x = 12.5F;
+    // The next representable height above 2.7 is a real stair top. Rounding
+    // down by even one ULP makes a valid pose intersect its supporting step.
+    player_state.y = std::nextafter(2.7F, 3.F);
     auto &example = *std::ranges::find(data.characters, 2, &lc1::SerializedCharacter::keyid);
     example.patrol = false;
     auto &recruit = *std::ranges::find(data.characters, 100025, &lc1::SerializedCharacter::keyid);
@@ -489,6 +481,8 @@ void save_round_trip()
               std::ranges::contains(saved.parties().at(1).members, 100025U) &&
               !std::ranges::contains(saved.parties().at(3).members, 100025U),
           "replacement save restores both sides of recruitment and UTF-8 names");
+    check(saved.characters().at(1).y == player_state.y,
+          "a character on a stair reloads at the exact supporting height");
     check(saved.characters().at(1).x == 12.5F && !saved.characters().at(2).patrol,
           "replacement save keeps movement and the stopped patrol");
 
@@ -623,7 +617,7 @@ void character_levels()
         check_rejected_in(slot, std::format("invalid character level {}: minimum is 1", level));
         slot.patch("characters.yaml", field, "level: 1");
     }
-    GameWorld world{Save{slot.directory()}, "dialogs/catalog.yaml"};
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
     auto const &player = world.player(PlayerId{1});
     check(player.level().value() == 1, "loading preserves the fixture character level");
     auto data = world.snapshot();
@@ -644,7 +638,7 @@ void model_configuration_round_trip()
     auto data = save_data();
     for (auto &state : data.characters)
         state.patrol = false;
-    auto const root = std::filesystem::path{__FILE__}.parent_path() / "fixtures";
+    auto const root = fixtures;
     std::ifstream character_stream{root / "character-model.yaml"};
     std::ifstream weapon_stream{root / "weapon-model.yaml"};
     auto character = rfl::yaml::read<lc1::ModelConfig, rfl::NoOptionals>(character_stream);
@@ -669,8 +663,7 @@ void model_configuration_round_trip()
     check(restored.characters().at(data.characters.front().keyid).model.value() == *character &&
               restored.weapons().at(data.weapons.front().keyid).model.value() == *weapon,
           "model hierarchy, animations and material survive save round trip");
-    lc1::GameWorld const world{restored,
-                               root.parent_path().parent_path() / "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld const world{restored, dialog_catalog, fixtures};
     auto const snapshot = world.snapshot();
     check(world.characters().front()->jump_height() == 2 &&
               snapshot.characters.front().jump_height.value() == 2,
@@ -741,44 +734,26 @@ void inconsistent_world_records_are_rejected()
     check_rejected_in(weapon, "unknown resource");
 }
 
-} // namespace
+void invalid_continents()
+{
+    check_rejected("unknown-continent", "continent.yaml", "id: missing\nversion: 1\n",
+                   "unknown continent id");
+    check_rejected("unknown-continent-version", "continent.yaml",
+                   "id: present\nversion: 4294967295\n", "unsupported continent");
+    check_rejected("retired-continent", "continent.yaml", "id: present\nversion: 2\n",
+                   "unsupported continent");
+    check_rejected("missing-continent-version", "continent.yaml", "id: present\n",
+                   "cannot read save file");
+}
+} // namespace tests
 
 int main(int argc, char **argv)
 {
-    try {
-        if (argc == 2) {
+    if (argc == 2 && !std::string_view{argv[1]}.starts_with("--"))
+        return tests::run_case("runtime_save_data", [&] {
             lc1::Save const save{argv[1]};
-            check(save.characters().contains(save.player(lc1::PlayerId{1})),
-                  "the runtime player must be a character record");
-            std::cout << "runtime save checks passed\n";
-            return EXIT_SUCCESS;
-        }
-        seed_names_the_player();
-        check_rejected("unknown-continent", "continent.yaml", "id: missing\nversion: 1\n",
-                       "unknown continent id");
-        check_rejected("unknown-continent-version", "continent.yaml", "id: present\nversion: 2\n",
-                       "unsupported continent");
-        check_rejected("missing-continent-version", "continent.yaml", "id: present\n",
-                       "cannot read save file");
-        an_existing_character_can_be_the_player();
-        a_save_without_an_example_loads();
-        invalid_sessions_are_rejected();
-        ambient_patrol_bindings();
-        multiple_player_bindings();
-        dangling_world_references_are_rejected();
-        inconsistent_world_records_are_rejected();
-        saved_files_remain_editable();
-        named_save_slots();
-        save_round_trip();
-        inventory_saves();
-        interrupted_save_installation();
-        character_levels();
-        model_configuration_round_trip();
-        std::cout << "save data checks passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-    return EXIT_SUCCESS;
+            tests::check(save.characters().contains(save.player(lc1::PlayerId{1})),
+                         "the runtime player must be a character record");
+        });
+    return tests::run(tests::cases, argc, argv);
 }

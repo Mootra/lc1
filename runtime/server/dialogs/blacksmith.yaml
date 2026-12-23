@@ -1,0 +1,56 @@
+version: 3
+entry: greeting
+nodes:
+  - id: greeting
+    speaker: Target
+    respondent: Talker
+    choices:
+      - {id: ask, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: offer}
+      - {id: goodbye, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
+      - {id: process, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: process_offer}
+      - {id: salvage, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}
+  - id: offer
+    speaker: Target
+    respondent: Talker
+    choices:
+      - {id: forge, condition: Always, action: Craft, recipe: iron_helmet, customer: Talker, recruiter: Talker, npc_priority: 0, next: forged}
+      - {id: cancel, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: end}
+  - id: forged
+    speaker: Target
+    respondent: Talker
+    choices:
+      - {id: thanks, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: end}
+  - id: process_offer
+    speaker: Target
+    respondent: Talker
+    choices:
+      - {id: process_confirm, condition: Always, action: Craft, recipe: process_iron, show_unavailable: true, customer: Talker, recruiter: Talker, npc_priority: 0, next: processed}
+      - {id: cancel, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+  - id: processed
+    speaker: Target
+    respondent: Talker
+    choices:
+      - {id: again, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: process_offer}
+      - {id: back, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+  - id: salvage_select
+    speaker: Target
+    respondent: Talker
+    salvage_item: 4
+    choices:
+      - {id: review, condition: Always, action: SalvageReview, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_confirm}
+      - {id: more, condition: Always, action: SalvageMore, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: less, condition: Always, action: SalvageLess, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: back, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}
+  - id: salvage_confirm
+    speaker: Target
+    respondent: Talker
+    salvage_item: 4
+    choices:
+      - {id: confirm, condition: Always, action: Salvage, show_unavailable: true, recruiter: Talker, npc_priority: 0, next: salvaged}
+      - {id: cancel, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: salvage_select}
+  - id: salvaged
+    speaker: Target
+    respondent: Talker
+    choices:
+      - {id: again, condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: salvage_select}
+      - {id: back, condition: Always, action: None, recruiter: Talker, npc_priority: 1, next: greeting}

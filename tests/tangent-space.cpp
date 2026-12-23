@@ -1,17 +1,13 @@
 #include "lc1/tangent-space.hpp"
 #include "lc1/error.hpp"
+#include "support/check.hpp"
 
 #include <cmath>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
+namespace tests {
 bool near(glm::vec3 a, glm::vec3 b)
 {
     return glm::length(a - b) < 1e-5F;
@@ -103,18 +99,4 @@ void invalid_input()
     vertex.tangent = {1, 0, 0, 0.5F};
     check(!lc1::valid_tangent_frame(vertex), "invalid handedness must fail");
 }
-} // namespace
-
-int main()
-{
-    try {
-        basic_frame();
-        mirrored_chart();
-        invalid_input();
-        std::cout << "MikkTSpace frames, mirrored seams and invalid input passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

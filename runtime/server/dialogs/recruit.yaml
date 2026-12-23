@@ -1,0 +1,51 @@
+version: 3
+entry: greeting
+nodes:
+  - id: greeting
+    speaker: Target
+    respondent: Talker
+    choices:
+      - id: invite
+        condition: CanRecruit
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: offer
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end
+  - id: offer
+    speaker: Target
+    respondent: Talker
+    choices:
+      - id: recruit
+        condition: CanRecruit
+        action: Recruit
+        recruiter: Talker
+        npc_priority: 10
+        next: joined
+      - id: back
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: -1
+        next: greeting
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end
+  - id: joined
+    speaker: Target
+    respondent: Talker
+    choices:
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end

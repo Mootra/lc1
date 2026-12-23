@@ -1,9 +1,10 @@
+#include "cases.hpp"
 #include "lc1/scene/model-definition.hpp"
 #include "lc1/scene/model-state.hpp"
+#include "support/check.hpp"
 
 #include <tiny_gltf.h>
 
-#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <filesystem>
@@ -11,13 +12,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
-
+namespace tests {
 template <typename F> void rejects(F action)
 {
     try {
@@ -171,8 +166,9 @@ bool near(glm::vec3 a, glm::vec3 b)
     return glm::length(a - b) < 1e-5F;
 }
 
-void files_and_animation(Fixture &fixture)
+void files_and_animation()
 {
+    Fixture fixture;
     for (bool binary : {false, true}) {
         auto source = triangle();
         tinygltf::Node correction;
@@ -181,17 +177,14 @@ void files_and_animation(Fixture &fixture)
         correction.children = source.scenes[0].nodes;
         source.scenes[0].nodes = {static_cast<int>(source.nodes.size())};
         source.nodes.push_back(std::move(correction));
-        auto const file = fixture.write(source, binary);
-        auto model = lc1::scene::ModelDefinition::load_from_file(file);
-        auto const motion = lc1::scene::ModelDefinition::load_gltf_animations(file);
-        auto const move = motion.find_animation("Move");
-        check(motion.draw_count() == 0 && move &&
-                  motion.animations()[*move].duration() ==
-                      model.definition().animations()[0].duration(),
-              "simulation and rendered model must agree on clip duration without loading meshes");
-        check(model.mesh_count() == 1 && model.indices().size() == 3, "triangle geometry");
-        check(near(model.vertices()[1].position, {1, 0, 0}), "strided positions");
-        check(near(model.vertices()[1].normal, {0, 0, 1}), "strided normals with accessor offset");
+        auto const path = fixture.write(source, binary);
+        auto model = lc1::scene::ModelDefinition::load_from_file(path);
+        auto const durations = lc1::scene::ModelDefinition::load_animation_durations(path);
+        check(durations.at("Move") == model.definition().animations()[0].duration(),
+              "simulation and presentation use the same clip duration");
+        check(model.mesh_count() == 1 && model.indices(0).size() == 3, "triangle geometry");
+        check(near(model.vertices(0)[1].position, {1, 0, 0}), "strided positions");
+        check(near(model.vertices(0)[1].normal, {0, 0, 1}), "strided normals with accessor offset");
         auto definition = std::move(model).definition();
         lc1::scene::ModelState instance{definition};
         auto const child = definition.find_node("child");
@@ -204,14 +197,15 @@ void files_and_animation(Fixture &fixture)
               "animation target remapping and correction order");
         source.scenes[0].nodes = {static_cast<int>(source.nodes.size())};
         source.nodes.emplace_back();
-        check(!lc1::scene::ModelDefinition::load_gltf_animations(fixture.write(source, binary))
-                   .find_animation("Move"),
+        check(!lc1::scene::ModelDefinition::load_animation_durations(fixture.write(source, binary))
+                   .contains("Move"),
               "motion must ignore animation channels outside the selected scene");
     }
 }
 
-void geometry_variants(Fixture &fixture)
+void geometry_variants()
 {
+    Fixture fixture;
     auto source = triangle();
     source.meshes[0].primitives[0].attributes.erase("NORMAL");
     source.meshes[0].primitives[0].indices = -1;
@@ -222,7 +216,7 @@ void geometry_variants(Fixture &fixture)
     auto const model = lc1::scene::ModelDefinition::load_from_file(fixture.write(source));
     check(model.mesh_count() == 2 && model.definition().draw_count() == 4,
           "shared multi-primitive meshes");
-    check(near(model.vertices()[0].normal, {0, 0, 1}), "generated normals");
+    check(near(model.vertices(0)[0].normal, {0, 0, 1}), "generated normals");
     lc1::scene::ModelState instance{model.definition()};
     check(near(glm::vec3{instance.node_world_matrix(*model.definition().find_node("child"))[3]},
                {4, 3, 0}),
@@ -235,8 +229,9 @@ void geometry_variants(Fixture &fixture)
           "root inference without scenes");
 }
 
-void attribute_encodings(Fixture &fixture)
+void attribute_encodings()
 {
+    Fixture fixture;
     for (auto const type :
          {TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE, TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT}) {
         auto source = triangle();
@@ -266,13 +261,15 @@ void attribute_encodings(Fixture &fixture)
         source.meshes[0].primitives[0].attributes["COLOR_0"] = 5;
         auto const model =
             lc1::scene::ModelDefinition::load_from_file(fixture.write(source, false, false));
-        check(model.indices()[2] == 2, "unsigned index encodings and external buffer");
-        check(near(model.vertices()[0].color, {1, 128.0F / 255.0F, 0}), "normalized vertex colors");
+        check(model.indices(0)[2] == 2, "unsigned index encodings and external buffer");
+        check(near(model.vertices(0)[0].color, {1, 128.0F / 255.0F, 0}),
+              "normalized vertex colors");
     }
 }
 
-void skinning(Fixture &fixture)
+void skinning()
 {
+    Fixture fixture;
     auto source = triangle();
     auto add_attribute = [&](int component, int type, std::size_t count,
                              std::vector<unsigned char> bytes) {
@@ -334,7 +331,6 @@ void skinning(Fixture &fixture)
     check(deformed[1].position == rest[1].position, "zero influence leaves vertex unchanged");
     check(std::abs(deformed[2].position.x - rest[2].position.x - 2) < 1e-5F,
           "full influence moves vertex");
-
     // Two primitives share the accessor, but the second only addresses the two endpoints.
     // Its unused vertex must not enlarge the bounds or enter skinning/BLAS input.
     auto sparse = source;
@@ -426,8 +422,9 @@ void skinning(Fixture &fixture)
     rejects([&] { lc1::scene::ModelDefinition::load_from_file(fixture.write(invalid)); });
 }
 
-void invalid_files(Fixture &fixture)
+void invalid_files()
 {
+    Fixture fixture;
     auto invalid = [&](auto change) {
         auto source = triangle();
         change(source);
@@ -449,40 +446,31 @@ void invalid_files(Fixture &fixture)
     rejects([&] { lc1::scene::ModelDefinition::load_from_file("missing-model.glb"); });
     rejects([&] { lc1::scene::ModelDefinition::load_from_file("unsupported.fbx"); });
 }
-} // namespace
+} // namespace tests
 
 int main(int argc, char **argv)
 {
-    try {
-        Fixture fixture;
-        files_and_animation(fixture);
-        geometry_variants(fixture);
-        attribute_encodings(fixture);
-        invalid_files(fixture);
-        skinning(fixture);
-        if (argc == 2) {
-            auto const model = lc1::scene::ModelDefinition::load_from_file(argv[1]);
-            check(!model.skins().empty(), "asset has a skin");
-            lc1::scene::ModelState pose{model.definition()};
-            for (std::size_t clip = 0; clip < model.definition().animations().size(); ++clip) {
-                pose.play_animation(clip, false);
-                for (int step = 0; step < 31; ++step) {
-                    for (auto const &skin : model.skins()) {
-                        auto const vertices = pose.skin_vertices(skin);
-                        for (auto const &vertex : vertices)
-                            check(std::isfinite(glm::length(vertex.position)) &&
-                                      std::isfinite(glm::length(vertex.normal)),
-                                  "asset skinning stays finite");
-                    }
-                    pose.update_animation(model.definition().animations()[clip].duration() / 30.0F);
+    if (argc != 2 || std::string_view{argv[1]}.starts_with("--"))
+        return tests::run(tests::cases, argc, argv);
+    if (tests::run(tests::cases, 1, argv) != EXIT_SUCCESS)
+        return EXIT_FAILURE;
+    return tests::run_case("external_asset", [&] {
+        using tests::check;
+        auto const model = lc1::scene::ModelDefinition::load_from_file(argv[1]);
+        check(!model.skins().empty(), "asset has a skin");
+        lc1::scene::ModelState pose{model.definition()};
+        for (std::size_t clip = 0; clip < model.definition().animations().size(); ++clip) {
+            pose.play_animation(clip, false);
+            for (int step = 0; step < 31; ++step) {
+                for (auto const &skin : model.skins()) {
+                    auto const vertices = pose.skin_vertices(skin);
+                    for (auto const &vertex : vertices)
+                        check(std::isfinite(glm::length(vertex.position)) &&
+                                  std::isfinite(glm::length(vertex.normal)),
+                              "asset skinning stays finite");
                 }
+                pose.update_animation(model.definition().animations()[clip].duration() / 30.0F);
             }
-            std::cout << "External skinned asset and all selected clips passed\n";
         }
-        std::cout << "Model loading tests passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
+    });
 }

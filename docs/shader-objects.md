@@ -6,6 +6,20 @@ ImGui 官方 Vulkan 后端仍管理自己的 pipeline、pipeline layout 和 desc
 
 ## 资源与状态
 
+`mesh_vertex.slang` 为顶点和计算着色器提供同一个蒙皮函数。每个变换按列保存 12 个 float。
+纯光栅帧的材质 pass 通过 24 字节 push data 传入帧描述符索引和两个 64 位地址，分别指向顶点分组和变换表。
+刚性或已变形的网格将两个地址置零。
+
+有射线查询时，`skinning.spv` 的 `skinMain` 通过 push data 取得当前批次的 64 位任务表地址。
+每组 128 个线程处理同一 mesh 的连续顶点，从 40 字节的任务记录读取绑定顶点、输出、分组和变换表地址以及有效顶点数。
+每次 dispatch 最多 65535 组。输出沿用 Vertex 的 60 字节步长，供光栅、BLAS 和 ray hit 共用。
+输入与帧槽生命周期见[骨骼蒙皮](resources.md#骨骼蒙皮)。
+
+`RayQueryShadows` 单独持有 compute shader object，绑定 `traceMain` 后 dispatch。
+`shadow-trace.slang` 通过原生 heap 访问 RWTexture2D，Slang 生成 Unknown image format，
+因此应用和渲染测试启用 `shaderStorageImageReadWithoutFormat` 和 `shaderStorageImageWriteWithoutFormat`。
+同一 RGBA32Uint image 的 storage 和 sampled descriptor 各占一个独立 slot。
+
 `resources/ShaderObject` 从文件读取对齐的 SPIR-V words，检查长度、magic 和入口名称，
 创建并拥有 `vk::raii::ShaderEXT`。创建使用 `eDescriptorHeap`，descriptor set layout 和
 push constant range 均为空；资源索引仍通过原生 descriptor heap 与 push data 提交。
@@ -13,11 +27,10 @@ push constant range 均为空；资源索引仍通过原生 descriptor heap 与 
 均已声明这一要求。动态状态命令使用 shader object 提供的能力，不额外要求整组
 extended dynamic state 扩展或无关 feature。
 
-`render/GraphicsShaders` 持有常规顶点入口，以及按需加载的平面三角形、蒙皮顶点和片元入口。
-每次绘制只选用一个顶点入口。光追路径已经变形的网格走常规入口。它以 `bindShadersEXT`
+`render/GraphicsShaders` 只拥有一个顶点阶段和可选片元阶段。它以 `bindShadersEXT`
 绑定 shader，显式解除未使用的 tessellation/geometry 阶段；深度通道也解除 fragment。
 当前设备没有启用 mesh/task shader。阶段接口由现有 Slang 入口约定匹配，shader 创建时
-设置实际的 `nextStage`。它不持有固定功能状态、pipeline 或 layout。
+显式传入实际的 `nextStage`，最后一个阶段传入空 flags。它不持有固定功能状态、pipeline 或 layout。
 
 与旧 shader module 不同，shader object 是绘制时直接使用的可执行资源：各 pass 保存它们，
 直到全部 GPU 使用结束后才能销毁。Device 仍须比 shader 长寿；应用退出的 GPU 等待不变。
@@ -38,11 +51,11 @@ viewport/scissor 由调用方用 `setViewportWithCount` / `setScissorWithCount` 
 
 | 通道 | 顶点输入 | 采样 | 颜色附件 | 深度 |
 |---|---|---|---|---|
-| PBR | 常规与蒙皮网格用完整 Vertex，平面三角形用位置和逐面属性 | 1×/2×/4×，逐采样着色 | RGBA16F | 测试并写入 |
+| PBR | 完整 Vertex | 1×/2×/4×，逐采样着色 | RGBA16F | 测试并写入 |
 | 世界文字（并入 PBR 通道） | 完整 Vertex | 同 PBR | RGBA16F，alpha 混合 | 测试并写入 |
-| 火焰/火星粒子（并入 HDR 通道） | 每个可见粒子一条实例记录，着色器生成六顶点贴片 | 同 PBR | RGBA16F，alpha 混合 | 测试，不写入 |
+| 火焰/火星粒子（并入 HDR 通道） | 无，程序六顶点贴片 | 同 PBR | RGBA16F，alpha 混合 | 测试，不写入 |
 | Bloom 提取/模糊 | 无，全屏三角形 | 1× | 半分辨率 RGBA16F | 关闭 |
-| Ray-query 可见度 | 与 PBR 共用已变形顶点或平面三角形 | 1× | RGBA32Uint + RGBA32Sfloat | 测试并写入 |
+| Ray-query 可见度 | 完整 Vertex | 1× | RGBA32Uint + RGBA32Sfloat | 测试并写入 |
 | 时间累积 | 无，全屏三角形 | 1× | RGBA32Uint + RGBA32Sfloat | 关闭 |
 | 空间滤波 | 无，全屏三角形 | 1× | RGBA32Uint | 关闭 |
 | 色调映射 | 无，全屏三角形 | 1× | 调用方输出格式 | 关闭 |

@@ -1,0 +1,555 @@
+#include "lc1/game/world/character-presentation.hpp"
+#include "lc1/game/resources/catalog.hpp"
+#include "lc1/scene/lights/spot-light.hpp"
+#include <algorithm>
+#include <glm/gtx/quaternion.hpp>
+
+namespace lc1 {
+void CharacterPresentation::sync(scene::Scene &scene, ModelResources &resources,
+                                 ItemPresentation const &items)
+{
+    if (std::ranges::equal(character_models_, world_->characters, {}, &CharacterModels::keyid,
+                           &CharacterSnapshot::keyid))
+        return;
+    for (auto const &models : character_models_) {
+        auto const found = std::ranges::lower_bound(world_->characters, models.keyid, {},
+                                                    &CharacterSnapshot::keyid);
+        if (found != world_->characters.end() && found->keyid == models.keyid)
+            continue;
+        for (auto const &[id, weapon] : models.weapons)
+            scene.remove_model(weapon.model);
+        scene.remove_model(models.character);
+        scene.remove_model(models.helmet);
+        scene.remove_model(models.shield);
+        scene.remove_light(models.hand_light);
+    }
+
+    std::vector<CharacterModels> next;
+    next.reserve(world_->characters.size());
+    auto existing = character_models_.begin();
+    for (auto const &character : world_->characters) {
+        while (existing != character_models_.end() && existing->keyid < character.keyid)
+            ++existing;
+        if (existing != character_models_.end() && existing->keyid == character.keyid) {
+            next.push_back(std::move(*existing));
+            continue;
+        }
+        auto const i = next.size();
+        auto const &config = *character.model;
+
+        auto body = resources.instantiate(config.asset(), character.pose.body);
+        auto const &definition = body.state.definition();
+        body.state.world_transform = character.pose.transform().model_matrix();
+        body.state.view_hidden_nodes =
+            first_person_hidden_nodes(config.first_person_hidden_nodes.value(), definition.nodes());
+        auto *model = scene.add_model(std::move(body));
+
+        auto const find_animation = [&](std::string const &name) -> std::optional<std::size_t> {
+            if (name.empty())
+                return std::nullopt;
+            auto const clip = definition.find_animation(name);
+            if (!clip)
+                throw Error("character model is missing animation {}", name);
+            return clip;
+        };
+        std::array<std::optional<std::size_t>, character_animation_count> animations{};
+        for (std::size_t index = 0; index < animations.size(); ++index)
+            animations[index] =
+                find_animation(config.animation_name(static_cast<CharacterAnimation>(index)));
+        auto const idle_animation = animations[static_cast<std::size_t>(CharacterAnimation::Idle)];
+        auto const death_animation =
+            animations[static_cast<std::size_t>(CharacterAnimation::Death)];
+        if (auto const animation = character.timed_animation;
+            animation && animations[static_cast<std::size_t>(animation->clip)]) {
+            auto const index = *animations[static_cast<std::size_t>(animation->clip)];
+            model->state.play_animation(
+                index, false, animation->sample_time(definition.animations()[index].duration()));
+        }
+        else if (idle_animation) {
+            auto const &clip = definition.animations()[*idle_animation];
+            model->state.play_animation(*idle_animation, true,
+                                        static_cast<float>(i % 11) * clip.duration() / 11.0F);
+        }
+        if (character.dead && !death_animation) {
+            model->state.reset_pose();
+        }
+        else if (character.dead && !character.timed_animation) {
+            model->state.play_animation(*death_animation, false, character.reaction_time);
+        }
+        auto const mount = definition.find_node(config.weapon_mount.value());
+        std::optional<std::size_t> eyes_mount;
+        if (!config.eyes.value().empty()) {
+            eyes_mount = definition.find_node(config.eyes.value());
+            if (!eyes_mount)
+                throw Error("character model is missing eyes mount {}", config.eyes.value());
+        }
+        std::map<std::uint32_t, WeaponModel> weapons;
+        std::optional<WeaponModel> equipped;
+        // Preload definition assets and retain hidden placements. Switching equipment
+        // does not destroy resources borrowed by in-flight frames or grow frame capacity.
+        for (auto const &[id, weapon_definition] : world_->definitions->weapons) {
+            auto const &weapon_config = weapon_definition.model_config();
+            if (weapon_config.path.value().empty())
+                continue;
+
+            auto *placement = scene.add_model(items.model(id));
+            placement->state.visible = false;
+            auto const &name = weapon_config.action_animation.value();
+            std::optional<std::size_t> animation;
+            if (!name.empty()) {
+                animation = placement->state.definition().find_animation(name);
+                if (!animation)
+                    throw Error("model is missing animation {}", name);
+            }
+            WeaponModel const weapon{placement, animation, weapon_definition.action()};
+            weapons.emplace(id, weapon);
+            if (character.main_hand == id) {
+                placement->state.visible = true;
+                equipped = weapon;
+            }
+        }
+
+        auto helmet_model = items.model(game::iron_helmet.keyid);
+        helmet_model.state.visible = false;
+        auto *helmet = scene.add_model(std::move(helmet_model));
+        auto *hand_light = scene.add_light(to_light(scene::SpotLight{}));
+        next.push_back({.keyid = character.keyid,
+                        .character = model,
+                        .weapon = equipped,
+                        .mount = mount,
+                        .attack_sequence = character.attack_sequence,
+                        .nod_sequence = character.nod_sequence,
+                        .hit_sequence = character.hit_sequence,
+                        .dead = character.dead,
+                        .weapons = std::move(weapons),
+                        .hand_light = hand_light,
+                        .helmet = helmet,
+                        .shield = scene.add_model(items.model(game::shield.keyid)),
+                        .head_mount = definition.find_node("Head"),
+                        .eyes_mount = eyes_mount,
+                        .eyes_offset = config.eyes_offset.value().transform().matrix(),
+                        .animations = animations,
+                        .crouch_animation = find_animation(*config.crouch_animation)});
+        if (config.motion_profile.value() == MotionProfile::Remiel) {
+            next.back().remiel_motion.emplace(model->state.definition());
+            next.back().prone_animation = find_animation("Prone");
+        }
+    }
+    character_models_ = std::move(next);
+}
+
+scene::Model const &CharacterPresentation::character_model(std::uint32_t keyid) const
+{
+    auto const found = std::ranges::find(character_models_, keyid, &CharacterModels::keyid);
+    if (found == character_models_.end())
+        throw Error("unknown character model {}", keyid);
+    return *found->character;
+}
+
+scene::Model const *CharacterPresentation::weapon_model(std::uint32_t keyid) const
+{
+    auto const found = std::ranges::find(character_models_, keyid, &CharacterModels::keyid);
+    if (found == character_models_.end())
+        throw Error("unknown character model {}", keyid);
+    return found->weapon ? found->weapon->model : nullptr;
+}
+
+void CharacterPresentation::prepare_animation()
+{
+    for (auto &models : character_models_) {
+        for (auto const &[node, transform] : models.proportion_pose)
+            models.character->state.set_local_transform(node, transform);
+        models.proportion_pose.clear();
+        if (models.remiel_motion)
+            models.remiel_motion->restore(models.character->state);
+    }
+    for (std::size_t i = 0; i < character_models_.size(); ++i) {
+        auto &models = character_models_[i];
+        auto const &state = world_->characters[i];
+        auto const selected =
+            state.main_hand ? models.weapons.find(*state.main_hand) : models.weapons.end();
+        auto const equipped =
+            selected == models.weapons.end() ? std::nullopt : std::optional{selected->second};
+        if (models.weapon != equipped) {
+            if (models.weapon)
+                models.weapon->model->state.visible = false;
+            models.weapon = equipped;
+            if (equipped) {
+                equipped->model->state.reset_pose();
+                equipped->model->state.visible = true;
+            }
+            models.attack_sequence = state.attack_sequence;
+        }
+        if (state.timed_animation && models.animation(state.timed_animation->clip)) {
+            if (models.weapon && (state.hit_sequence != models.hit_sequence ||
+                                  state.attack_sequence != models.attack_sequence))
+                models.weapon->model->state.reset_pose();
+            models.hit_sequence = state.hit_sequence;
+            models.attack_sequence = state.attack_sequence;
+            continue;
+        }
+        if (state.dead || state.hit_sequence != models.hit_sequence) {
+            if (state.dead && !models.dead) {
+                if (auto const death = models.animation(CharacterAnimation::Death))
+                    models.character->state.play_animation(*death, false);
+                else
+                    models.character->state.reset_pose();
+            }
+            if (!state.dead)
+                if (auto const hit = models.animation(CharacterAnimation::HitReact))
+                    models.character->state.play_animation(*hit, false);
+            if (models.weapon && (state.hit_sequence != models.hit_sequence || !models.dead))
+                models.weapon->model->state.reset_pose();
+            models.dead = state.dead;
+            models.hit_sequence = state.hit_sequence;
+            models.nod_sequence = state.nod_sequence;
+            models.attack_sequence = state.attack_sequence;
+            continue;
+        }
+        auto const nod = state.nod_sequence;
+        if (nod != models.nod_sequence) {
+            if (auto const action = models.animation(CharacterAnimation::Action))
+                models.character->state.play_animation(*action, false);
+            models.nod_sequence = nod;
+        }
+        auto const body_attack = models.animation(CharacterAnimation::Attack);
+        auto const sequence = state.attack_sequence;
+        if (sequence != models.attack_sequence) {
+            if (models.weapon && models.weapon->attack_animation)
+                models.weapon->model->state.play_animation(*models.weapon->attack_animation, false);
+            if (state.main_hand && body_attack)
+                models.character->state.play_animation(*body_attack, false);
+            models.attack_sequence = sequence;
+        }
+        auto &pose = models.character->state;
+        auto const playback = pose.playback();
+        bool const action_playing =
+            !state.timed_animation && playback && !playback->looping &&
+            playback->animation != models.crouch_animation &&
+            playback->animation != models.prone_animation &&
+            (playback->animation != body_attack || state.attack_progress < 1) &&
+            playback->time < pose.definition().animations()[playback->animation].duration();
+        if (action_playing)
+            continue;
+
+        auto locomotion = models.animation(CharacterAnimation::Idle);
+        float rate = 1;
+        if (state.moving) {
+            if (auto sprint = models.animation(CharacterAnimation::Sprint);
+                state.running && sprint) {
+                locomotion = sprint;
+                rate = state.horizontal_speed / 3.5F;
+            }
+            else if (auto walk = models.animation(CharacterAnimation::Walk)) {
+                locomotion = walk;
+                rate = state.horizontal_speed / 1.6F;
+            }
+        }
+        if (locomotion) {
+            if (!playback || !playback->looping || playback->animation != *locomotion)
+                pose.play_animation(*locomotion, true);
+            pose.set_playback_rate(rate);
+        }
+        else if (playback)
+            pose.reset_pose();
+    }
+}
+
+void CharacterPresentation::finish_animation(float delta_seconds)
+{
+    for (std::size_t i = 0; i < character_models_.size(); ++i) {
+        auto &models = character_models_[i];
+        auto const &state = world_->characters[i];
+        if (!state.dead && models.prone_animation && state.prone_amount > 0) {
+            auto &pose = models.character->state;
+            pose.play_animation(
+                *models.prone_animation, false,
+                state.prone_amount *
+                    pose.definition().animations()[*models.prone_animation].duration());
+            continue;
+        }
+        if (!state.dead && models.crouch_animation && state.crouch_amount > 0) {
+            auto &pose = models.character->state;
+            pose.play_animation(
+                *models.crouch_animation, false,
+                state.crouch_amount *
+                    pose.definition().animations()[*models.crouch_animation].duration());
+            continue;
+        }
+        bool sampled_timed_animation = false;
+        if (auto const animation = state.timed_animation) {
+            if (auto const index = models.animation(animation->clip)) {
+                auto &pose = models.character->state;
+                pose.play_animation(
+                    *index, false,
+                    animation->sample_time(pose.definition().animations()[*index].duration()));
+                sampled_timed_animation = true;
+            }
+        }
+        auto const body_attack = models.animation(CharacterAnimation::Attack);
+        if (state.main_hand && !sampled_timed_animation && !state.dead && body_attack &&
+            state.attack_progress < 1) {
+            auto &pose = models.character->state;
+            pose.play_animation(*body_attack, false,
+                                state.attack_progress *
+                                    pose.definition().animations()[*body_attack].duration());
+        }
+        if (!state.dead && models.weapon && models.weapon->attack_animation &&
+            state.attack_progress < 1) {
+            auto &pose = models.weapon->model->state;
+            pose.play_animation(
+                *models.weapon->attack_animation, false,
+                state.attack_progress *
+                    pose.definition().animations()[*models.weapon->attack_animation].duration());
+        }
+    }
+    for (std::size_t i = 0; i < character_models_.size(); ++i) {
+        auto &models = character_models_[i];
+        auto const &state = world_->characters[i];
+        // The villager rig supplies locomotion but no work or crouch clips.
+        // Rotate relative to model axes after sampling, keeping both feet planted.
+        if (!state.dead && !state.moving && state.attack_progress >= 1 &&
+            (state.crouch_amount > 0 || state.pointing) &&
+            state.model->path.value() == "models/characters/runtime/villager.glb") {
+            auto &pose = models.character->state;
+            auto pitch = [&](std::string_view name, float angle, float drop = 0.F) {
+                auto const node = pose.definition().find_node(name);
+                if (!node)
+                    return;
+                auto local = pose.local_transforms()[*node];
+                models.proportion_pose.emplace_back(*node, local);
+                auto const parent = pose.definition().nodes()[*node].parent_index;
+                auto const basis =
+                    parent ? glm::inverse(pose.node_rotation(*parent)) : glm::quat{1, 0, 0, 0};
+                local.rotation = glm::angleAxis(angle, basis * glm::vec3{1, 0, 0}) * local.rotation;
+                local.translation += basis * glm::vec3{0, -drop, 0};
+                pose.set_local_transform(*node, local);
+            };
+            float const bend = state.crouch_amount;
+            if (bend > 0) {
+                float const flex = 0.91F * bend;
+                pitch("pelvis", 0, 0.86F * (1.F - std::cos(flex)));
+                pitch("thigh_l", flex);
+                pitch("thigh_r", flex);
+                pitch("calf_l", -2 * flex);
+                pitch("calf_r", -2 * flex);
+                pitch("foot_l", flex);
+                pitch("foot_r", flex);
+                pitch("spine_01", -0.66F * bend);
+                pitch("neck_01", 0.24F * bend);
+                pitch("upperarm_l", 0.95F * bend);
+                pitch("upperarm_r", 1.08F * bend);
+            }
+            else {
+                pitch("upperarm_r", 1.03F);
+                pitch("lowerarm_r", 0.29F);
+            }
+        }
+        if (models.remiel_motion)
+            models.remiel_motion->update(models.character->state,
+                                         state.pose.transform().model_matrix(), delta_seconds,
+                                         !state.moving && state.crouch_amount == 0 &&
+                                             state.prone_amount == 0 && state.attack_progress >= 1,
+                                         state.dead, state.pointing && state.prone_amount == 0,
+                                         state.point_direction, state.prone_amount);
+        if (!state.dead && !state.main_hand && state.attack_progress < 1)
+            apply_punch(models.character->state, state.attack_direction, state.attack_phase,
+                        models.proportion_pose);
+    }
+    for (std::size_t i = 0; i < character_models_.size(); ++i) {
+        auto &models = character_models_[i];
+        auto const scale = world_->characters[i].proportions.leg_height_scale;
+        if (scale == 1)
+            continue;
+        auto &pose = models.character->state;
+        for (auto const name : {"腰", "下半身"})
+            if (auto node = pose.definition().find_node(name))
+                models.proportion_pose.emplace_back(*node, pose.local_transforms()[*node]);
+        apply_remiel_leg_height(pose, scale, world_->characters[i].prone_amount);
+    }
+}
+
+void CharacterPresentation::update_instances(bool first_person)
+{
+    auto const &local = world_->player(observer_);
+    for (std::size_t i = 0; i < character_models_.size(); ++i) {
+        auto const &state = world_->characters[i];
+        auto &models = character_models_[i];
+        auto const body = state.pose.transform().rigid_matrix();
+        auto const reaction =
+            (state.dead && models.animation(CharacterAnimation::Death)) ||
+                    (!state.dead && models.animation(CharacterAnimation::HitReact))
+                ? glm::mat4{1}
+                : character_reaction_transform(state.dead, state.reaction_time, state.pose.body);
+        models.character->state.world_transform =
+            glm::scale(body, state.pose.transform().scale) * reaction *
+            glm::scale(glm::mat4{1}, glm::vec3{state.proportions.scale});
+        // Keep remote residents in simulation without skinning an entire continent.
+        bool const nearby = glm::distance(local.pose.position(), state.pose.position()) <= 500.F;
+        models.character->state.visible = nearby;
+        if (models.weapon)
+            models.weapon->model->state.visible = nearby;
+        auto const observer = first_person && state.keyid == local.keyid;
+        models.character->state.use_view_indices = observer;
+        models.shield->state.visible =
+            nearby && !state.dead && state.equipment.contains(EquipmentType::Shield);
+        models.shield->state.view_visible = !observer;
+        if (models.shield->state.visible)
+            models.shield->state.world_transform =
+                body * glm::translate(glm::mat4{1}, glm::vec3{-.12F, state.pose.body.height * .56F,
+                                                              -state.pose.body.half_width - .13F});
+        models.helmet->state.view_visible = !observer;
+        auto const head = state.equipment.find(EquipmentType::Head);
+        models.helmet->state.visible =
+            head != state.equipment.end() && head->second == game::iron_helmet.keyid;
+        if (models.helmet->state.visible) {
+            auto const scale = helmet_scale(state.pose.body.half_width);
+            auto mount = body * reaction *
+                         glm::translate(glm::mat4{1}, glm::vec3{0, state.pose.body.eye_height, 0});
+            glm::vec3 offset{0, 0.025F, 0.08F};
+            if (models.eyes_mount)
+                mount =
+                    models.character->node_world_matrix(*models.eyes_mount) * models.eyes_offset;
+            else if (models.head_mount) {
+                mount = models.character->node_world_matrix(*models.head_mount);
+                offset = {0, 0.08F, 0};
+            }
+            // The asset's visor faces +Z. The character/camera forward axis is -Z.
+            auto const rigid_mount =
+                glm::mat4{glm::vec4{glm::normalize(glm::vec3{mount[0]}), 0},
+                          glm::vec4{glm::normalize(glm::vec3{mount[1]}), 0},
+                          glm::vec4{glm::normalize(glm::vec3{mount[2]}), 0}, mount[3]};
+            models.helmet->state.world_transform =
+                glm::scale(glm::rotate(glm::translate(rigid_mount, offset * scale),
+                                       glm::pi<float>(), glm::vec3{0, 1, 0}),
+                           glm::vec3{scale});
+        }
+        models.helmet->state.visible &= nearby;
+        if (models.weapon) {
+            auto hand = models.mount
+                            ? glm::vec3{models.character->node_world_matrix(*models.mount)[3]}
+                            : state.pose.position() +
+                                  glm::vec3{0, state.pose.body.eye_height - 0.3F, 0} +
+                                  state.pose.right() * 0.35F;
+            glm::mat4 orientation;
+            if (models.weapon->action == WeaponAction::ToggleLight)
+                orientation = glm::mat4_cast(
+                    glm::quatLookAt(state.pose.look_direction(), glm::vec3{0, 1, 0}));
+            else if (models.mount && models.weapon->action != WeaponAction::Torch)
+                orientation = glm::mat4{glm::mat3{body} * glm::mat3{reaction}} *
+                              glm::mat4_cast(models.character->state.node_rotation(*models.mount));
+            else
+                orientation = glm::rotate(glm::mat4{1}, glm::radians(state.pose.body_yaw()),
+                                          glm::vec3{0, 1, 0});
+            if ((models.weapon->action == WeaponAction::MeleeAttack ||
+                 models.weapon->action == WeaponAction::ChopTree ||
+                 models.weapon->action == WeaponAction::DigTerrain ||
+                 models.weapon->action == WeaponAction::MineOre) &&
+                state.attack_progress < 1 &&
+                (state.attack_direction != AttackDirection::Overhead ||
+                 models.weapon->action == WeaponAction::ChopTree ||
+                 models.weapon->action == WeaponAction::DigTerrain ||
+                 models.weapon->action == WeaponAction::MineOre)) {
+                // The configured weapon's resting blade points along local +Y.
+                auto const phase = state.attack_phase;
+                if (!models.mount && models.weapon->action == WeaponAction::ChopTree &&
+                    state.attack_direction == AttackDirection::Overhead)
+                    hand.y -= combat::axe_lowering(state.pose.body.height, phase);
+                auto blade =
+                    combat::blade_endpoint(state.attack_direction, std::clamp(phase, 0.0F, 1.0F));
+                glm::vec3 const rest{0, 0.70710678F, -0.70710678F};
+                if (phase < 0)
+                    blade = glm::mix(rest, blade, phase + 1);
+                else if (phase > 1)
+                    blade = glm::mix(blade, rest, phase - 1);
+                auto const yaw =
+                    glm::angleAxis(glm::radians(state.pose.body_yaw()), glm::vec3{0, 1, 0});
+                orientation =
+                    glm::mat4_cast(yaw * glm::rotation(glm::vec3{0, 1, 0}, glm::normalize(blade)));
+                models.weapon->model->state.reset_pose();
+            }
+            if (state.bow_draw) {
+                hand = state.pose.eye_position() + state.bow_aim * .22F - glm::vec3{0, .12F, 0};
+                orientation = glm::mat4_cast(glm::rotation(glm::vec3{0, 0, -1}, state.bow_aim)) *
+                              glm::rotate(glm::mat4{1}, glm::half_pi<float>(), glm::vec3{0, 1, 0});
+            }
+            models.weapon->model->state.world_transform =
+                glm::translate(glm::mat4{1}, hand) * orientation;
+        }
+    }
+}
+
+void CharacterPresentation::update_lights(ParticleSystem &particles, std::size_t lighting_mode)
+{
+    for (std::size_t i = 0; i < character_models_.size(); ++i) {
+        auto &models = character_models_[i];
+        auto &light = *models.hand_light;
+        auto const &state = world_->characters[i];
+        bool const burning = models.character->state.visible && models.weapon &&
+                             models.weapon->action == WeaponAction::Torch && !state.dead;
+
+        if (burning) {
+            light.parameters = particles.emit_torch(models.torch, models.keyid,
+                                                    models.weapon->model->state.world_transform);
+            light.enabled = lighting_mode == 0 || lighting_mode == 4;
+            continue;
+        }
+
+        if (models.torch.burning) {
+            models.torch.particles.clear();
+            models.torch.burning = false;
+        }
+        light.parameters =
+            to_light(scene::SpotLight{.base = {.color = {1.0F, 0.95F, 0.8F}, .intensity = 64},
+                                      .inner_angle = glm::radians(15.0F),
+                                      .outer_angle = glm::radians(30.0F)});
+        light.enabled = models.character->state.visible && state.flashlight_on && models.weapon &&
+                        models.weapon->action == WeaponAction::ToggleLight &&
+                        (lighting_mode == 0 || lighting_mode == 3);
+        if (light.enabled) {
+            light.parameters.position =
+                glm::vec3{models.weapon->model->state.world_transform * glm::vec4{0, 0, -0.25F, 1}};
+            light.parameters.direction = glm::normalize(
+                glm::vec3{models.weapon->model->state.world_transform * glm::vec4{0, 0, -1, 0}});
+        }
+    }
+}
+
+CharacterPreview CharacterPresentation::preview(CharacterId id, float yaw, float zoom) const
+{
+    auto const found = std::ranges::find(character_models_, id.value, &CharacterModels::keyid);
+    if (found == character_models_.end())
+        throw Error("missing character preview {}", id.value);
+    auto const normalization = glm::rotate(glm::mat4{1}, glm::radians(yaw), glm::vec3{0, 1, 0}) *
+                               glm::inverse(world_->character(id).pose.transform().model_matrix());
+    std::vector<scene::Model> models;
+    auto const &equipment = world_->character(id).equipment;
+    auto const head = equipment.find(EquipmentType::Head);
+    auto *helmet = head != equipment.end() && head->second == game::iron_helmet.keyid
+                       ? found->helmet
+                       : nullptr;
+    for (auto const *source :
+         {found->character, helmet, found->weapon ? found->weapon->model : nullptr}) {
+        if (!source)
+            continue;
+        auto model = *source;
+        model.state.visible = true;
+        model.state.world_transform = normalization * source->state.world_transform;
+        models.push_back(std::move(model));
+    }
+    return make_preview(std::move(models), zoom);
+}
+
+glm::mat4 CharacterPresentation::observer_eye_transform() const
+{
+    auto const &observer = world_->player(observer_);
+    auto const models =
+        std::ranges::find(character_models_, observer.keyid, &CharacterModels::keyid);
+    if (models != character_models_.end() && models->eyes_mount)
+        return models->character->node_world_matrix(*models->eyes_mount) * models->eyes_offset;
+    auto transform = world_->player(observer_).pose.transform().model_matrix();
+    transform[3] = glm::vec4{world_->player(observer_).pose.eye_position(), 1.0F};
+    return transform;
+}
+
+} // namespace lc1

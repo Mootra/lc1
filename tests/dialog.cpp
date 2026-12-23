@@ -1,15 +1,19 @@
 #include "lc1/game/dialog/dialog.hpp"
+#include "cases.hpp"
 #include "character-lookup.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/character/character.hpp"
 #include "lc1/game/character/idle-ai-character-controller.hpp"
+#include "lc1/game/character/patrol-ai-character-controller.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/debug/demo-ai-character-controller.hpp"
 #include "lc1/game/party/faction.hpp"
 #include "lc1/game/party/party.hpp"
+#include "lc1/game/ui/dialog-presentation.hpp"
+#include "lc1/game/ui/translations.hpp"
 #include "lc1/game/world/interactable.hpp"
-#include "lc1/text/glyph-atlas.hpp"
-#include "lc1/text/text-layout.hpp"
+#include "support/check.hpp"
+#include "support/fixtures.hpp"
 
 #include <algorithm>
 
@@ -25,13 +29,7 @@
 #include <string>
 #include <string_view>
 
-namespace {
-
-void check(bool value, std::string_view message)
-{
-    if (!value)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 template <typename Function> void rejects(Function function, std::string_view message)
 {
@@ -46,26 +44,29 @@ template <typename Function> void rejects(Function function, std::string_view me
 
 lc1::Continent make_world()
 {
-    return lc1::Continent{{.origin = {-16.0F, -16.0F},
-                           .tile_size = 16.0F,
-                           .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
-                           .spawn = {0.0F, 0.0F, 0.0F},
-                           .patches = {},
-                           .blocks = {},
-                           .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
-                           .locations = {},
-                           .roads = {},
-                           .height_samples = {}}};
+    return lc1::Continent{{
+        .origin = {-16.0F, -16.0F},
+        .tile_size = 16.0F,
+        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
+        .spawn = {0.0F, 0.0F, 0.0F},
+        .patches = {},
+        .blocks = {},
+        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
+        .locations = {},
+        .roads = {},
+    }};
 }
 
-lc1::CharacterInit config(std::uint32_t id, std::string name, lc1::Party &party)
+lc1::CharacterInit config(std::uint32_t id, std::string name, lc1::Party &party,
+                          lc1::Recruitment terms = {})
 {
     return {.keyid = id,
             .name = std::move(name),
-            .sex = false,
+            .gender = lc1::Gender::Male,
             .age = 18,
             .party = &party,
             .level = 1,
+            .recruitment = terms,
             .equipment = {},
             .main_hand = nullptr};
 }
@@ -78,7 +79,9 @@ struct World {
     lc1::Character player{continent, {.position = continent.spawn()}, config(1, "Player", party)};
     lc1::Character captive{continent, {.position = continent.spawn()}, config(2, "Captive", party)};
     lc1::Character leader{continent, {.position = continent.spawn()}, config(3, "Leader", other)};
-    lc1::Character worker{continent, {.position = continent.spawn()}, config(4, "Worker", other)};
+    lc1::Character worker{continent,
+                          {.position = continent.spawn()},
+                          config(4, "Worker", other, {.type = lc1::ServiceType::Volunteer})};
     lc1::Character passerby{
         continent, {.position = continent.spawn()}, config(5, "Passerby", other)};
 
@@ -119,6 +122,15 @@ void rules_and_lifecycle(std::filesystem::path const &path)
           "recruitment takes precedence over same-party dialogue");
     check(catalog.select(world.player, world.leader, lc1::DialogTrigger::Interaction) == "greeting",
           "an unrelated leader uses the fallback");
+    check(catalog.select(world.player, world.passerby, lc1::DialogTrigger::Interaction) ==
+                  "greeting" &&
+              catalog.select(world.passerby, world.player, lc1::DialogTrigger::Nearby) !=
+                  "request_recruitment",
+          "a passerby without an offer cannot be invited or volunteer");
+    rejects([&] { world.party.recruit(world.player, world.passerby); },
+            "direct recruitment cannot bypass the resident's eligibility");
+    check(world.passerby.party() == &world.other && world.other.has_member(world.passerby.id()),
+          "a refused recruitment leaves the original roster intact");
     rejects([&] { catalog.script("missing"); }, "unknown script ids fail");
 
     auto const &greeting = catalog.script("greeting");
@@ -127,8 +139,8 @@ void rules_and_lifecycle(std::filesystem::path const &path)
     check(first.start(world.player, world.leader) && second.start(world.worker, world.passerby),
           "two conversations can use the same greeting");
     first.clear();
-    check(first.current_node_id().empty() && first.current_speech_text().empty() &&
-              first.candidate_responses().empty() && second.current_node_id() == greeting.entry &&
+    check(first.current_node_id().empty() && first.line("greeting").node_id.empty() &&
+              first.response_count() == 0 && second.current_node_id() == greeting.entry &&
               second.talker() == &world.worker && second.target() == &world.passerby,
           "clearing one conversation preserves the other's participants and progress");
     second.clear();
@@ -181,7 +193,7 @@ void npc_initiates_and_player_decides(std::filesystem::path const &path)
     auto *dialog = system.find(world.player);
     check(system.dialog_id(world.player) == "request_recruitment" &&
               dialog->speaker() == &world.captive && dialog->respondent() == &world.player &&
-              dialog->current_speech_text() == "Player, may I join your party?",
+              dialog->line("request_recruitment").target_name == "Player",
           "roles describe actual speakers and decision makers, not who initiated");
     tick(system, world, 10.0F);
     check(!dialog->displaying_response() && world.party.members().empty(),
@@ -191,7 +203,8 @@ void npc_initiates_and_player_decides(std::filesystem::path const &path)
     check(world.party.members().empty(), "other participants cannot submit the player's response");
     dialog->respond(world.player, 1);
     check(dialog->speaker() == &world.player && !dialog->respondent() &&
-              dialog->current_speech_text() == "Not now." && dialog->candidate_responses().empty(),
+              dialog->line("request_recruitment").choice_id == "decline" &&
+              dialog->response_count() == 0,
           "a refusal is displayed as the player's speech before closing");
     tick(system, world);
     check(!system.find(world.player) && world.party.captives().size() == 1 &&
@@ -277,7 +290,7 @@ void npc_policy_and_limits(std::filesystem::path const &path)
           "NPC replies wait instead of skipping the displayed line");
     tick(system, world);
     check(dialog->displaying_response() && dialog->speaker() == &world.leader &&
-              dialog->current_speech_text() == "How are you doing?",
+              dialog->line("companion").choice_id == "chat",
           "NPCs choose the highest-priority available response");
     tick(system, world);
     check(dialog->current_node_id() == "reply" && dialog->speaker() == &world.worker,
@@ -318,7 +331,8 @@ void ambient_scheduling_and_patrol(std::filesystem::path const &path)
             {&world.player, &world.captive, &world.leader, &world.worker, &world.passerby}),
         std::array{&world.player},
         std::vector<lc1::Waypoint>{{.position = world.continent.spawn()},
-                                   {.position = {4.0F, 0.0F, 0.0F}}}};
+                                   {.position = {4.0F, 0.0F, 0.0F}}},
+        0.5F};
     world.captive.set_controller(&patrol_controller);
     auto const original = world.captive.position();
     auto const talking = world.captive.controller()->decide(0.1F);
@@ -328,6 +342,11 @@ void ambient_scheduling_and_patrol(std::filesystem::path const &path)
     check(world.captive.position() == original && world.captive.controller(),
           "conversation pauses patrol without deleting its controller");
     system.interrupt(world.captive);
+    world.captive.update(0.1F, world.continent);
+    check(world.captive.attack_sequence() == 1 && world.captive.position() == original,
+          "the resumed unarmed NPC attacks its nearby target before moving");
+    patrol_controller.forget_action_target(world.player);
+    world.captive.update(lc1::combat::swing_duration, world.continent);
     world.captive.update(0.1F, world.continent);
     check(world.captive.position().x > original.x && world.captive.controller(),
           "interruption resumes the same patrol controller");
@@ -439,7 +458,70 @@ void invalid_catalogs(std::filesystem::path const &path)
     malformed(replaced("cooldown_seconds: 30.0", "cooldown_seconds: -1"),
               "negative cooldown fails");
     malformed(replaced("end_distance: 5.0", "end_distance: 1.0"), "inverted distance limits fail");
+    malformed(replaced("dialog: small_talk", "dialog: small_talk, idle_chat_interval: -1"),
+              "negative idle chat intervals fail");
     malformed(original + "typo: true\n", "unknown catalog fields fail");
+
+    {
+        auto text = replaced("dialog: small_talk", "dialog: small_talk, idle_chat_interval: 60");
+        auto const recruitment = text.find("conditions: [CanBeRecruited]");
+        text.insert(recruitment, "minimum_target_renown: 100, ");
+        std::ofstream{directory.path / "catalog.yaml"} << text;
+        lc1::DialogSystem chats{directory.path / "catalog.yaml"};
+        World crowd{chats};
+        auto roster = crowd.participants();
+        auto participants = [&] {
+            return std::ranges::count_if(roster, [&](auto *actor) { return chats.find(*actor); });
+        };
+        chats.update(8, roster, {});
+        check(participants() == 0, "the initial delay does not trigger a wave of idle chat");
+        chats.update(60, roster, {});
+        check(participants() == 2, "a crowd starts only one local conversation");
+        chats.reset();
+        crowd.worker.move(crowd.continent, {12, 0, 0});
+        crowd.passerby.move(crowd.continent, {12, 0, 0});
+        chats.update(68, roster, {});
+        check(participants() == 4, "distant groups can chat independently");
+        chats.reset();
+        crowd.worker.ai_controller()->set_order(lc1::CompanionOrder::Follow);
+        std::array pair{&crowd.worker, &crowd.passerby};
+        chats.update(68, pair, {});
+        check(participants() == 0, "neither side interrupts a follow order with idle chat");
+        lc1::PatrolAiCharacterController patrol{
+            chats,
+            character_lookup({&crowd.worker, &crowd.passerby}),
+            {{.position = crowd.worker.position()},
+             {.position = crowd.worker.position() + glm::vec3{0, 0, 3}}},
+            0.1F};
+        crowd.worker.set_controller(&patrol);
+        crowd.worker.update(0.1F, crowd.continent);
+        chats.update(60, pair, {});
+        check(crowd.worker.moving() && participants() == 0,
+              "a passing patrol neither starts nor receives idle chat");
+        check(chats.start(crowd.worker, crowd.passerby), "manual interaction remains available");
+    }
+
+    {
+        std::ofstream{directory.path / "catalog.yaml"}
+            << replaced("conditions: [CanBeRecruited]",
+                        "minimum_target_renown: 7, conditions: [CanBeRecruited]");
+        lc1::DialogCatalog offers{directory.path / "catalog.yaml"};
+        lc1::DialogSystem dialogs{path};
+        World roster{dialogs};
+        for (auto renown : {6U, 7U}) {
+            lc1::Party group{9, 1};
+            auto init = config(10, "Captain", group);
+            init.renown = renown;
+            lc1::Character captain{roster.continent, {}, init};
+            group.restore_roster(&captain, {}, {});
+            check((offers.select(roster.worker, captain, lc1::DialogTrigger::Nearby) ==
+                   "request_recruitment") == (renown >= 7),
+                  "an unsolicited offer requires the target leader's configured renown");
+            check(offers.select(captain, roster.worker, lc1::DialogTrigger::Interaction) ==
+                      "recruit",
+                  "approach threshold does not gate manual invitations");
+        }
+    }
 
     // Participant filters and AND conditions use the same resolver as default content.
     auto custom = replaced("talker: 0, target: 0, conditions: [CanRecruit]",
@@ -462,57 +544,89 @@ void invalid_catalogs(std::filesystem::path const &path)
     check(catalog.select(world.player, world.captive, lc1::DialogTrigger::Interaction) ==
               "companion",
           "all conditions must still hold after a state change");
+}
 
+void unicode_catalog(std::filesystem::path const &)
+{
     // A later branch and its answer must be drawable before any conversation starts.
-    {
-        auto output = std::ofstream{directory.path / "greeting.yaml"};
-        output << R"(version: 2
-entry: greeting
-nodes:
-  - id: greeting
-    speaker: Target
-    respondent: Talker
-    text: "你好，{talker_name}。"
-    choices:
-      - {id: chat, text: "继续", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: news}
-  - id: news
-    speaker: Target
-    respondent: Talker
-    text: "牛逼"
-    choices:
-      - {id: goodbye, text: "再见", condition: Always, action: None, recruiter: Talker, npc_priority: 0, next: end}
+    lc1::DialogCatalog const catalog{fixtures / "dialogs/unicode/catalog.yaml"};
+    auto const base = std::filesystem::temp_directory_path() /
+                      std::format("lc1-translation-{}",
+                                  std::chrono::steady_clock::now().time_since_epoch().count());
+    auto const root = base / "locale";
+    std::filesystem::create_directories(root / "dialogs");
+    std::ofstream{base / "residents.yaml"} << R"(residents:
+  - {id: 41, original: Smith, role: smith}
+  - {id: 42, original: Porter Ron, role: porter}
 )";
-    }
-    lc1::DialogCatalog const unicode_catalog{directory.path / "catalog.yaml"};
-    auto const codepoints = unicode_catalog.codepoints();
+    std::ofstream{root / "world.yaml"} << R"(signs: {tower: 钟楼}
+resident: '{role}·{name}'
+roles: {smith: 铁匠, porter: 脚夫}
+names: {'42': 罗恩}
+)";
+    auto const english = lc1::locale_path(lc1::Language::English);
+    for (auto const *file : {"items.yaml", "dialog.yaml"})
+        std::filesystem::copy_file(english / file, root / file);
+    auto const file = root / "dialogs/greeting.yaml";
+    std::filesystem::copy_file(fixtures / "dialogs/unicode/greeting-text.yaml", file);
+    lc1::DialogPresentation const messages{catalog, root};
+    auto const &codepoints = messages.codepoints();
     for (auto const codepoint : std::u32string_view{U"你好，。继续牛逼再见"})
         check(std::ranges::find(codepoints, codepoint) != codepoints.end(),
               "catalog includes Unicode from all nodes and choices");
-    auto const font = std::filesystem::path{"runtime/assets/fonts/SourceHanSansCN-Regular.otf"};
-    if (std::filesystem::exists(font)) {
-        lc1::text::GlyphAtlas const atlas{font, {.codepoints = codepoints}};
-        std::vector<lc1::Vertex> vertices;
-        lc1::text::append_text(vertices, atlas, "牛逼再见", {.line_height = 32});
-        check(vertices.size() == 24, "dialog-only Chinese speech and answers produce glyphs");
+    lc1::DialogLine line{};
+    line.dialog_id = "greeting";
+    line.node_id = "greeting";
+    line.talker_name = "{target_name}";
+    line.target_name = "小李";
+    check(messages.speech(line) == "你好，{target_name}。" &&
+              messages.response(line, "chat") == "小李，继续",
+          "names expand once in speech and choices");
+    line.choice_id = "chat";
+    check(messages.speech(line) == "小李，继续", "selected answer becomes speech");
+    line.choice_id.clear();
+    line.talker_id = lc1::CharacterId{41};
+    line.talker_name = "Smith";
+    line.target_id = lc1::CharacterId{42};
+    line.target_name = "Porter Ron";
+    check(messages.speech(line) == "你好，铁匠。" &&
+              messages.response(line, "chat") == "脚夫·罗恩，继续",
+          "dialogue uses localized roles and given names");
+    line.talker_name = "Custom {name}";
+    line.target_id = lc1::CharacterId{43};
+    check(messages.speech(line) == "你好，Custom {name}。" &&
+              messages.response(line, "chat") == "Porter Ron，继续",
+          "renamed characters and unrelated IDs retain literal names");
+    check(messages.names().sign("tower") == "钟楼" && codepoints.contains(U'钟') &&
+              codepoints.contains(U'罗'),
+          "world labels and resident names are in the atlas before rendering");
+    for (auto const *bad : {"{unknown}", "Hello }", "{target_name", ""}) {
+        std::ofstream{file}
+            << "greeting:\n  text: '" << bad
+            << "'\n  choices: {chat: ok}\nnews:\n  text: hello\n  choices: {goodbye: bye}\n";
+        rejects([&] { lc1::DialogPresentation invalid{catalog, root}; },
+                "invalid placeholders and empty text are rejected");
     }
-    else {
-        std::cout << "dialog Unicode glyph checks skipped: font is absent\n";
-    }
+    std::ofstream{file} << "greeting:\n  text: hello\n  choices: {wrong: ok}\nnews:\n  text: "
+                           "hello\n  choices: {goodbye: bye}\n";
+    rejects([&] { lc1::DialogPresentation invalid{catalog, root}; },
+            "choice IDs must match the script");
+    std::filesystem::remove_all(base);
 }
 
 void benchmark(std::filesystem::path const &path)
 {
-    auto continent =
-        lc1::Continent{{.origin = {-4096.0F, -4096.0F},
-                        .tile_size = 4096.0F,
-                        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
-                        .spawn = {0.0F, 0.0F, 0.0F},
-                        .patches = {},
-                        .blocks = {},
-                        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
-                        .locations = {},
-                        .roads = {},
-                        .height_samples = {}}};
+    auto continent = lc1::Continent{{
+        .origin = {-4096.0F, -4096.0F},
+        .tile_size = 4096.0F,
+        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
+        .spawn = {0.0F, 0.0F, 0.0F},
+        .patches = {},
+        .blocks = {},
+        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
+        .locations = {},
+        .roads = {},
+    }};
     lc1::Faction faction{1, "Faction"};
     lc1::DialogSystem system{path};
     lc1::Party party{1, faction.keyid()};
@@ -536,36 +650,22 @@ void benchmark(std::filesystem::path const &path)
               << seconds * 1000.0 / 120.0 << " ms/update\n";
 }
 
-} // namespace
+} // namespace tests
 
 int main(int argc, char **argv)
 {
-    try {
-        if (argc != 2 && argc != 3)
-            throw std::runtime_error("usage: lc1_dialog_tests <catalog> [--validate]");
-        auto const path = std::filesystem::path{argv[1]};
-        if (argc == 3) {
-            if (std::string_view{argv[2]} == "--benchmark") {
-                benchmark(path);
-                return EXIT_SUCCESS;
-            }
-            check(std::string_view{argv[2]} == "--validate", "unknown argument");
-            lc1::DialogCatalog catalog{path};
-        }
-        else {
-            rules_and_lifecycle(path);
-            npc_initiates_and_player_decides(path);
-            two_human_participants(path);
-            npc_policy_and_limits(path);
-            ambient_scheduling_and_patrol(path);
-            nearby_search_boundaries(path);
-            invalid_catalogs(path);
-        }
-        std::cout << "dialog tests passed\n";
-        return EXIT_SUCCESS;
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
+    if (argc < 2) {
+        std::cerr << "usage: lc1_dialog_tests <catalog> [--validate|--benchmark|--case NAME]\n";
         return EXIT_FAILURE;
     }
+    auto const path = std::filesystem::path{argv[1]};
+    if (argc == 3 && std::string_view{argv[2]} == "--validate")
+        return tests::run_case("runtime_dialog_data", [&] {
+            lc1::DialogCatalog catalog{path};
+            for (auto language : {lc1::Language::English, lc1::Language::SimplifiedChinese})
+                lc1::DialogPresentation{catalog, lc1::locale_path(language)};
+        });
+    if (argc == 3 && std::string_view{argv[2]} == "--benchmark")
+        return tests::run_case("benchmark", [&] { tests::benchmark(path); });
+    return tests::run(tests::cases, argc - 1, argv + 1, path);
 }

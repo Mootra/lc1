@@ -25,7 +25,7 @@ void check_location(lc1::Error const &error, std::source_location expected,
           "errors retain the caller's file");
     check(location.line() == expected.line() + offset, "errors retain the caller's exact line");
     check(std::string_view{location.function_name()} == expected.function_name(),
-          "errors retain the caller's function rather than fail's function");
+          "errors retain the caller's function rather than the constructor's function");
     auto const diagnostic = error.diagnostic();
     check(diagnostic.contains(error.what()) && diagnostic.contains(location.file_name()) &&
               diagnostic.contains(std::to_string(location.line())) &&
@@ -40,7 +40,7 @@ lc1::Error formatted_failure()
     auto expected = std::source_location{};
     try {
         expected = std::source_location::current();
-        lc1::fail("unknown {} {}", name, value);
+        throw lc1::Error("unknown {} {}", name, value);
     }
     catch (lc1::Error const &error) {
         check(std::string_view{error.what()} == "unknown character 42",
@@ -48,7 +48,7 @@ lc1::Error formatted_failure()
         check_location(error, expected, 1);
         return error;
     }
-    throw std::runtime_error("fail must throw lc1::Error");
+    throw std::runtime_error("throw must propagate lc1::Error");
 }
 
 void construction_and_context()
@@ -56,6 +56,12 @@ void construction_and_context()
     auto const expected = std::source_location::current();
     lc1::Error const direct{"direct failure"};
     check_location(direct, expected, 1);
+
+    std::string const message = "runtime {message}";
+    auto const runtime_expected = std::source_location::current();
+    lc1::Error const runtime{"{}", message};
+    check_location(runtime, runtime_expected, 1);
+    check(std::string_view{runtime.what()} == message, "runtime messages preserve literal braces");
 
     auto const original = formatted_failure();
     lc1::Error const contextual{std::format("loading save: {}", original.what()),

@@ -19,15 +19,17 @@
 | pass | 输入 | 输出 |
 |---|---|---|
 | Frame uniforms | `frame.inputs` | `frame.uniforms` |
+| Light clusters（超过 10 盏灯） | `frame.uniforms` | `light.clusters`，每个 frame slot 独立持有 mask buffer，compute 写入后通过 barrier 供阴影 compute 和 HDR fragment 读取 |
 | Skinned geometry | `frame.inputs` | `geometry.ready` |
-| Ray-query scene | `frame.inputs`、`geometry.ready` | `ray.scene` |
+| Material preparation | `frame.inputs` | `material.frame` |
+| Ray-query scene | `frame.inputs`、`geometry.ready`、`material.frame` | `ray.scene` |
 | Shadow frame preparation | `frame.inputs` | `shadow.frame`、`shadow.history` |
-| Shadow visibility | `frame.inputs`、`frame.uniforms`、`ray.scene`、`shadow.frame` | `shadow.raw_visibility`、`scene.surface` |
+| Shadow receivers | `frame.uniforms`、`geometry.ready`、`shadow.frame` | `shadow.receivers`、`scene.surface` |
+| Shadow visibility | `shadow.receivers`、`scene.surface`、`frame.uniforms`、`ray.scene`、`shadow.frame`，启用分簇时另读 `light.clusters` | `shadow.raw_visibility` 覆盖 `shadow.receivers` |
 | Temporal shadow resolve | `frame.inputs`、`shadow.raw_visibility`、`scene.surface`、`shadow.history`、`shadow.frame` | `shadow.temporal_visibility`、`shadow.temporal_surface` |
 | Spatial shadow filter | `shadow.temporal_visibility`、`scene.surface`、`frame.uniforms` | `shadow.filtered_visibility` 覆盖 `shadow.raw_visibility` |
-| Material preparation | `frame.inputs` | `material.frame` |
 | DDGI probes（启用 DDGI 时） | `frame.inputs`、`ray.scene`、`frame.uniforms`、`scene.surface`、`material.frame` | `ddgi.irradiance` |
-| HDR lighting（含世界文字与粒子） | `frame.inputs`、`frame.uniforms`、`shadow.filtered_visibility`、`material.frame`，启用 DDGI 时另读 `scene.surface` 和 `ddgi.irradiance` | `hdr.color`、`scene.depth` |
+| HDR lighting（含世界文字与粒子） | `frame.inputs`、`frame.uniforms`、`shadow.filtered_visibility`、`material.frame`，启用分簇时另读 `light.clusters`，水面可见时另读 `ray.scene`，启用 DDGI 时另读 `scene.surface` 和 `ddgi.irradiance` | `hdr.color`、`scene.depth` |
 | Cloud ray marching（可选） | `frame.inputs`、`scene.depth` | `cloud.result` |
 | Cloud composite（可选） | `hdr.color`、`scene.depth`、`cloud.result` | `hdr.cloud` |
 | Bloom（可选） | `hdr.color` 或 `hdr.cloud` | `bloom.color` |
@@ -43,15 +45,16 @@ Cloud composite 也读取它来识别天空像素。Renderer 在注册 Bloom 和
 关闭 Cloud 时，这张图就是 `hdr.color`。其他 pass 仍可声明读取 `scene.depth`。
 体积纹理与合成算法见[体积云](volumetric-clouds.md)。
 `frame.uniforms` 表示已经上传到当前 frame slot 的 camera（含 fog）、lights 和 object transforms。
-Ray-query scene 在 skinned BLAS 更新后准备当前 frame slot 的 TLAS（`ray.scene`）。Shadow visibility 和 DDGI 都声明读取它。
+Material preparation 为同一材质的 draw 分配同一个记录。Ray-query scene 等待材质索引和变形几何就绪，
+再准备当前帧槽的 TLAS（`ray.scene`）与按原始 draw ID 寻址的命中数据。Shadow visibility、DDGI 和带可见水面的 HDR lighting 分别声明读取它。
 Shadow frame preparation 准备 shadow attachments、history image 和本帧的 temporal UBO（`shadow.frame`）。
-Shadow visibility 在同一次 rasterization 中写出 raw visibility 和 `scene.surface`。
+Shadow receivers 一次 rasterization 写出接收表面信息和 `scene.surface`。Shadow visibility 通过 storage image 在 GENERAL layout 下原地写回，随后切回 shader-read-only 供 temporal resolve 采样。
 `scene.surface.xyz` 保存像素中心的 world position，`.w` 保存 24-bit packed normal，背景的 clear value 为 −1。
 零是有效的 normal 编码。DDGI resolve 用这张 image 判断 coverage，因此可以在 Spatial shadow filter 之前执行。
-HDR 对半分辨率 irradiance 做 upsampling 时也读取 `scene.surface`。关闭 DDGI 的帧在执行时使 probe history 失效。该帧没有 `ddgi.irradiance` producer，即使 frame slot 保留着早先分配的 image。
+HDR 对半分辨率 irradiance 做 upsampling 时也读取 `scene.surface`。关闭 DDGI 的帧释放该槽的探针中间图像，在执行时使 probe history 失效。该帧没有 `ddgi.irradiance` producer。
 
 光照 pass 保留线性 RGBA16F HDR、最多 4× MSAA 和 pass 内 resolve，之后才执行色调映射。
-世界文字和透明粒子在光照 pass 的同一个渲染实例末尾依次混合绘制：瞬态 MSAA 附件不保证跨实例内容，
+水面、世界文字和透明粒子在光照 pass 的同一个渲染实例末尾依次绘制：瞬态 MSAA 附件不保证跨实例内容，
 留在同一实例里既能复用场景深度做遮挡，也不需要第二次 resolve。详见[文字渲染](text-rendering.md)。
 粒子启用深度测试但不写深度，按相机深度从后向前排序；不进入 TLAS 和 DDGI。
 Bloom 在 resolve 后执行半分辨率高亮提取和两次分离模糊；帧槽图片在各阶段显式同步，色调映射读取最终结果。
@@ -76,9 +79,9 @@ Tone mapping 则会覆盖整个输出目标。单纯覆盖不会让 graph 保留
 上述声明用于安排录制顺序。各 pass 继续遵守该资源的 layout 和 barrier 约定，
 使用 transfer 做 readback 的 pass 要在返回前恢复后续使用的 layout。
 
-Shadow visibility、HDR lighting 和两个 Cloud pass 通过 `add_attachment_pass()` 注册供 fragment shader 采样的整张 attachment。
+Shadow receivers、HDR lighting 和两个 Cloud pass 通过 `add_attachment_pass()` 注册整张 attachment，后续 compute 和 fragment shader 均可采样。
 `compile()` 逐个检查 output。只要有一个 reader，recorder 就用 `eStore` 保留该 output。
-`execute()` 在 producer 之后为它录制一次从 attachment write 到 fragment sampled read 的 barrier，
+`execute()` 在 producer 之后为它录制一次从 attachment write 到 fragment 和 compute sampled read 的 barrier，
 所有 reader 共享 `SHADER_READ_ONLY_OPTIMAL`。没有 reader 的 output 使用 `eDontCare`，跳过这次 barrier。
 例如，只读 HDR color 的帧会丢弃 depth，即使同一个 pass 同时写入两张 image。
 当 readback 是唯一 reader 时，需要把它注册为 pass 来保留 output。它可以在回调中将 image 转到
@@ -101,7 +104,7 @@ Renderer 接收和返回的目标布局均为 `COLOR_ATTACHMENT_OPTIMAL`；UI pa
 `compile()` 返回 `std::expected<void, std::string>`，检查缺失输入、重复生产者、
 资源自身依赖、环、重复 pass 名、空名字及空回调。错误包含相关 pass／资源名。
 图变更或编译失败后，旧执行顺序立即失效；必须重新成功编译才能 `execute()`。
-失败不会留下可执行的部分顺序，应用和 Renderer 的录制入口通过 `lc1::fail()` 报告编译错误。
+失败不会留下可执行的部分顺序，应用和 Renderer 的录制入口通过 `throw lc1::Error(...)` 报告编译错误。
 
 成功加载另一个世界后，Application 会在新世界首帧前调用 `Renderer::reset_history()`。
 首帧会重新更新全部 DDGI probes，并从长度 1 开始积累 shadow history，即使相机和 receiver 都在原处。
@@ -149,7 +152,7 @@ Application 在世界图之前按需调用独立 Renderer 的 `record()`，将�
 ## Graphics settings
 
 `Application` owns the active and editable `GraphicsSettings`. Presets are complete records in
-`runtime/graphics-presets.yaml`; selecting one replaces the editable record. A modified record
+`runtime/client/graphics-presets.yaml`; selecting one replaces the editable record. A modified record
 is shown as Custom. The Graphics window appears with the Settings menu. Apply saves the record
 beside the configured UI settings file as `graphics-settings.yaml`, waits for outstanding GPU work,
 and passes it to `Renderer::apply_settings()`. Loading a world leaves the active settings intact.
@@ -177,8 +180,8 @@ Applying settings invalidates temporal histories; resizing a shared history reta
 all-submissions wait requirement. VSync changes recreate the swapchain on the next loop iteration.
 VSync off uses the existing Mailbox/FIFO fallback policy; FPS limit zero disables the CPU limiter.
 
-The render graph registers `Ray-query scene` only when shadows or scene DDGI need it. Dynamic
-vertex uploads still run for rasterization, but their BLAS builds/updates are skipped without ray
+The render graph registers `Ray-query scene` when shadows, scene DDGI or visible water need it. Water reflection and refraction use the TLAS even with shadows and DDGI disabled. Dynamic
+vertex deformation compute dispatches still run for rasterization, but their BLAS builds/updates are skipped without ray
 consumers. Static BLASes are built lazily when a ray scene first references them. Existing BLAS/TLAS
 allocations may remain cached when disabled. A later enable uses the current deformation and updates
 TLAS before the first query. Mesh ownership and GPU completion constraints remain unchanged.
@@ -189,7 +192,9 @@ With both disabled, surface generation is skipped too. HDR uses full visibility 
 shadow descriptor. With spatial filtering disabled, HDR reads the current temporal result directly.
 `HDR lighting` explicitly depends on `geometry.ready` even when no ray-query pass exists.
 
-`lc1_graphics_settings_tests` covers preset loading, custom-setting round trips and input errors.
+The `graphics_settings` suite checks invalid input in `invalid_settings` and uses a temporary
+file in `settings_round_trip`. Only `graphics_presets` reads the shipped preset file. It checks
+the native-resolution default and verifies that a saved High preset takes precedence.
 `lc1_shadow_path_tests` covers independent DDGI, shadow disable/enable after deformation, resolution
 and MSAA changes, and exact pixels after restoring the original settings. Run these GPU checks with
 validation enabled. Performance runs disable validation separately and use identical save/view/output

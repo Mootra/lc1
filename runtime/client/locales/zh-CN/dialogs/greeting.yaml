@@ -1,0 +1,9 @@
+greeting:
+  text: 你好，{talker_name}。什么风把你吹来了？
+  choices:
+    chat: 这儿最近怎么样？
+    goodbye: 再见。
+news:
+  text: 今天挺太平的。一路顺风。
+  choices:
+    goodbye: 你也保重。

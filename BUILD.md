@@ -48,7 +48,7 @@ have a `default` profile:
 conan profile detect
 ```
 
-Active files under `runtime/assets/` and documentation images are versioned with Git LFS. Install
+Active files under `runtime/client/assets/` and documentation images are versioned with Git LFS. Install
 Git LFS before cloning, then initialize it and download resources in an existing checkout:
 
 ```sh
@@ -61,9 +61,7 @@ A checkout made with LFS smudging disabled contains text pointers instead of usa
 resources; run `git lfs pull` before building or running the game. See
 [resource versioning](docs/resources.md#资源版本管理git-lfs) for the tracking policy.
 Runtime resources are grouped under `models/`, `textures/`, and `fonts/`.
-Unreferenced local resources live under `runtime/assets/unused/`, which is ignored
-by Git and excluded from build output. Builds recreate only the generated assets
-directory so removed resources cannot remain as stale copies.
+Unreferenced local resources live under `runtime/client/assets/unused/`, which Git ignores.
 The prepared Rumble variant and atlas are included. After changing `models/rumble/source.glb`,
 run `python scripts/prepare-rumble.py` and commit the updated generated assets together.
 
@@ -103,8 +101,10 @@ suit your machine.
    an existing `conan.lock` changes. CMake automatically reconfigures when its inputs
    change; unchanged builds do not explicitly rerun configuration. CMake compiles `lc1_engine`, `lc1_game`, and the `lc1`
    executable, and invokes Slang to generate SPIR-V.
-4. The build also copies assets and dialogue files and installs save templates
-   only when the destination slot directory does not exist. Existing slots preserve all saved files.
+4. CMake configuration links the entire build-tree `runtime/` to the checkout's
+   `runtime/`. Builds from the same checkout share assets, configuration, saves, and
+   user settings. CMake moves any existing build-tree runtime directory to
+   `<build-dir>.runtime-backup` so old saves can be recovered.
 
 [conanfile.py](conanfile.py) manages the main dependencies, including Vulkan-Headers,
 GLFW, GLM, ImGui, model/texture loading, fonts, audio, and YAML support. CMake
@@ -117,10 +117,7 @@ Each target platform and build type has a separate directory, for example:
 build/linux-x86_64/Debug/
 ├── generators/          # Conan toolchain, presets, conanrun.sh, etc.
 ├── shaders/             # Generated shader interfaces and .spv files
-├── runtime/
-│   ├── assets/          # External assets copied from the source tree
-│   ├── dialogs/         # Dialogue data
-│   └── saves/           # Saved games, initialized from templates
+├── runtime -> <checkout>/runtime  # Shared checkout runtime
 ├── compile_commands.json
 └── lc1
 ```
@@ -165,9 +162,9 @@ cd build/linux-x86_64/Debug
 
 ### Startup configuration
 
-Edit [runtime/config.yaml](runtime/config.yaml) to change startup settings. CMake copies
-it to the build tree. Use `make run ARGS='--config-file /absolute/path/custom.yaml'`
-to select a complete alternate file. `make run-gdb` accepts the same argument.
+Edit [runtime/client/config.yaml](runtime/client/config.yaml) to change startup settings for build trees
+linked to this checkout. Use `make run ARGS='--config-file /absolute/path/custom.yaml'`
+to select a different Client configuration. The local Server still reads [runtime/server/config.yaml](runtime/server/config.yaml). `make run-gdb` accepts the same argument.
 Relative paths, including the config file path, resolve from the process working
 directory. `make run` uses the build directory, including for Release.
 
@@ -175,8 +172,9 @@ directory. `make run` uses the build directory, including for Release.
   Set `true` or `false` to override. Conan's `with_validation_layers` controls layer installation.
 - `local_player` selects the [local player binding](docs/players.md). `device_filter`
   matches a substring of the GPU name. An empty string allows all usable devices.
-- `game_config` sets the asset root, dialogue root, [save root and initial slot name](docs/save-data.md),
-  and UI settings file.
+- `game_config` sets the asset root, [presentation root](runtime/client/presentation) (`presentation_root`) and UI settings file.
+- Server configuration selects the dialogue root, [save root and initial slot](docs/save-data.md).
+  [simulation.yaml](runtime/server/simulation.yaml) controls scheduling and [gameplay.yaml](runtime/server/gameplay.yaml) defines world rules.
 
 `--device SUBSTRING` filters GPUs by device name. Pass options through `make run`
 or `make run-gdb` with `ARGS`, for example `make run ARGS='--device Radeon --player-id 1'`.
@@ -184,7 +182,7 @@ or `make run-gdb` with `ARGS`, for example `make run ARGS='--device Radeon --pla
 ### Graphics quality
 
 Open Settings from the main menu (Esc during play), then use the Graphics window. Select a preset
-or adjust individual values and choose Apply & save. Presets live in `runtime/graphics-presets.yaml`;
+or adjust individual values and choose Apply & save. Presets live in `runtime/client/graphics-presets.yaml`;
 user graphics settings are stored next to `game_config.ui_settings_file` as `graphics-settings.yaml`.
 High preserves the previous rendering budgets. Low disables ray-query shadows, DDGI, clouds and
 Bloom, uses 1x MSAA and 75% render scale. Output/UI resolution stays unchanged. See
@@ -210,7 +208,7 @@ make run PLATFORM=windows-x86_64 BUILD_TYPE=Release
 
 Make uses a separate `build/wine-prefix` instead of your personal `~/.wine`.
 The MinGW profile omits validation layers by default. For Wine Debug without layers,
-copy `runtime/config.yaml` to a separate file and set `enable_validation: false`.
+copy `runtime/client/config.yaml` to a separate file and set `enable_validation: false`.
 
 ```sh
 make run PLATFORM=windows-x86_64 ARGS='--config-file Z:/absolute/path/wine.yaml'
@@ -242,28 +240,61 @@ lc1.exe
 
 ## Runtime logs
 
-The application defaults to Info. Log lines include a timestamp, level and thread ID.
-Set `SPDLOG_LEVEL=debug` for save records, AI/controller bindings, model loading and combat details:
+Configure logging in `runtime/client/config.yaml` (or the complete file selected by
+`--config-file`). Changes take effect after restart:
 
-```sh
-cd build/linux-x86_64/Debug
-. ./generators/conanrun.sh
-SPDLOG_LEVEL=debug ./lc1 > lc1-debug.log 2>&1
+```yaml
+logging:
+  level: info
+  file: ""
+  performance: false
 ```
 
-Use `SPDLOG_LEVEL=info` for normal operation. Trace includes per-draw diagnostics and can be very noisy.
-Logs go to the console; shell redirection above retains a file. Runtime log ownership and event levels
-are described in [Code layout](docs/code-layout.md#runtime-logging).
+`level` accepts `trace`, `debug`, `info`, `warn`, `error`, `critical`, or `off`.
+It controls both console and file output. `SPDLOG_LEVEL` is no longer read.
+The default disables file output and performance diagnostics. To collect a
+performance reproduction, set `level: debug`, `file: logs/lc1.log`, and
+`performance: true`. A debug level alone does not enable performance collection.
+
+A nonempty file path enables append-only file output alongside the console.
+Relative paths resolve from the process working directory (the build directory
+with `make run`). Files rotate at 10 MiB with three backup files. Logs flush once
+per second and immediately for warnings or higher levels. Startup configuration
+errors before logging is configured are printed only to the console.
+
+Detailed GPU/pass timings and frame `PROBE` summaries use Debug and require
+`performance: true`; slow fence warnings remain Warn regardless of that switch.
+Trace includes per-draw diagnostics and can be very noisy. Timestamp, level and
+thread ID appear on every log line. See [Runtime logging](docs/code-layout.md#runtime-logging)
+for event ownership and [Frame timing diagnostics](docs/vulkan-minimal.md#frame-timing-diagnostics)
+for interpreting timings.
 
 ## Tests and optional configuration
 
-`BUILD_TESTING` is enabled by default, so ordinary builds include CPU test
-executables. After building on Linux, run:
+`BUILD_TESTING` defaults to `OFF`. After installing dependencies, enable the test
+targets and run the CPU suite on Linux with:
 
 ```sh
+cmake --preset linux-x86_64-debug -DBUILD_TESTING=ON
+cmake --build --preset linux-x86_64-debug -j 8
 . ./build/linux-x86_64/Debug/generators/conanrun.sh
 ctest --test-dir build/linux-x86_64/Debug --output-on-failure --no-tests=error
 ```
+
+Use `-L '^unit$'`, `-L '^integration$'` or `-L '^runtime$'` to select a test
+category. Runtime checks load the game's scripts, saves or assets. Select a
+suite by label or a single case by its full name.
+
+```sh
+ctest --test-dir build/linux-x86_64/Debug -L '^game_world$' --output-on-failure --no-tests=error
+ctest --test-dir build/linux-x86_64/Debug -R '^character[.]blacksmith_forging$' --output-on-failure --no-tests=error
+```
+
+For suites declared with `lc1_add_suite` in [tests/CMakeLists.txt](tests/CMakeLists.txt),
+list the function once under `UNIT`, `INTEGRATION` or `RUNTIME`. CMake generates
+the executable's case table and registers each case with CTest. The executable
+runs the suite by default. Append `--case NAME` after any fixture path to run
+one case, for example `./lc1_character_tests --case blacksmith_forging`.
 
 CTest covers world data, input, collision, characters, view controls, saves, and
 other CPU tests, along with shader interface checks. It does not create a window
@@ -278,7 +309,14 @@ cd build/linux-x86_64/Debug
 
 `./lc1_pbr_tests --inventory` checks every catalog item for visible 3D geometry and transparent background, then renders
 the character/item preview through the real ImGui Vulkan backend
-and writes `artifacts/inventory.ppm` for layout review. It requires the normal validation-enabled GPU environment.
+and writes English and Simplified Chinese captures under `artifacts/` for layout review
+(`inventory.ppm`, `inventory-zh-CN.ppm`, `hud.ppm`, `hud-zh-CN.ppm`). It requires the normal validation-enabled GPU environment.
+
+`./lc1_pbr_tests --materials` checks material mutation, texture sampling and normal maps at 1x and 4x MSAA.
+
+`./lc1_pbr_tests --trees` checks axe rendering and captures oak cut stages, felling and dragging in `artifacts/tree-stage-*.ppm`.
+
+`./lc1_pbr_tests --horizon` captures the village, distant city and forest at 1200 × 800 under `artifacts/horizon-*.ppm`. It reports median GPU time over nine captures after four warm-up frames per view and checks that a distant skyline follows collapse and restoration without moving the camera.
 
 Other explicit GPU targets are `lc1_temporal_shadow_tests`, `lc1_shadow_path_tests`,
 `lc1_descriptor_heap_tests`, and `lc1_descriptor_heap_bulk_tests`. See the
@@ -286,24 +324,22 @@ Other explicit GPU targets are `lc1_temporal_shadow_tests`, `lc1_shadow_path_tes
 GPU checks require a suitable runtime environment and clean validation output.
 Successful compilation and CPU tests do not replace GPU execution.
 
-### Offscreen frame benchmark
-
-Build the optional `lc1_frame_benchmark` target with tests enabled in a Release build.
-It uses the shipped save staged under `test-data/saves/01`, a fixed simulation step and two
-frame slots. Run from the build output directory with the same runtime environment as the GPU tests.
-A display and a GPU with timestamp queries are required.
+For a fixed-step offscreen comparison, install Release dependencies and use
+the same clean `runtime/server/saves/01`, assets, driver and preset on both revisions.
+The runtime link points into the checkout. The benchmark reads the save without writing it.
 
 ```sh
-LC1_VALIDATION=1 ./lc1_frame_benchmark --view player --warmup 5 --frames 10
-./lc1_frame_benchmark --preset "Native Performance" --view player \
-    --width 1920 --height 1080 --warmup 60 --frames 300 --capture player.ppm
+cmake --preset linux-x86_64-release -DBUILD_TESTING=ON
+cmake --build --preset linux-x86_64-release --target lc1_frame_benchmark
+cd build/linux-x86_64/Release
+. ./generators/conanrun.sh
+./lc1_frame_benchmark --view player --preset "Native Performance" --width 1920 --height 1080 --warmup 60 --frames 300 --capture native.ppm
 ```
 
-Keep the preset, view, resolution, save and frame counts identical across revisions.
-Run validation separately from timings. Throughput includes simulation and excludes
-swapchain presentation. The VMA report separates live allocations from reserved blocks.
-Check the final image as well as the numbers. Use `./lc1_pbr_tests --torch` and
-`./lc1_pbr_tests --village` to exercise full-world rendering with validation.
+Repeat with `--preset High` and a different capture path. Terrain streams asynchronously,
+so allow enough warm-up frames and repeat measurements. Throughput includes simulation
+and queue drain, excluding presentation. VMA figures describe live allocations.
+Set `LC1_VALIDATION=1` for a separate validation run and unset it for timings.
 
 After installing dependencies, configure CMake to disable test builds or enable
 AddressSanitizer:
@@ -327,20 +363,48 @@ explicitly to restore the previous behavior.
 - **Debug cannot find validation layers:** confirm that the Conan runtime
   environment was loaded from the build directory, then check that the layer
   dependency was installed.
-- **Missing assets or a failed directory copy:** check that `runtime/assets/`
-  exists and contains the required files. `game_config.asset_root` affects runtime loading;
-  the build still copies that directory from the source tree.
+- **Missing assets:** check that the build tree's `runtime` symlink resolves
+  and that the checkout contains the required files. `game_config.asset_root`
+  selects the asset path at runtime.
+- **Symlink creation fails on Windows:** configure from a terminal with permission
+  to create symlinks.
 - **Duplicate presets or missing preset includes:** inspect the generated
   `CMakeUserPresets.json`. After changing preset generation, rerun Conan installation
   for every included platform and build type.
 - **Cleaning:** `make clean` deletes all of `build/`, including every platform's
-  output, the Wine prefix, and saved progress in build trees. Back up saves you want
-  to keep before cleaning. The Conan package cache is unaffected.
+  output and the Wine prefix. Active saves live in the checkout's `runtime/server/saves/`.
 
 See the [CI documentation](docs/ci.md) (Chinese) for platform coverage, dependency
 installation policies, and validation scope; consult the
 [workflow](.github/workflows/ci.yml) for the actual commands. CI builds and CPU tests
 do not include launching the game or validating GPU rendering.
+
+## CMake conventions
+
+See the [CMake conventions](docs/develop/cmake-conventions.md) for the shared
+rules. Toolchain checks and compiler options are in
+[cmake/CompilerOptions.cmake](cmake/CompilerOptions.cmake).
+
+- The root [CMakeLists.txt](CMakeLists.txt) adds the
+  [library](liblc1/CMakeLists.txt) and [application](lc1/CMakeLists.txt)
+  directories and configures the runtime link. List sources explicitly on
+  their owning target.
+  Shader generation lives in [shaders/](shaders/), and third-party integration
+  lives in [third-party/](third-party/).
+- Link dependencies through CMake targets supplied by `find_package` or
+  `FetchContent`. Declare includes, definitions, and flags with `target_*` commands.
+  Use `PRIVATE` for implementation requirements, `PUBLIC` for requirements shared
+  with consumers, and `INTERFACE` for consumer-only requirements. Directory-wide
+  settings cover shared toolchain requirements such as UTF-8, large COFF objects,
+  and ASan instrumentation.
+- Declare generated files as custom command outputs and connect their producers
+  to the targets that consume them. A named executable build prepares its own
+  generated inputs, including shaders.
+- The root adds [tests/](tests/CMakeLists.txt) with `add_subdirectory(tests)`
+  under `BUILD_TESTING`. Test executables go next to the application by default.
+  Register CPU tests with `add_test` and give them the application build directory
+  or their fixture directory as `WORKING_DIRECTORY`. GPU integration executables
+  are explicit build targets with `EXCLUDE_FROM_ALL`.
 
 ## Dependency maintenance constraints
 

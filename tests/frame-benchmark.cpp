@@ -1,7 +1,6 @@
-// Deterministic offscreen frame benchmark: the shipped save, a fixed timestep, two frame slots
-// and no swapchain, so results do not depend on the compositor or on input. Every run of one
-// view renders the same frames; captures from two revisions are directly comparable.
-#include "../app/graphics-settings.hpp"
+// Fixed-step offscreen benchmark using the checkout's server save and two fenced slots.
+// Terrain streaming is asynchronous. Allow the scene to settle before measuring.
+#include "../lc1/graphics-settings.hpp"
 #include "lc1/game/player/player-view.hpp"
 #include "lc1/game/session/save.hpp"
 #include "lc1/game/world/game-world.hpp"
@@ -55,7 +54,7 @@ Options read_options(std::span<char *const> arguments)
         unsigned value = 0;
         auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         if (error != std::errc{} || end != text.data() + text.size() || value == 0)
-            lc1::fail("expected a positive integer, got {}", text);
+            throw lc1::Error("expected a positive integer, got {}", text);
         return value;
     };
     for (std::size_t i = 1; i + 1 < arguments.size(); i += 2) {
@@ -76,12 +75,12 @@ Options read_options(std::span<char *const> arguments)
         else if (name == "--frames")
             options.frames = number(value);
         else
-            lc1::fail("unknown option {}", name);
+            throw lc1::Error("unknown option {}", name);
     }
     if (arguments.size() % 2 == 0)
-        lc1::fail("usage: lc1_frame_benchmark [--preset NAME] [--view "
-                  "player|first-person|street|overview|away|pan] "
-                  "[--width N] [--height N] [--warmup N] [--frames N] [--capture FILE.ppm]");
+        throw lc1::Error("usage: lc1_frame_benchmark [--preset NAME] [--view "
+                         "player|first-person|street|overview|away|pan] "
+                         "[--width N] [--height N] [--warmup N] [--frames N] [--capture FILE.ppm]");
     return options;
 }
 
@@ -106,7 +105,7 @@ struct Series {
 
 void run(Options const &options)
 {
-    auto const presets = lc1::app::read_graphics_presets("runtime/graphics-presets.yaml");
+    auto const presets = lc1::app::read_graphics_presets("runtime/client/graphics-presets.yaml");
     auto const settings = presets.at(options.preset);
     bool const validate = std::getenv("LC1_VALIDATION") != nullptr;
 
@@ -127,7 +126,7 @@ void run(Options const &options)
     auto const valid_bits =
         device.raii_physical().getQueueFamilyProperties()[device.queue_family()].timestampValidBits;
     if (!valid_bits)
-        lc1::fail("benchmark requires GPU timestamps on the rendering queue");
+        throw lc1::Error("benchmark requires GPU timestamps on the rendering queue");
     auto const timestamp_mask = ~std::uint64_t{0} >> (64 - valid_bits);
     auto const memory = [&](std::string_view stage) {
         auto const heaps = device.allocator().getHeapBudgets();
@@ -144,11 +143,13 @@ void run(Options const &options)
     };
 
     auto const load_started = Clock::now();
-    lc1::GameWorld world{lc1::Save{"test-data/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"runtime/server/saves/01"},
+                         "runtime/server/dialogs/catalog.yaml", "runtime/server"};
     auto const world_loaded = Clock::now();
     auto snapshot = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,
-                                        "runtime/assets",
+                                        "runtime/client/assets",
+                                        "runtime/client/presentation",
                                         world.continent(),
                                         snapshot,
                                         {.exposure = 2, .encoding = lc1::OutputEncoding::Srgb},
@@ -181,7 +182,6 @@ void run(Options const &options)
         fixed_camera.look_at({-2, 2, 133});
     }
     else if (options.view == "away") {
-        // Same scene with every character behind the camera.
         fixed_camera.set_position({0, 3, 5});
         fixed_camera.look_at({0, 2, -35});
     }
@@ -190,7 +190,7 @@ void run(Options const &options)
     else if (options.view == "pan")
         fixed_camera.set_position({1, 4, 80});
     else if (options.view != "player") {
-        lc1::fail("unknown view {}", options.view);
+        throw lc1::Error("unknown view {}", options.view);
     }
 
     struct Slot {
@@ -235,12 +235,12 @@ void run(Options const &options)
             return;
         if (device.raii().waitForFences(*slot.fence, vk::True, 10'000'000'000ULL) !=
             vk::Result::eSuccess)
-            lc1::fail("benchmark frame did not complete");
+            throw lc1::Error("benchmark frame did not complete");
         device.raii().resetFences(*slot.fence);
         std::array<std::uint64_t, 2> times{};
         if (slot.timestamps.getResults(0, 2, sizeof(times), times.data(), sizeof(std::uint64_t),
                                        vk::QueryResultFlagBits::e64) != vk::Result::eSuccess)
-            lc1::fail("benchmark timestamps are unavailable");
+            throw lc1::Error("benchmark timestamps are unavailable");
         if (slot.measured)
             gpu_series.samples.push_back(
                 static_cast<double>((times[1] - times[0]) & timestamp_mask) * period / 1e6);
@@ -267,11 +267,10 @@ void run(Options const &options)
         finish(slot);
         auto const cpu_started = Clock::now();
         snapshot = lc1::interpolate_world(previous, current, 0.5F);
-        presentation.update(step, {.first_person = player_view.first_person()});
-        player_view.update_camera(step, snapshot.player(lc1::PlayerId{1}).pose,
-                                  player_view.first_person()
-                                      ? std::optional{presentation.observer_eye_transform()}
-                                      : std::nullopt);
+        auto const &pose = snapshot.player(lc1::PlayerId{1}).pose;
+        if (!player_view.first_person())
+            player_view.update_camera(step, pose, {}, snapshot.trees, snapshot.ore_nodes,
+                                      &snapshot.terrain);
         if (options.view == "pan") {
             auto const angle = static_cast<float>(index) * step;
             fixed_camera.look_at(fixed_camera.position() +
@@ -280,6 +279,13 @@ void run(Options const &options)
         auto const &camera = options.view == "player" || player_view.first_person()
                                  ? player_view.camera()
                                  : fixed_camera;
+        presentation.update(
+            step, {.first_person = player_view.first_person(),
+                   .map_focus = options.view == "player" ? player_view.map_focus() : std::nullopt,
+                   .camera_position =
+                       player_view.first_person() ? pose.eye_position() : camera.position()});
+        if (player_view.first_person())
+            player_view.update_camera(step, pose, presentation.observer_eye_transform());
         presentation.update_listener(camera);
         auto const update_finished = Clock::now();
         slot.commands.reset();
@@ -295,7 +301,7 @@ void run(Options const &options)
         renderer.record(slot.commands, slot.resources, {&slot.output.view(), options.extent},
                         presentation.scene(), camera, presentation.output(),
                         {.font = &presentation.font(),
-                         .world = presentation.world_labels(camera),
+                         .world = presentation.world_labels(camera, lc1::Language::English),
                          .screen = {}});
         commands.writeTimestamp2(vk::PipelineStageFlagBits2::eBottomOfPipe, *slot.timestamps, 1);
         slot.commands.end();
@@ -323,7 +329,7 @@ void run(Options const &options)
                  options.extent.width, options.extent.height, options.frames);
     for (auto &entry : series) {
         if (entry.samples.size() != options.frames)
-            lc1::fail("missing samples for {}", entry.name);
+            throw lc1::Error("missing samples for {}", entry.name);
         entry.print();
     }
 
@@ -357,7 +363,7 @@ void run(Options const &options)
         file << "P6\n" << options.extent.width << ' ' << options.extent.height << "\n255\n";
         file.write(rgb.data(), static_cast<std::streamsize>(rgb.size()));
         if (!file)
-            lc1::fail("cannot write {}", options.capture);
+            throw lc1::Error("cannot write {}", options.capture);
     }
     device.wait_idle();
 }

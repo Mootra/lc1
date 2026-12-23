@@ -1,0 +1,34 @@
+material:
+  metallic: 0
+  roughness: 1
+  base_color_texture: textures/buildings/albedo.jpg
+  metallic_roughness_texture: textures/buildings/arm.jpg
+  normal_texture: textures/buildings/normal.jpg
+models:
+  gatehouse: models/buildings/village/gatehouse.glb
+  keep_tower: models/buildings/village/keep_tower.glb
+  shop_end: models/buildings/village/shop_end.glb
+  shop: models/buildings/village/shop.glb
+  town_end: models/buildings/village/town_end.glb
+  gabled_home: models/buildings/village/gabled_home.glb
+  town: models/buildings/village/town.glb
+  merchant: models/buildings/village/merchant.glb
+  guildhall: models/buildings/village/guildhall.glb
+  market: models/buildings/village/market.glb
+  cottage_end: models/buildings/village/cottage_end.glb
+  inn: models/buildings/village/inn.glb
+  cottage: models/buildings/village/cottage.glb
+  smithy: models/buildings/village/smithy.glb
+  well: models/buildings/village/well.glb
+  belfry: models/buildings/village/belfry.glb
+  tent: models/buildings/village/tent.glb
+  woodcutter: models/buildings/village/woodcutter.glb
+  warehouse: models/buildings/village/warehouse.glb
+  harbour: models/buildings/village/harbour.glb
+  homestead: models/buildings/village/homestead.glb
+  canopy: models/buildings/village/canopy.glb
+  workshop: models/buildings/village/workshop.glb
+  watchtower: models/buildings/village/watchtower.glb
+  pavilion: models/buildings/village/pavilion.glb
+  mill: models/buildings/village/mill.glb
+  waterwheel: models/buildings/village/waterwheel.glb

@@ -49,7 +49,7 @@ Record value(std::uint32_t record, std::uint32_t buffer, std::uint32_t epoch)
 std::uint32_t shader_index(std::size_t index)
 {
     if (index > std::numeric_limits<std::uint32_t>::max())
-        lc1::fail("heap index cannot be represented in shader uint");
+        throw lc1::Error("heap index cannot be represented in shader uint");
     return static_cast<std::uint32_t>(index);
 }
 
@@ -83,7 +83,8 @@ lc1::Device make_device(lc1::Instance const &instance)
             }
         }
     }
-    lc1::fail("bulk heap test requires a non-CPU Vulkan 1.4 device with descriptor heap support");
+    throw lc1::Error(
+        "bulk heap test requires a non-CPU Vulkan 1.4 device with descriptor heap support");
 }
 
 // Each call finishes GPU use before returning, including before an assertion fails.
@@ -128,7 +129,7 @@ void verify_pixels(lc1::Device const &device, lc1::GraphicsShaders const &shader
         vk::RenderingInfo{.renderArea = {.extent = extent}, .layerCount = 1}.setColorAttachments(
             color));
     shaders.bind_to_command_buffer(command_buffer);
-    lc1::set_graphics_state(commands);
+    lc1::set_graphics_state(commands, {});
     commands.setViewportWithCount(vk::Viewport{.width = static_cast<float>(extent.width),
                                                .height = static_cast<float>(extent.height),
                                                .maxDepth = 1});
@@ -158,7 +159,7 @@ void verify_pixels(lc1::Device const &device, lc1::GraphicsShaders const &shader
     device.raii_queue().submit2(vk::SubmitInfo2{}.setCommandBufferInfos(command_info), *fence);
     if (device.raii().waitForFences(*fence, vk::True, std::numeric_limits<std::uint64_t>::max()) !=
         vk::Result::eSuccess)
-        lc1::fail("bulk heap test fence wait failed");
+        throw lc1::Error("bulk heap test fence wait failed");
     readback.getAllocation().copyToMemory(0, pixels.data(), pixels.size() * sizeof(Record));
     for (std::uint32_t y = 0; y < extent.height; ++y)
         for (std::uint32_t x = 0; x < extent.width; ++x) {
@@ -166,8 +167,8 @@ void verify_pixels(lc1::Device const &device, lc1::GraphicsShaders const &shader
             auto const &actual = pixels[static_cast<std::size_t>(y) * extent.width + x];
             for (std::size_t c = 0; c < want.size(); ++c)
                 if (want[c] != actual[c])
-                    lc1::fail("{}: pixel ({}, {}) channel {} expected {}, got {}", label, x, y, c,
-                              want[c], actual[c]);
+                    throw lc1::Error("{}: pixel ({}, {}) channel {} expected {}, got {}", label, x,
+                                     y, c, want[c], actual[c]);
         }
     std::cout << "PASS: " << label << ", checked " << pixels.size() << " uint4 records\n";
 }
@@ -176,13 +177,13 @@ void test_uniform(lc1::Device const &device)
 {
     constexpr vk::DeviceSize uniform_bytes = row_width * sizeof(Record);
     if (device.raii_physical().getProperties().limits.maxUniformBufferRange < uniform_bytes)
-        lc1::fail("test requires a 16 KiB uniform buffer range");
+        throw lc1::Error("test requires a 16 KiB uniform buffer range");
     lc1::GraphicsShaders shaders{device, "shaders/descriptor-heap-bulk-test.spv", "vertMain",
                                  "uniformMain"};
     std::vector<lc1::GpuBuffer> buffers;
     buffers.reserve(buffer_count);
     // Nonzero image capacity exercises the buffer partition's offset as well.
-    lc1::DescriptorHeap heap{device, 0, 7, buffer_count};
+    lc1::DescriptorHeap heap{device, 0, 7, buffer_count, 0};
     std::vector<std::uint32_t> indices;
     for (std::uint32_t i = 0; i < buffer_count; ++i) {
         buffers.emplace_back(device, uniform_bytes,
@@ -199,7 +200,7 @@ void test_uniform(lc1::Device const &device)
         rejected = true;
     }
     if (!rejected)
-        lc1::fail("production allocator accepted buffer 1025 beyond capacity 1024");
+        throw lc1::Error("production allocator accepted buffer 1025 beyond capacity 1024");
     std::cout << "Production UBO path: 1024 x 16 KiB = 16 MiB; heap indices " << indices.front()
               << " through " << indices.back() << "; overflow rejected\n";
     std::array<Record, row_width> records;
@@ -243,22 +244,22 @@ void test_storage(lc1::Device const &device)
     auto const &heap_properties = properties.get<vk::PhysicalDeviceDescriptorHeapPropertiesEXT>();
     auto const &limits = properties.get<vk::PhysicalDeviceProperties2>().properties.limits;
     if (bulk_bytes > limits.maxStorageBufferRange)
-        lc1::fail("test requires a 16 MiB storage buffer range");
+        throw lc1::Error("test requires a 16 MiB storage buffer range");
     auto const prefix = std::lcm(limits.minStorageBufferOffsetAlignment, vk::DeviceSize{16});
     if ((bulk_bytes / 2) % prefix != 0)
-        lc1::fail("half-buffer view does not meet the device storage alignment");
+        throw lc1::Error("half-buffer view does not meet the device storage alignment");
     lc1::GpuBuffer input{device, bulk_bytes + prefix,
                          vk::BufferUsageFlagBits2::eStorageBuffer |
                              vk::BufferUsageFlagBits2::eShaderDeviceAddress,
                          host_write};
     auto const stride = heap_properties.bufferDescriptorSize;
     if (!stride)
-        lc1::fail("zero buffer descriptor size");
+        throw lc1::Error("zero buffer descriptor size");
     auto const first_slot = (heap_properties.minResourceHeapReservedRange + stride - 1) / stride;
     auto const heap_bytes =
         std::max(heap_properties.resourceHeapAlignment, (first_slot + 2) * stride);
     if (heap_bytes > heap_properties.maxResourceHeapSize)
-        lc1::fail("native storage fixture exceeds resource heap limit");
+        throw lc1::Error("native storage fixture exceeds resource heap limit");
     lc1::GpuBuffer resource_heap{device, heap_bytes, heap_usage,
                                  host_write | vma::AllocationCreateFlagBits::eMapped,
                                  heap_properties.resourceHeapAlignment};
@@ -292,7 +293,7 @@ void test_storage(lc1::Device const &device)
              .reservedRangeSize = heap_properties.minSamplerHeapReservedRange});
     };
     if (sizeof(PushData) > heap_properties.maxPushDataSize)
-        lc1::fail("test push data exceeds device limit");
+        throw lc1::Error("test push data exceeds device limit");
     std::cout << "Native storage reference path: 16 MiB full view and 8 MiB suffix view; prefix="
               << prefix << " bytes; production storage allocation remains unsupported\n";
     auto const prefix_records = static_cast<std::size_t>(prefix / sizeof(Record));
@@ -328,7 +329,7 @@ int main(int argc, char **argv)
         std::cout << std::unitbuf;
         std::string_view const mode = argc == 2 ? argv[1] : "all";
         if (argc > 2 || (mode != "all" && mode != "uniform" && mode != "storage"))
-            lc1::fail("usage: lc1_descriptor_heap_bulk_tests [all|uniform|storage]");
+            throw lc1::Error("usage: lc1_descriptor_heap_bulk_tests [all|uniform|storage]");
         lc1::VulkanLoader loader;
         lc1::Instance instance{
             loader, {vk::EXTDebugUtilsExtensionName}, {"VK_LAYER_KHRONOS_validation"}};

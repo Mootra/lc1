@@ -2,6 +2,7 @@
 #include "lc1/game/character/character-model.hpp"
 #include "lc1/game/party/party.hpp"
 #include "lc1/game/physics/world-collision.hpp"
+#include "support/check.hpp"
 
 #include <array>
 #include <cmath>
@@ -10,13 +11,7 @@
 #include <stdexcept>
 #include <type_traits>
 
-namespace {
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
-
+namespace tests {
 template <typename F> void rejects(F &&action)
 {
     try {
@@ -30,15 +25,16 @@ template <typename F> void rejects(F &&action)
 
 lc1::ContinentData terrain(std::vector<lc1::ContinentBlock> blocks)
 {
-    return {.origin = {-16, -16},
-            .tile_size = 16,
-            .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
-            .spawn = {0, 0, 0},
-            .patches = {},
-            .blocks = std::move(blocks),
-            .locations = {},
-            .roads = {},
-            .height_samples = {}};
+    return {
+        .origin = {-16, -16},
+        .tile_size = 16,
+        .tiles = std::vector(2, std::vector<lc1::TileData>(2)),
+        .spawn = {0, 0, 0},
+        .patches = {},
+        .blocks = std::move(blocks),
+        .locations = {},
+        .roads = {},
+    };
 }
 
 lc1::CharacterInit config(std::uint32_t id, lc1::Weapon *weapon = nullptr)
@@ -81,13 +77,261 @@ struct Arena {
     }
 };
 
+void axe_tree_hits()
+{
+    using namespace lc1;
+    for (auto const direction : {AttackDirection::Left, AttackDirection::Right,
+                                 AttackDirection::Overhead, AttackDirection::Thrust}) {
+        Continent world{terrain({})};
+        Axe axe{1007, {.attack = 10, .range = 1.1F}};
+        Character user{world, {.position = {0, 0, 0}}, config(1, &axe)};
+        std::array trees{Tree{.keyid = 1,
+                              .definition = {.trunk_radius = 0.35F, .cuts_required = 2},
+                              .instance = {.position = {0, 0, -1}}}};
+        apply_character_intent(user, 0, world,
+                               {.swing_weapon = true, .attack_direction = direction});
+        for (int i = 0; i < 20; ++i) {
+            user.update(0.02F, world);
+            user.resolve_attack({}, world, trees);
+        }
+        auto const horizontal =
+            direction == AttackDirection::Left || direction == AttackDirection::Right;
+        check(trees[0].instance.cuts == (horizontal ? 1U : 0U),
+              "only horizontal axe strikes cut a tree, at most once across active ticks");
+        check(!WorldCollision{world, trees}.can_stand({0, 0, -1}, 0.2F, 1.8F),
+              "standing trunks block character movement");
+    }
+    for (bool axe_equipped : {false, true}) {
+        Continent world{terrain({})};
+        Axe axe{1007, {.attack = 10, .range = 1.1F}};
+        MeleeWeapon sword{1001, {.attack = 10, .range = 1.1F}};
+        Character user{world,
+                       {.position = {0, 0, 0}},
+                       config(1, axe_equipped ? static_cast<Weapon *>(&axe) : &sword)};
+        std::array trees{Tree{.keyid = 1,
+                              .definition = {},
+                              .instance = {.position = {0, 0, axe_equipped ? -4.0F : -1.0F}}}};
+        apply_character_intent(user, 0, world,
+                               {.swing_weapon = true, .attack_direction = AttackDirection::Left});
+        user.update(1, world);
+        user.resolve_attack({}, world, trees);
+        check(trees[0].instance.cuts == 0, "a sword or an out-of-range axe cannot cut trees");
+    }
+    auto wall = ContinentBlock{.min = {-2, 0, -0.6F}, .max = {2, 3, -0.5F}};
+    Continent world{terrain({wall})};
+    Axe axe{1007, {.attack = 10, .range = 1.1F}};
+    Character user{world, {.position = {0, 0, 0}}, config(1, &axe)};
+    std::array trees{Tree{.keyid = 1, .definition = {}, .instance = {.position = {0, 0, -1}}}};
+    apply_character_intent(user, 0, world,
+                           {.swing_weapon = true, .attack_direction = AttackDirection::Left});
+    user.update(1, world);
+    user.resolve_attack({}, world, trees);
+    check(trees[0].instance.cuts == 0, "walls block axe hits on trees");
+}
+
+void fallen_tree_processing()
+{
+    using namespace lc1;
+    Continent world{terrain({})};
+    Axe axe{1007, {.attack = 10, .range = 1.1F}};
+    for (bool pruned : {false, true})
+        for (auto direction : {AttackDirection::Left, AttackDirection::Right,
+                               AttackDirection::Overhead, AttackDirection::Thrust}) {
+            std::array trees{Tree{
+                .keyid = 1,
+                .definition = {},
+                .instance = {.position = {0, 0, 0}, .cuts = 4, .fall_time = 4, .pruned = pruned}}};
+            auto const point = trees[0].section_position(0) + glm::vec3{0, 0, 0};
+            Character user{world, {.position = {point.x, 0, point.z + 1}}, config(1, &axe)};
+            apply_character_intent(user, 0, world,
+                                   {.swing_weapon = true, .attack_direction = direction});
+            for (int tick = 0; tick < 30; ++tick) {
+                user.update(.02F, world, trees);
+                user.resolve_attack({}, world, trees);
+            }
+            check(trees[0].section_detached(0) ==
+                      (pruned && direction == AttackDirection::Overhead),
+                  "only an overhead hit on a pruned trunk advances its cut, once per swing");
+        }
+    std::array trees{
+        Tree{.keyid = 1,
+             .definition = {},
+             .instance = {.position = {0, 0, 0}, .cuts = 4, .fall_time = 4, .pruned = true}}};
+    for (unsigned cut = 0; cut < 3; ++cut) {
+        auto const point = trees[0].section_position(cut) + glm::vec3{0, 0, 0};
+        Character user{world, {.position = {point.x, 0, point.z + 1}}, config(1, &axe)};
+        for (unsigned hit = 0; hit < 2; ++hit) {
+            apply_character_intent(
+                user, 0, world,
+                {.swing_weapon = true, .attack_direction = AttackDirection::Overhead});
+            user.update(combat::cooldown, world, trees);
+            user.resolve_attack({}, world, trees);
+            check(trees[0].section_detached(cut),
+                  "the first strike detaches the section immediately");
+        }
+        check(trees[0].section_detached(cut), "one hit detaches the targeted section");
+        for (unsigned other = cut + 1; other < 3; ++other)
+            check(!trees[0].section_detached(other),
+                  "repeated hits on detached wood do not cut another section");
+        check(trees[0].segmented() == (cut == 2), "the remainder stays attached until struck");
+    }
+    WorldCollision collision{world, trees};
+    auto const point = trees[0].section_position(1);
+    check(!collision.can_stand(point, .2F, 1.8F), "fallen wood blocks the character body");
+    check(collision.segment_blocked(point + glm::vec3{0, .3F, 2}, point + glm::vec3{0, .3F, -2}, 0),
+          "wood occludes blade segments");
+    check(collision.camera_fraction(point + glm::vec3{0, .3F, 2}, point + glm::vec3{0, .3F, -2},
+                                    .1F) < 1,
+          "wood blocks the third-person camera");
+    check(collision.support_below(point + glm::vec3{0, 1, 0}, 1)->height > .6F,
+          "wood supports a character above it");
+    Character overlapping{world, {.position = point}, config(2)};
+    overlapping.update(.02F, world, trees);
+    check(
+        collision.can_stand(overlapping.position(), overlapping.half_width(), overlapping.height()),
+        "new fallen geometry resolves a character overlap before movement");
+    trees[0].instance.collected.value()[1] = true;
+    check(collision.can_stand(point, .2F, 1.8F), "collected section releases its collision volume");
+    check(
+        !collision.segment_blocked(point + glm::vec3{0, .3F, 2}, point + glm::vec3{0, .3F, -2}, 0),
+        "collected section no longer occludes");
+}
+
+void overhead_reaches_log_underfoot()
+{
+    using namespace lc1;
+    Continent world{terrain({})};
+    Axe axe{1007, {.attack = 10, .range = 1.1F}};
+    for (float height : {1.4F, 1.8F, 2.0F}) {
+        std::array trees{
+            Tree{.keyid = 1,
+                 .definition = {},
+                 .instance = {.position = {0, 0, 0}, .cuts = 4, .fall_time = 4, .pruned = true}}};
+        auto point = trees[0].section_position(0);
+        point.y += 2 * trees[0].definition.trunk_radius;
+        Character user{world,
+                       {.position = point},
+                       config(1, &axe),
+                       {.height = height, .eye_height = height * .9F}};
+        apply_character_intent(
+            user, 0, world, {.swing_weapon = true, .attack_direction = AttackDirection::Overhead});
+        for (int tick = 0; tick < 20; ++tick) {
+            user.update(.02F, world, trees);
+            user.resolve_attack({}, world, trees);
+        }
+        check(trees[0].section_detached(0),
+              "overhead axe swing reaches the log supporting the character's feet");
+    }
+}
+
+void directional_attacks()
+{
+    using lc1::AttackDirection;
+    for (auto direction : {AttackDirection::Overhead, AttackDirection::Left, AttackDirection::Right,
+                           AttackDirection::Thrust}) {
+        Arena arena;
+        auto const health = arena.target.health();
+        lc1::CharacterIntent intent{
+            .swing_weapon = true, .hold_attack = true, .attack_direction = direction};
+        apply_character_intent(arena.attacker, 0.1F, arena.world, intent);
+        intent.swing_weapon = false;
+        intent.attack_direction =
+            direction == AttackDirection::Left ? AttackDirection::Right : AttackDirection::Left;
+        apply_character_intent(arena.attacker, 3, arena.world, intent);
+        check(arena.attacker.attack_direction() == direction,
+              "initial direction survives later preparation input");
+        arena.attacker.resolve_attack(arena.characters, arena.world);
+        check(arena.attacker.preparing_attack() && arena.target.health() == health,
+              "holding an attack never deals damage, even beyond the cooldown");
+        intent.hold_attack = false;
+        intent.release_attack = true;
+        apply_character_intent(arena.attacker, 0.2F, arena.world, intent);
+        arena.attacker.resolve_attack(arena.characters, arena.world);
+        check(!arena.attacker.preparing_attack() && arena.target.health() == health - 10,
+              "releasing each direction hits a target in front exactly once");
+        arena.step(1);
+        check(arena.target.health() == health - 10, "recovery cannot repeat a released hit");
+    }
+    {
+        Arena arena;
+        apply_character_intent(arena.attacker, 0.01F, arena.world,
+                               {.swing_weapon = true, .hold_attack = true});
+        apply_character_intent(arena.attacker, 0.1F, arena.world,
+                               {.hold_attack = true, .attack_direction = AttackDirection::Left});
+        apply_character_intent(
+            arena.attacker, 0.1F, arena.world,
+            {.body_yaw = 45, .hold_attack = true, .attack_direction = AttackDirection::Thrust});
+        check(arena.attacker.attack_direction() == AttackDirection::Left &&
+                  arena.attacker.body_yaw() == 45,
+              "first deliberate preparation direction locks while subsequent aim still turns");
+        apply_character_intent(
+            arena.attacker, 0.1F, arena.world,
+            {.release_attack = true, .attack_direction = AttackDirection::Right});
+        check(arena.attacker.attack_direction() == AttackDirection::Left,
+              "release cannot replace the locked swing type");
+        arena.step(3);
+        apply_character_intent(arena.attacker, 0.01F, arena.world,
+                               {.swing_weapon = true,
+                                .hold_attack = true,
+                                .attack_direction = AttackDirection::Thrust});
+        check(arena.attacker.attack_direction() == AttackDirection::Thrust,
+              "new attack selects its own direction");
+    }
+    for (auto direction : {AttackDirection::Left, AttackDirection::Right}) {
+        float const side = direction == AttackDirection::Left ? -1.0F : 1.0F;
+        Arena arena{{}, {side, 0, -0.4F}};
+        lc1::Character opposite{arena.world, {.position = {-side, 0, -0.4F}}, config(3)};
+        std::array targets{&arena.target, &opposite};
+        auto const health = arena.target.health();
+        apply_character_intent(arena.attacker, 0.16F, arena.world,
+                               {.swing_weapon = true, .attack_direction = direction});
+        arena.attacker.resolve_attack(targets, arena.world);
+        check(arena.target.health() == health - 10 && opposite.health() == health,
+              "horizontal attacks first hit the selected side, not the opposite side");
+    }
+    Arena thrust{{}, {1, 0, -0.4F}};
+    auto const health = thrust.target.health();
+    apply_character_intent(thrust.attacker, 0.55F, thrust.world,
+                           {.swing_weapon = true, .attack_direction = AttackDirection::Thrust});
+    thrust.attacker.resolve_attack(thrust.characters, thrust.world);
+    check(thrust.target.health() == health, "a thrust does not sweep sideways");
+
+    Arena full_window;
+    auto setup = config(4, &full_window.weapon);
+    setup.animation_motion =
+        lc1::AnimationMotion{.attack_start = 0, .attack_end = lc1::combat::swing_duration};
+    lc1::Character actor{full_window.world, {}, std::move(setup)};
+    check(actor.attack_phase() == 2, "an attack with no recovery has a finite resting phase");
+    apply_character_intent(actor, 0.55F, full_window.world, {.swing_weapon = true});
+    check(actor.attack_phase() == 2, "an attack with no recovery finishes in the resting phase");
+
+    Arena cancelled;
+    apply_character_intent(cancelled.attacker, 0.2F, cancelled.world,
+                           {.swing_weapon = true, .hold_attack = true});
+    apply_character_intent(cancelled.attacker, 1, cancelled.world, {});
+    cancelled.attacker.resolve_attack(cancelled.characters, cancelled.world);
+    check(cancelled.attacker.attack_progress() == 1 && !cancelled.attacker.preparing_attack() &&
+              cancelled.target.health() == cancelled.target.max_health(),
+          "losing held input without a release cancels preparation without attacking");
+    apply_character_intent(cancelled.attacker, 0.2F, cancelled.world,
+                           {.swing_weapon = true, .hold_attack = true});
+    cancelled.attacker.take_damage(1);
+    check(!cancelled.attacker.preparing_attack(), "being hit interrupts preparation");
+}
+
 void polymorphic_weapon_use()
 {
     static_assert(std::has_virtual_destructor_v<lc1::Weapon>);
+    static_assert(!std::is_base_of_v<lc1::WeaponDefinition, lc1::Weapon>);
+    static_assert(std::is_same_v<decltype(std::declval<lc1::Weapon const &>().definition()),
+                                 lc1::WeaponDefinition const &>);
 
     class CustomWeapon final : public lc1::Weapon {
       public:
-        CustomWeapon() : Weapon(1001, {.attack = 10, .range = 1.5F}) {}
+        CustomWeapon()
+            : Weapon(1001, {.attack = 10, .range = 1.5F}, {}, lc1::WeaponAction::MeleeAttack)
+        {
+        }
 
         void use(lc1::Character &user) const override { user.take_damage(2); }
     } weapon;
@@ -103,7 +347,7 @@ void polymorphic_weapon_use()
     lc1::Character archer{world, {.position = {2, 0, 0}}, config(2, &ranged)};
     apply_character_intent(archer, 0, world, {.swing_weapon = true});
     check(archer.attack_sequence() == 0 && !archer.flashlight_on(),
-          "unimplemented ranged fire does not dispatch melee or flashlight behavior");
+          "ranged fire without ammunition does not dispatch melee or flashlight behavior");
 }
 
 void damage_and_reactions()
@@ -144,13 +388,55 @@ void damage_and_reactions()
     check(!target.accepts_ambient_requests(), "corpses cannot accept ambient conversations");
 }
 
+void preparation_allows_movement()
+{
+    for (bool animated : {false, true}) {
+        Arena arena;
+        auto setup = config(3, &arena.weapon);
+        if (animated) {
+            lc1::AnimationMotion motion{};
+            for (auto clip : {lc1::CharacterAnimation::Idle, lc1::CharacterAnimation::Walk,
+                              lc1::CharacterAnimation::Sprint})
+                motion.clips[static_cast<std::size_t>(clip)] = {
+                    .duration = 1, .speed_from = 2, .speed_to = 2};
+            setup.animation_motion = motion;
+        }
+        lc1::Character actor{arena.world, {}, setup};
+        lc1::Character walking{arena.world, {}, setup};
+        lc1::CharacterIntent intent{};
+        intent.move = {0, -1};
+        apply_character_intent(walking, 0.1F, arena.world, intent);
+        intent.swing_weapon = true;
+        intent.hold_attack = true;
+        intent.gait = lc1::Gait::Sprint;
+        intent.jump = true;
+        apply_character_intent(actor, 0.1F, arena.world, intent);
+        check(actor.preparing_attack() && actor.moving() && !actor.running() &&
+                  actor.position().z < 0 && actor.position().z > walking.position().z &&
+                  actor.position().y == 0,
+              "preparation allows slow movement immediately without sprinting or jumping");
+        intent.swing_weapon = false;
+        intent.jump = false;
+        auto before = actor.position();
+        apply_character_intent(actor, 0.5F, arena.world, intent);
+        check(actor.preparing_attack() && actor.position().z < before.z,
+              "movement continues while holding a fully prepared attack");
+        before = actor.position();
+        intent.hold_attack = false;
+        intent.release_attack = true;
+        apply_character_intent(actor, 0.1F, arena.world, intent);
+        check(!actor.preparing_attack() && actor.position() == before && !actor.moving(),
+              "releasing preparation locks movement in the same tick");
+    }
+}
+
 void attack_blocks_locomotion()
 {
     Arena arena;
     auto const start = arena.attacker.position();
     lc1::CharacterIntent attack{};
     attack.move = {1, 0};
-    attack.sprint = true;
+    attack.gait = lc1::Gait::Sprint;
     attack.jump = true;
     attack.swing_weapon = true;
     apply_character_intent(arena.attacker, 0.1F, arena.world, attack);
@@ -179,22 +465,30 @@ void attack_blocks_locomotion()
           "attack movement lock preserves gravity");
 }
 
-void animation_controls_attack_duration()
+void gameplay_controls_attack_duration()
 {
     Arena arena;
     for (float duration : {0.2F, 1.2F, 3.7F}) {
         auto setup = config(3, &arena.weapon);
-        setup.attack_animation_duration = duration;
+        lc1::AnimationMotion profile{.attack_start = lc1::combat::windup,
+                                     .attack_end = lc1::combat::active_end};
+        for (auto action : {lc1::CharacterAnimation::Idle, lc1::CharacterAnimation::Walk,
+                            lc1::CharacterAnimation::Sprint})
+            profile.clips[static_cast<std::size_t>(action)] = {
+                .duration = 1, .speed_from = 2, .speed_to = 2};
+        profile.clips[static_cast<std::size_t>(lc1::CharacterAnimation::Attack)].duration =
+            duration;
+        setup.animation_motion = profile;
         lc1::Character actor{arena.world, {}, setup};
         lc1::CharacterIntent intent{};
         intent.move = {1, 0};
         intent.swing_weapon = true;
         apply_character_intent(actor, 0, arena.world, intent);
-        // The equipped default weapon has a 0.55-second clip.
+        // The weapon sets the minimum swing duration.
         float const expected = std::max(duration, lc1::combat::swing_duration);
         apply_character_intent(actor, expected * 0.75F, arena.world, intent);
         check(actor.position().x == 0 && std::abs(actor.attack_progress() - 0.75F) < 0.0001F,
-              "movement lock and progress follow the longest attack animation");
+              "movement lock and progress follow the slower gameplay duration");
         check(actor.attack_sequence() == 1, "held attack cannot restart an unfinished animation");
         intent.swing_weapon = false;
         apply_character_intent(actor, expected * 0.25F + 0.001F, arena.world, intent);
@@ -206,7 +500,7 @@ void animation_controls_attack_duration()
     lc1::Character actor{arena.world, {}, config(4, &quick)};
     apply_character_intent(actor, 0.1F, arena.world, {.swing_weapon = true});
     check(std::abs(actor.attack_progress() - 0.5F) < 0.0001F,
-          "short weapon animations do not inherit a fixed minimum attack time");
+          "short weapon attacks do not inherit a fixed minimum attack time");
 }
 
 void attack_timing_and_deduplication()
@@ -243,11 +537,25 @@ void attack_timing_and_deduplication()
     check(interrupted.target.health() == interrupted.target.max_health(),
           "being hit cancels pending damage");
 
-    Arena unarmed;
-    lc1::CharacterIntent intent{};
-    intent.swing_weapon = true;
-    apply_character_intent(unarmed.target, 1, unarmed.world, intent);
-    check(unarmed.target.attack_sequence() == 0, "an unarmed character cannot swing a weapon");
+    auto punch = [](float distance) {
+        lc1::Continent world{terrain({})};
+        auto fighter = config(1);
+        fighter.settings.unarmed_damage = 4;
+        fighter.settings.unarmed_reach = 0.8F;
+        lc1::Character attacker{world, {}, fighter};
+        lc1::Character target{world, {.position = {0, 0, -distance}}, config(2)};
+        std::array targets{&attacker, &target};
+        apply_character_intent(
+            attacker, 0, world,
+            {.swing_weapon = true, .attack_direction = lc1::AttackDirection::Thrust});
+        for (int i = 0; i < 12; ++i) {
+            attacker.update(0.05F, world);
+            attacker.resolve_attack(targets, world);
+        }
+        return target.max_health() - target.health();
+    };
+    check(punch(0.9F) == 4, "an unarmed strike deals configured damage once at close range");
+    check(punch(1.5F) == 0, "an unarmed strike misses beyond arm's reach");
 }
 
 void frame_rates_and_multiple_targets()
@@ -340,24 +648,4 @@ void visual_reactions()
     check(down == lc1::character_reaction_transform(true, 100, body),
           "death holds its final pose instead of looping or standing up");
 }
-} // namespace
-
-int main()
-{
-    try {
-        polymorphic_weapon_use();
-        damage_and_reactions();
-        attack_blocks_locomotion();
-        animation_controls_attack_duration();
-        attack_timing_and_deduplication();
-        frame_rates_and_multiple_targets();
-        geometry_and_occlusion();
-        visual_reactions();
-        std::cout << "Combat tests passed\n";
-        return 0;
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

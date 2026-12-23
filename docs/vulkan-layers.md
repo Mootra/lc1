@@ -1,6 +1,6 @@
 # Vulkan 代码分层
 
-`include/lc1/vk/` 与 `src/vk/` 使用相同的四层目录。类型仍位于 `lc1` 命名空间，
+`liblc1/include/lc1/vk/` 与 `liblc1/src/vk/` 使用相同的四层目录。类型仍位于 `lc1` 命名空间，
 Vulkan 调用继续使用 `vk::raii`；目录分层不改变资源所有权、提交顺序或销毁顺序。
 
 | 目录 | 职责 | 代表类型与文件 |
@@ -67,10 +67,10 @@ SPIR-V 并持有 `vk::raii::ShaderEXT`；渲染层的 `GraphicsShaders` 管理�
 `GpuMesh` 负责上传、绘制和 BLAS 资源，不包含材质或每次绘制的变换。
 这些引用与变换由 `render/draw-item.hpp` 的 `DrawItem` 表达。
 CPU `Vertex` 位于 `lc1/vertex.hpp`，不包含 Vulkan；与 shader location、format 对应的
-输入布局位于私有的 `src/vk/render/vertex-input.hpp`。
+输入布局位于私有的 `liblc1/src/vk/render/vertex-input.hpp`。
 
-设备的固定扩展名与 feature 配置位于 `src/vk/core/device.cpp`；通用能力协商框架已移除。
-绘制校验和顶点输入布局位于 `src/vk/render/`。应用只包含 `include/lc1/` 下的公开接口。
+设备的固定扩展名与 feature 配置位于 `liblc1/src/vk/core/device.cpp`；通用能力协商框架已移除。
+绘制校验和顶点输入布局位于 `liblc1/src/vk/render/`。应用只包含 `liblc1/include/lc1/` 下的公开接口。
 
 Vulkan 调用失败直接传播 `vk::SystemError`，保留具体异常类型与原始诊断；
 仅在能够恢复时捕获，例如帧循环将 surface lost 转为 `FrameResult::SurfaceLost`。
@@ -87,7 +87,7 @@ Vulkan 调用失败直接传播 `vk::SystemError`，保留具体异常类型与�
   不定义 `VULKAN_HPP_NO_SETTERS`，数组/count 配对继续使用 setter。
 - VMA 前包含 `common.hpp`。使用 `vma::raii::Allocator{instance, device, info}` 时，
   `info.instance`、`info.device`、`info.pVulkanFunctions` 留空，由包装层从 raii dispatcher 填充。
-- Application 按 `src/vk/core/device.cpp` 的显式要求筛选设备，包括 BDA、maintenance5、
+- Application 按 `liblc1/src/vk/core/device.cpp` 的显式要求筛选设备，包括 BDA、maintenance5、
   ray-query/acceleration-structure/deferred-host-operations 扩展及所需 feature，检查 graphics、compute、
   present 支持并排除 CPU 设备；VMA feature flags 与之保持一致。启动配置的 `device_filter` 按名称子串筛选 GPU，
   启动日志输出名称、类型与驱动。不增加通用能力协商框架。

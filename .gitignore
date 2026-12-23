@@ -4,18 +4,21 @@ CMakeUserPresets.json
 
 # editor / tooling
 .cache/
-compile_commands.json
+.clice/
 .vscode/
 .vs/
 .idea/
 *.user
+compile_commands.json
 
-# Staged save records
-runtime/saves/*/*.yaml.tmp
-runtime/saves/*/.save-ready/
+# Local settings and staged save records
+runtime/client/user-settings.yaml
+runtime/server/saves/*/*.yaml.tmp
+runtime/server/saves/*/terrain.bin.tmp
+runtime/server/saves/*/.save-ready/
 
 # AI
 .claude/
 
 # Local assets that are not referenced by the game or asset-generation scripts.
-runtime/assets/unused/
+runtime/client/assets/unused/

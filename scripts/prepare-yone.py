@@ -12,7 +12,7 @@ parser.add_argument("variant", choices=("yone", "western-yone"))
 parser.add_argument("--legacy-atlas", action="store_true")
 args = parser.parse_args()
 
-ROOT = Path(__file__).resolve().parents[1] / "runtime/assets"
+ROOT = Path(__file__).resolve().parents[1] / "runtime/client/assets"
 SOURCE = ROOT / f"models/{args.variant}/source.glb"
 MODEL = ROOT / "models" / args.variant / (
     "封魔剑魂.glb" if args.variant == "yone" else "西部魔影_炽天使_永恩.glb"
