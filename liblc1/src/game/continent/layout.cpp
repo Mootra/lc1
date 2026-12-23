@@ -392,10 +392,73 @@ void add_starter_buildings(ContinentData &data, bool stairs)
                          0,
                          {key, eaves, (ridge_x ? depth : width) * .65F, x < 0 ? 1 : -1}});
     };
-    house(-17, 82, 10, 13, 5.3F);      // Tall gate-side dwelling.
-    house(10, 91, 8, 10, 3.6F, true);  // Lower cottage exposes the forge beyond it.
-    house(-29, 119, 12, 9, 4.4F);      // Smith's home behind the working yard.
-    house(26, 136, 9, 15, 6.6F);       // Narrow two-storey inn at the market bend.
+    house(-17, 82, 10, 13, 5.3F);     // Tall gate-side dwelling.
+    house(10, 91, 8, 10, 3.6F, true); // Lower cottage exposes the forge beyond it.
+    house(-29, 119, 12, 9, 4.4F);     // Smith's home behind the working yard.
+    // Southfield inn. Leave the hall and sleeping loft visible from above.
+    first = data.blocks.size();
+    block({26, 0, 136}, {35, 3.6F, 136.25F}, ContinentSurface::Plaster);
+    block({34.75F, 0, 136}, {35, 3.6F, 151}, ContinentSurface::Plaster);
+    block({26, 0, 150.75F}, {35, 3.6F, 151}, ContinentSurface::Plaster);
+    for (auto [a, b] : {std::pair{136.F, 142.F}, std::pair{145.F, 151.F}}) {
+        block({26, 0, a}, {26.25F, 2.8F, b}, ContinentSurface::Plaster);
+        block({25.95F, 2.8F, a}, {26.3F, 3.1F, b}, ContinentSurface::Wood);
+    }
+    for (float x : {26.1F, 34.85F})
+        for (float z : {136.2F, 142.F, 145.F, 150.8F})
+            block({x - .15F, 0, z - .15F}, {x + .15F, 3.65F, z + .15F}, ContinentSurface::Wood);
+    // Flagstones, a woven runner and timber-framed windows face the common room.
+    patch({26, 136}, {35, 151}, ContinentSurface::Stone);
+    block({26.2F, 0, 142.45F}, {30.7F, .012F, 144.55F}, ContinentSurface::Roof, false);
+    for (float z : {142.6F, 144.3F})
+        block({26.25F, .012F, z}, {30.65F, .018F, z + .08F}, ContinentSurface::Canvas, false);
+    for (float z : {143.5F, 148.F}) {
+        block({34.67F, 1, z - .9F}, {34.76F, 2.6F, z + .9F}, ContinentSurface::Window, false);
+        for (float offset : {-.92F, 0.F, .92F})
+            block({34.6F, .92F, z + offset - .05F}, {34.75F, 2.7F, z + offset + .05F},
+                  ContinentSurface::Wood, false);
+        for (float y : {.94F, 1.92F, 2.6F})
+            block({34.58F, y, z - 1}, {34.75F, y + .09F, z + 1}, ContinentSurface::Wood, false);
+    }
+    for (float y : {1.F, 1.85F}) {
+        block({27, y, 150.2F}, {31, y + .09F, 150.75F}, ContinentSurface::Wood, false);
+        for (int i = 0; i < 6; ++i) {
+            float x = 27.25F + i * .52F;
+            block({x, y + .09F, 150.28F}, {x + .24F, y + .48F, 150.54F},
+                  i % 2 ? ContinentSurface::Foliage : ContinentSurface::Roof, false, false,
+                  BlockShape::CylinderY);
+        }
+    }
+    // Climb east to the landing, then turn south onto the loft.
+    for (int i = 0; i < 10; ++i) {
+        float x = 27.5F + .5F * i;
+        block({x, 0, 136.5F}, {x + .5F, .3F * (i + 1), 138.5F}, ContinentSurface::Wood, true, true);
+    }
+    block({32.5F, 2.8F, 136.25F}, {34.75F, 3, 138.5F}, ContinentSurface::Wood, true, true);
+    block({26.25F, 2.8F, 138.5F}, {34.75F, 3, 141.5F}, ContinentSurface::Wood, true, true);
+    block({26.3F, 3, 141.3F}, {34.7F, 3.75F, 141.5F}, ContinentSurface::Wood);
+    block({27, 3, 139}, {29.2F, 3.4F, 140.25F}, ContinentSurface::Wood);
+    block({27, 3.4F, 139}, {29.2F, 3.58F, 140.25F}, ContinentSurface::Canvas);
+    block({27.1F, 3.58F, 139.1F}, {27.55F, 3.76F, 140.15F}, ContinentSurface::Canvas);
+    block({28, 3.58F, 139}, {29.2F, 3.62F, 140.25F}, ContinentSurface::Roof, false);
+    for (float x : {26.5F, 30.5F, 34.5F})
+        block({x - .1F, 0, 141.1F}, {x + .1F, 2.8F, 141.3F}, ContinentSurface::Wood);
+    block({27.5F, 0, 146.4F}, {31, 1, 147}, ContinentSurface::Wood);
+    block({27.42F, 1, 146.32F}, {31.08F, 1.1F, 147.08F}, ContinentSurface::Canvas, false);
+    for (float z : {144.F, 148.6F}) {
+        for (float x : {31.95F, 33.F}) {
+            block({x - .21F, .83F, z - .21F}, {x + .21F, .88F, z + .21F}, ContinentSurface::Plaster,
+                  false, false, BlockShape::CylinderY);
+            block({x + .2F, .83F, z + .06F}, {x + .36F, 1.07F, z + .22F}, ContinentSurface::Roof,
+                  false, false, BlockShape::CylinderY);
+        }
+        block({32.3F, 0, z - .15F}, {32.7F, .72F, z + .15F}, ContinentSurface::Wood);
+        block({31.45F, .72F, z - .4F}, {33.55F, .83F, z + .4F}, ContinentSurface::Wood);
+        for (float side : {-1.F, 1.F})
+            block({31.6F, 0, z + side - .2F}, {33.4F, .46F, z + side + .2F},
+                  ContinentSurface::Wood);
+    }
+    finish_building(data, first, {{{26, 136}, {35, 151}}, 0});
     house(-23, 153, 7, 9, 3.2F, true); // Small rear cottage, not a repeated housing row.
 
     first = data.blocks.size();
@@ -616,6 +679,8 @@ void add_starter_buildings(ContinentData &data, bool stairs)
                               region,
                               {{-20, 180}, {-7, 194}},
                               {-8, 183}});
+    data.anchors.emplace("GrainStall", village::grain_stall);
+    data.anchors.emplace("InnCounter", village::counter);
     data.anchors.emplace("Hearth", village::hearth);
     data.anchors.emplace("Chimney", village::chimney);
     auto const &tower_bounds = data.locations.back().bounds;

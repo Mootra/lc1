@@ -13,7 +13,7 @@ class CharacterLevel {
 
     float agility() const { return 0.1F * static_cast<float>(value_); }
 
-    float walk_speed() const;
+    float pace_multiplier() const;
 
     bool allows_health_loss(float lost) const { return lost >= 0 && lost <= max_health(); }
 

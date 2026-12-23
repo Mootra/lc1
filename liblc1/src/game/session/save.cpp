@@ -403,12 +403,14 @@ void Save::write(std::filesystem::path const &directory, SerializedWorld const &
         std::vector<DroppedItem> dropped_items;
         bool terrain_binary;
         std::vector<std::uint32_t> ruins;
+        std::optional<Southfield> southfield;
     };
 
     auto const &session = data.session;
     stage("session", SessionMetadata{session.relations.value(), session.players, session.example,
                                      session.trees.value(), session.ore_nodes.value(),
-                                     session.dropped_items.value(), true, session.ruins.value()});
+                                     session.dropped_items.value(), true, session.ruins.value(),
+                                     session.southfield});
     write_terrain(directory / "terrain.bin.tmp", session.terrain.value(), session.water.value());
     stage("continent", data.continent);
     // Only a complete staged set can be published. A load or retry finishes interrupted renames.
@@ -487,6 +489,7 @@ void Save::read_session()
         rfl::DefaultVal<bool> terrain_binary{false};
         rfl::DefaultVal<std::vector<std::uint32_t>> ruins{};
         rfl::DefaultVal<WaterState> water{};
+        rfl::DefaultVal<std::optional<Southfield>> southfield{};
     };
 
     auto file = read_save_file_single<SessionFile>(directory_, "session.yaml");
@@ -506,6 +509,7 @@ void Save::read_session()
     session_.terrain = std::move(file.terrain);
     session_.ruins = std::move(file.ruins);
     session_.water = std::move(file.water);
+    session_.southfield = file.southfield.value();
     std::unordered_set<std::uint32_t> migrated;
     for (auto const &binding : file.ambient_patrols.value()) {
         auto found = characters_.find(binding.character);
@@ -610,6 +614,10 @@ void Save::validate_references()
         auto const &state = tree.instance;
         if (tree.keyid == 0 || !tree_ids.insert(tree.keyid).second ||
             !std::isfinite(tree.definition.trunk_radius) || tree.definition.trunk_radius <= 0 ||
+            !std::isfinite(tree.definition.scale.value()) || tree.definition.scale.value() <= 0 ||
+            !std::isfinite(tree.definition.yaw.value()) ||
+            !std::ranges::all_of(state.ground_offsets.value(),
+                                 [](float x) { return std::isfinite(x); }) ||
             tree.definition.cuts_required == 0 || state.cuts > tree.definition.cuts_required ||
             !std::isfinite(state.fall_time) || state.fall_time < 0 ||
             state.fall_time > Tree::fall_duration ||
@@ -626,6 +634,17 @@ void Save::validate_references()
         for (unsigned i = 0; i < 3; ++i)
             if (state.collected.value()[i] && !tree.section_detached(i))
                 throw Error("collected tree section has not been cut: {}", tree.keyid);
+    }
+    if (auto const &v = session_.southfield) {
+        std::set staff{v->merchant, v->host, v->traveller, v->farmer};
+        if (continent_.id != "present" || staff.size() != 4 || !std::isfinite(v->hour) ||
+            v->hour < 0 || !std::isfinite(v->checkout) ||
+            (v->guest ? v->checkout <= v->hour : v->checkout != 0))
+            throw Error("invalid Southfield service roles or calendar");
+        for (auto id : staff)
+            character(id, "Southfield resident");
+        if (v->guest)
+            character(v->guest, "Southfield guest");
     }
     Continent::validate_identity(continent_);
     terrain_ = Terrain{session_.terrain.value()};

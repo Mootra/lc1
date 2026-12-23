@@ -2,6 +2,7 @@
 #include "character-input.hpp"
 #include "lc1/game/camera/oblique-camera-controller.hpp"
 #include "lc1/game/character/character.hpp"
+#include "lc1/game/continent/landscape.hpp"
 #include "lc1/game/continent/terrain-lod.hpp"
 #include "lc1/game/debug/world-setup.hpp"
 #include "lc1/game/physics/world-collision.hpp"
@@ -87,6 +88,14 @@ void collision_and_sliding()
     auto const tangent = lc1::WorldCollision{world}.move(hit, {0, 8}, 0.3F, 1.8F);
     check(near(tangent.z, 8.0F), "contact must allow tangential movement");
 
+    lc1::WorldCollision const collision{world};
+    lc1::CharacterBody const body;
+    glm::vec3 feet{5.05F, 5, 0};
+    lc1::CharacterMotion motion{collision, body, feet};
+    motion.update(1.F, collision, body, feet, {0, 0, 1});
+    check(motion.on_ground() && near(feet.y, 4.F) && feet.z > 0.F,
+          "landing and moving along a solid box needs no explicit top flag");
+
     data = flat_world();
     data.blocks.push_back({{5, 0, -20}, {6, 4, 20}});
     data.blocks.push_back({{-20, 0, 5}, {20, 4, 6}});
@@ -170,7 +179,7 @@ void player_and_city()
           "walking consumes the full elapsed time");
 
     lc1::Continent const city = lc1::Continent::make_present();
-    lc1::Character player{city, {.position = city.spawn()}, {}};
+    lc1::Character player{city, {.position = city.spawn()}, {.base_walk_speed = 4.6F}};
     for (int frame = 0; frame < 600; ++frame)
         player.walk(1.0F / 60.0F, city, {0, 0, -1}, false, true);
     check(player.position().z < -10.0F, "WASD walk crosses the actual city gate");
@@ -334,6 +343,37 @@ void mill_walk()
             }
         }
     }
+}
+
+void forest_trunks()
+{
+    using namespace lc1;
+    auto data = flat_world();
+    data.regions.front().type = RegionType::Forest;
+    Continent const land{std::move(data)};
+    WorldCollision collision{land};
+    // Sample the visual grid, then query physics at the same root without a renderer.
+    bool const found = visit_landscape(
+        land, land.bounds(), land.bounds(), 1, false, [&](LandscapeSite const &tree, float) {
+            auto const p = tree.base;
+            auto const left = p - glm::vec3{2, 0, 0};
+            auto const right = p + glm::vec3{2, 0, 0};
+            if (!collision.can_stand(left, .3F, 1.8F) || !collision.can_stand(right, .3F, 1.8F))
+                return false;
+            check(!collision.can_stand(p, .3F, 1.8F), "the trunk occupies the rendered tree root");
+            auto const end = collision.move(left, {4, 0}, .3F, 1.8F);
+            check(end.x > left.x && end.x <= p.x - tree.radius() - .3F + .001F &&
+                      collision.can_stand(end, .3F, 1.8F),
+                  "a fast sweep stops at the trunk");
+            auto const up = glm::vec3{0, 1.5F, 0};
+            check(collision.segment_blocked(left + up, right + up, 0) &&
+                      collision.camera_fraction(right + up, left + up, .2F) < 1,
+                  "trunks block weapon and camera traces");
+            check(!collision.segment_blocked(left + up * 10.F, right + up * 10.F, 0),
+                  "a ray passes above the trunk");
+            return true;
+        });
+    check(found, "forest fixture has an approachable tree");
 }
 
 void present_relief()

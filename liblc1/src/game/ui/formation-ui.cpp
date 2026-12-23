@@ -27,30 +27,8 @@ void GameUi::command_panel(GameUiContext const &info, Continent const &continent
         return (glm::vec2{clip.x, -clip.y} / clip.w + 1.F) * .5F * viewport;
     };
     auto pick = [&](glm::vec2 pixel) -> std::optional<glm::vec2> {
-        if (viewport.x <= 0 || viewport.y <= 0)
-            return {};
-        auto uv = pixel / viewport * 2.F - 1.F;
-        auto const direction =
-            glm::inverse(camera.projection_matrix()) * glm::vec4{uv.x, -uv.y, 1, 1};
-        auto const ray =
-            glm::normalize(glm::transpose(glm::mat3(camera.view_matrix())) * glm::vec3(direction));
-        if (ray.y >= -.001F)
-            return {};
-        auto const origin = camera.position();
-        float height = leader.pose.position().y;
-        for (int pass = 0; pass < 5; ++pass) {
-            float const depth = (height - origin.y) / ray.y;
-            if (depth <= 0)
-                return {};
-            auto const hit = origin + ray * depth;
-            glm::vec2 const xz{hit.x, hit.z};
-            auto ground = continent.ground_height(xz);
-            if (!ground)
-                return {};
-            if (std::abs(*ground - height) < .05F)
-                return xz;
-            height = *ground;
-        }
+        if (auto hit = info.player_view.ground_target(pixel, viewport, leader.pose.position().y))
+            return glm::vec2{hit->x, hit->z};
         return {};
     };
     auto send = [&](FormationRequest request) {

@@ -87,6 +87,14 @@ void linear_and_independent_playback()
           "nonlooping playback holds the final pose");
     second.update_animation(6.5F);
     check(second.playback()->time == 0.5, "loop across multiple periods");
+    second.set_playback_rate(2);
+    second.update_animation(0.5F);
+    second.set_playback_rate(0.5F);
+    second.update_animation(1);
+    check(second.playback()->time == 2, "rate changes preserve playback phase");
+    second.play_animation(0, true);
+    second.update_animation(1);
+    check(second.playback()->time == 1, "new clips start at normal speed");
     second.update_animation(std::numeric_limits<float>::max());
     check(std::isfinite(second.playback()->time) && second.playback()->time < 3,
           "large finite deltas wrap without overflow");

@@ -335,6 +335,15 @@ scene::ModelDefinition::Source make_inventory_model(std::string_view name)
             box({x - 0.1F, -0.3F, -0.3F}, {x + 0.1F, -0.12F, 0.12F}, {0.28F, 0.14F, 0.05F});
         }
     }
+    else if (name == "grain") {
+        box({-.16F, -.18F, -.12F}, {.16F, .12F, .12F}, {.57F, .34F, .12F});
+        box({-.11F, .12F, -.08F}, {.11F, .18F, .08F}, {.84F, .62F, .26F});
+        box({-.12F, .12F, -.09F}, {.12F, .14F, .09F}, {.21F, .09F, .03F});
+    }
+    else if (name == "meal") {
+        box({-.16F, -.07F, -.1F}, {.16F, .07F, .1F}, {.47F, .6F, .23F});
+        box({-.02F, -.08F, -.11F}, {.02F, .08F, .11F}, {.85F, .66F, .4F});
+    }
     else if (name == "soil")
         box({-0.22F, -0.1F, -0.17F}, {0.22F, 0.1F, 0.17F}, {0.26F, 0.13F, 0.055F});
     else if (name == "shovel") {
@@ -368,6 +377,12 @@ scene::ModelDefinition::Source make_inventory_model(std::string_view name)
         for (float y : {-.24F, .36F})
             box({-.417F, y, -.045F}, {.417F, y + .05F, .045F}, {.62F, .45F, .19F});
         box({-.085F, -.085F, -.09F}, {.085F, .085F, .04F}, {.7F, .57F, .33F});
+    }
+    else if (name == "arrow") {
+        box({-.012F, -.012F, .06F}, {.012F, .012F, .8F}, {.65F, .38F, .13F});
+        box({-.028F, -.028F, 0}, {.028F, .028F, .08F}, {.24F, .27F, .3F});
+        box({-.006F, -.045F, .65F}, {.006F, .045F, .78F}, {.92F, .84F, .65F});
+        box({-.045F, -.006F, .65F}, {.045F, .006F, .78F}, {.92F, .84F, .65F});
     }
     else if (name == "bow") {
         for (int i = 0; i < 16; ++i) {

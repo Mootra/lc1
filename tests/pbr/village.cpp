@@ -144,12 +144,15 @@ void village_test(lc1::Device const &device)
     camera.set_aspect_ratio(1.5F);
     int view = 0;
     for (auto const position :
-         {glm::vec3{1, 2.2F, 82}, glm::vec3{24, 32, 86}, glm::vec3{-12, 1.65F, 106}}) {
+         {glm::vec3{1, 2.2F, 82}, glm::vec3{24, 32, 86}, glm::vec3{-12, 1.65F, 106},
+          glm::vec3{22, 13, 151}, glm::vec3{15, 5, 130}}) {
         camera.set_position(position);
         camera.set_fov_y(view == 2 ? 45 : 65);
         camera.look_at(view == 0   ? glm::vec3{-9, 4, 120}
                        : view == 1 ? glm::vec3{-2, 2, 133}
-                                   : glm::vec3{-23, 1.5F, 110});
+                       : view == 2 ? glm::vec3{-23, 1.5F, 110}
+                       : view == 3 ? glm::vec3{30, 1, 143.5F}
+                                   : glm::vec3{16, 1, 121.5F});
         auto const camera_draws = presentation.scene().draws(camera.view_projection_matrix());
         check(camera_draws.size() == presentation.scene().draws().size() &&
                   std::ranges::any_of(

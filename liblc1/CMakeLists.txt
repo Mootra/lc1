@@ -198,6 +198,7 @@ add_library(lc1_game STATIC
     src/game/party/party.cpp
     src/game/party/formation.cpp
     src/game/world/formations.cpp
+    src/game/world/archery.cpp
     src/game/ui/formation-ui.cpp
     src/game/party/faction.cpp
 
@@ -206,6 +207,7 @@ add_library(lc1_game STATIC
     src/game/resources/resource.cpp
     src/game/dialog/dialog.cpp
 
+    src/game/world/southfield.cpp
     src/game/world/world-save.cpp
     src/game/world/world-snapshot.cpp
     src/game/world/tree.cpp

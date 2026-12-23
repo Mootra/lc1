@@ -1,6 +1,7 @@
 #include "lc1/game/session/game-session.hpp"
 #include "lc1/error.hpp"
 #include "lc1/game/actions.hpp"
+#include "lc1/game/resources/catalog.hpp"
 
 #include <algorithm>
 #include <array>
@@ -172,6 +173,14 @@ void GameSession::update(float delta_seconds, InputState const &input_state,
         player_view_.update_camera(delta_seconds, pose,
                                    world_presentation_.observer_eye_transform());
     controls.point_direction = player_view_.camera().forward();
+    if (actor.main_hand == game::bow.keyid && player_view_.oblique()) {
+        if (auto point = player_view_.ground_target(input_state.cursor(), window_->window_size(),
+                                                    pose.position().y)) {
+            auto const delta = *point + glm::vec3{0, 1.3F, 0} - pose.eye_position();
+            if (glm::dot(delta, delta) > 0)
+                controls.point_direction = glm::normalize(delta);
+        }
+    }
     world_presentation_.update_listener(player_view_.camera());
 
     if (keyboard_save_requested) {

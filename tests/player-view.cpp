@@ -215,13 +215,13 @@ void independent_capture_gates()
     input.update(devices);
     view.update_view_mode({}, player);
     auto const mouse_only = resolve_player_input(view, player, input, {200, -100}, false, true);
-    check(mouse_only.move == glm::vec2{} && !mouse_only.sprint && !mouse_only.jump &&
-              mouse_only.body_yaw && near(*mouse_only.body_yaw, -10),
+    check(mouse_only.move == glm::vec2{} && mouse_only.gait == lc1::Gait::Walk &&
+              !mouse_only.jump && mouse_only.body_yaw && near(*mouse_only.body_yaw, -10),
           "keyboard capture blocks actions while allowing mouse look");
     view.update_view_mode({.recenter_held = true}, player);
     auto const keyboard_only = resolve_player_input(view, player, input, {200, -100}, true, false);
-    check(keyboard_only.move != glm::vec2{} && keyboard_only.sprint && keyboard_only.jump &&
-              keyboard_only.body_yaw && near(*keyboard_only.body_yaw, 0),
+    check(keyboard_only.move != glm::vec2{} && keyboard_only.gait == lc1::Gait::Sprint &&
+              keyboard_only.jump && keyboard_only.body_yaw && near(*keyboard_only.body_yaw, 0),
           "mouse capture blocks look while allowing keyboard actions");
 }
 

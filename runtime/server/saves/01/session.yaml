@@ -1,3 +1,4 @@
+southfield: {merchant: 1201, host: 1202, traveller: 1203, farmer: 1204, hour: 9, guest: 0, checkout: 0}
 relations:
   diplomacy: []
   grudges: []

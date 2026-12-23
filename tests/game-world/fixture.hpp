@@ -13,7 +13,7 @@ inline lc1::CharacterInit copy_character_init(lc1::Character const &character)
 {
     return {.keyid = character.id().value,
             .name = character.name(),
-            .sex = character.sex(),
+            .gender = character.gender(),
             .age = character.age(),
             .party = character.party(),
             .level = character.level(),

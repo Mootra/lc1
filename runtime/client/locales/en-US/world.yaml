@@ -5,6 +5,8 @@ signs:
   lost_keepers: The village survived. No keeper came down.
 resident: '{name} the {role}'
 roles:
+  innkeeper: Innkeeper
+  traveller: Traveller
   beggar: Beggar
   scribe: Scribe
   storekeeper: Storekeeper
@@ -58,6 +60,9 @@ roles:
   post_rider: Post Rider
   fishmonger: Fishmonger
   wheat_farmer: Wheat Farmer
+  shield_infantry: Shield Infantry
+  spearman: Spearman
+  archer: Archer
 names:
   '3': Winterblessed Hwei
   '400': Arlo
@@ -631,3 +636,13 @@ names:
   '1102': Claire
   '1103': Otto
   '1104': Leon
+  '1201': Rosa
+  '1202': Lucy
+  '1203': Alo
+  '1204': Toma
+  '1301': Raymond
+  '1302': Roland
+  '1303': Hugo
+  '1304': Oscar
+  '1305': Edwin
+  '1306': Felix

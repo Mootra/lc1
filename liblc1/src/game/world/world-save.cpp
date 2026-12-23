@@ -14,7 +14,7 @@ SerializedCharacter serialize_character(Character const &character)
     SerializedCharacter record{
         .keyid = character.id().value,
         .name = character.name(),
-        .sex = character.sex(),
+        .gender = character.gender(),
         .age = character.age(),
         .party = character.party()->keyid(),
         .level = character.level(),
@@ -79,6 +79,7 @@ SerializedWorld GameWorld::snapshot() const
         .weapons = {},
         .parties = {},
         .characters = {}};
+    world.session.southfield = southfield_;
     world.session.relations = relations_;
     world.session.terrain = terrain_.records();
     world.session.ruins = terrain_.ruins();

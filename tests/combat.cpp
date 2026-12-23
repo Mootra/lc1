@@ -347,7 +347,7 @@ void polymorphic_weapon_use()
     lc1::Character archer{world, {.position = {2, 0, 0}}, config(2, &ranged)};
     apply_character_intent(archer, 0, world, {.swing_weapon = true});
     check(archer.attack_sequence() == 0 && !archer.flashlight_on(),
-          "unimplemented ranged fire does not dispatch melee or flashlight behavior");
+          "ranged fire without ammunition does not dispatch melee or flashlight behavior");
 }
 
 void damage_and_reactions()
@@ -408,7 +408,7 @@ void preparation_allows_movement()
         apply_character_intent(walking, 0.1F, arena.world, intent);
         intent.swing_weapon = true;
         intent.hold_attack = true;
-        intent.sprint = true;
+        intent.gait = lc1::Gait::Sprint;
         intent.jump = true;
         apply_character_intent(actor, 0.1F, arena.world, intent);
         check(actor.preparing_attack() && actor.moving() && !actor.running() &&
@@ -436,7 +436,7 @@ void attack_blocks_locomotion()
     auto const start = arena.attacker.position();
     lc1::CharacterIntent attack{};
     attack.move = {1, 0};
-    attack.sprint = true;
+    attack.gait = lc1::Gait::Sprint;
     attack.jump = true;
     attack.swing_weapon = true;
     apply_character_intent(arena.attacker, 0.1F, arena.world, attack);

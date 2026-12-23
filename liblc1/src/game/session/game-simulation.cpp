@@ -206,6 +206,7 @@ void GameSimulation::run(std::stop_token stop)
         std::vector<TerrainEdit> edits;
         std::map<PlayerId, CharacterId> transfers;
         std::optional<Deadline> last_warning;
+        double calendar_origin = world_.local_hour();
         while (!stop.stop_requested()) {
             std::uint64_t tick;
             float rate;
@@ -241,8 +242,11 @@ void GameSimulation::run(std::stop_token stop)
             for (auto const &edit : edits)
                 world_.edit_terrain(edit);
             auto const seconds = double(tick) / clock_.tick_rate;
-            world_.set_local_hour(clock_.initial_hour + seconds / clock_.seconds_per_hour);
+            double const hour = calendar_origin + seconds / clock_.seconds_per_hour;
+            world_.set_local_hour(hour);
             world_.update(1.F / clock_.tick_rate, controls, equipment, drops);
+            // Keep ordinary ticks exact. Only a guest's rest advances the calendar further.
+            calendar_origin += world_.local_hour() - hour;
             equipment.clear();
             drops.clear();
             auto state = capture_world(world_, rate);

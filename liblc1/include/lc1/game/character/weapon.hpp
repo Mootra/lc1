@@ -1,7 +1,9 @@
 #pragma once
 
+#include "lc1/game/character/character-id.hpp"
 #include "lc1/game/character/combat.hpp"
 #include "lc1/game/character/model-config.hpp"
+#include <glm/vec3.hpp>
 
 #include <cstdint>
 #include <string_view>
@@ -20,6 +22,17 @@ enum class WeaponAction : std::uint8_t {
     DigTerrain
 };
 enum class WeaponKind : std::uint8_t { Melee, Ranged, Tool };
+
+struct Arrow {
+    static constexpr float full_speed = 36.F;
+    static constexpr float draw_time = 1.F;
+    CharacterId shooter;
+    std::uint64_t sequence;
+    glm::vec3 position;
+    glm::vec3 velocity;
+    float damage;
+    float remaining;
+};
 
 struct WeaponProperty {
     float attack;

@@ -5,6 +5,8 @@ signs:
   lost_keepers: 村子保住了，却没有一个守钟人下山。
 resident: '{role}·{name}'
 roles:
+  innkeeper: 店主
+  traveller: 旅人
   beggar: 乞丐
   scribe: 书记员
   storekeeper: 仓管理员
@@ -58,6 +60,9 @@ roles:
   post_rider: 驿卒
   fishmonger: 鱼贩
   wheat_farmer: 麦农
+  shield_infantry: 盾兵
+  spearman: 长矛兵
+  archer: 弓手
 names:
   '3': 北极星使者_彗
   '400': 阿洛
@@ -631,3 +636,13 @@ names:
   '1102': 克莱尔
   '1103': 奥托
   '1104': 莱昂
+  '1201': 罗莎
+  '1202': 露西
+  '1203': 艾洛
+  '1204': 托马
+  '1301': 雷蒙
+  '1302': 罗兰
+  '1303': 雨果
+  '1304': 奥斯卡
+  '1305': 埃德温
+  '1306': 费利克斯

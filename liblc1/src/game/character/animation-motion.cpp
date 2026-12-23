@@ -119,7 +119,7 @@ void Character::update_animation_motion(float delta_seconds, WorldCollision cons
     auto const before = position();
     running_ = false;
 
-    if (dead() || reacting_to_hit() || (!preparing_attack_ && attack_progress() < 1)) {
+    if (dead() || reacting_to_hit() || (!preparing_attack() && attack_progress() < 1)) {
         animation = {};
         motion_.update(delta_seconds, collision, body, transform_.position, {});
         moving_ = false;
@@ -129,12 +129,12 @@ void Character::update_animation_motion(float delta_seconds, WorldCollision cons
     glm::vec3 const move{intent.move.x, 0, intent.move.y};
     float const strength = std::min(glm::length(move), 1.0F);
     bool const wants_move = strength > 0;
-    bool const sprint =
-        !preparing_attack_ && intent.sprint && crouch_amount_ == 0 && prone_amount_ == 0;
+    bool const sprint = !preparing_attack() && intent.gait != Gait::Walk && crouch_amount_ == 0 &&
+                        prone_amount_ == 0;
     float const posture_speed =
         glm::mix(glm::mix(1.0F, settings_.crouch_speed_scale, crouch_amount_),
                  settings_.prone_speed_scale, prone_amount_);
-    float const preparation_speed = preparing_attack_ ? settings_.preparation_move_scale : 1.0F;
+    float const preparation_speed = preparing_attack() ? settings_.preparation_move_scale : 1.0F;
     auto const facing =
         wants_move && intent.face_movement ? move : intent.body_direction.value_or(glm::vec3{});
     auto const target_yaw = facing.x != 0 || facing.z != 0
@@ -219,7 +219,7 @@ void Character::update_animation_motion(float delta_seconds, WorldCollision cons
         motion_.update(step, collision, body, transform_.position,
                        animation_move_direction_ * speed * posture_speed * preparation_speed *
                            (wants_move && !stopping ? strength : 1));
-        running_ = !preparing_attack_ && posture_speed == 1 &&
+        running_ = !preparing_attack() && posture_speed == 1 &&
                    speed > profile[CharacterAnimation::Walk].speed_to;
         delta_seconds -= step;
         if (animation.seconds == clip.duration)

@@ -150,6 +150,13 @@ hud:
   owed: "{0} owed {1} Moneta{2}"
   leaving: " (leaving next payday)"
   flight: "Flight · Space: up · Ctrl: down · P: off"
+  market: "Southfield market  {0:02}:00  |  Stock {1}  |  You carry {2} grain · {3} Moneta\n[1] Buy one {4}  [2] Sell one {5}"
+  counter: "Southfield tavern  {0:02}:00  |  Meals {1}  |  {2} Moneta\n[1] Meal {3}  [2] Bed {4} until 08:00  [3] Check out  |  {5}"
+  bed: "Loft bed  |  {0}  |  [1] Sleep until 08:00  [2] Check out"
+  closed: "Market closed · Open 08:00–18:00"
+  sleeping: "Resting  {0:02}:00  |  Move or press F to get up"
+  occupancy: ["Vacant", "Full", "Reserved for you"]
+  service_result: ["Done", "Check stock, funds, capacity or vacancy", "Service unavailable"]
   pickup: "Press F to pick up {0}"
   full: "Bag full - cannot pick up {0}"
   prune: "Press F to remove branches"

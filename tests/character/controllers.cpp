@@ -77,9 +77,31 @@ void bound_player_controller()
     input.update(devices);
     controls = lc1::PlayerCharacterController::read_input(input, frame);
     player.update(0.1F, world);
-    check(near(player.position(), world.spawn() + glm::vec3{0, 0, -player.walk_speed() * 0.1F}),
+    check(near(player.position(), world.spawn() + glm::vec3{0, 0, -player.run_speed() * 0.1F}),
           "the installed player controller reads bound actions through Character update");
 
+    auto const after_run = player.position();
+    devices.on_key(lc1::Key::LeftAlt, true);
+    input.update(devices);
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(near(player.position(), after_run + glm::vec3{0, 0, -player.walk_speed() * 0.1F}) &&
+              !player.running(),
+          "Alt walks while moving");
+
+    auto const after_walk = player.position();
+    devices.on_key(lc1::Key::LeftShift, true);
+    input.update(devices);
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(near(player.position(), after_walk + glm::vec3{0, 0, -player.sprint_speed() * 0.1F}) &&
+              near(player.horizontal_speed(), player.sprint_speed()) &&
+              player.sprint_speed() > player.run_speed() &&
+              player.run_speed() > player.walk_speed(),
+          "Shift takes precedence over Alt and sprints faster than the default run");
+    devices.on_key(lc1::Key::LeftShift, false);
+    devices.on_key(lc1::Key::LeftAlt, false);
+    input.update(devices);
     auto const stopped = player.position();
     frame.keyboard_enabled = false;
     controls = lc1::PlayerCharacterController::read_input(input, frame);
@@ -91,7 +113,7 @@ void bound_player_controller()
     controls = lc1::PlayerCharacterController::read_input(input, frame);
     player.update(0.1F, world);
     check(player.controller() == controller &&
-              near(player.position(), stopped + glm::vec3{player.walk_speed() * 0.1F, 0, 0}),
+              near(player.position(), stopped + glm::vec3{player.run_speed() * 0.1F, 0, 0}),
           "one binding follows later input frames and camera bases without replacing controllers");
 
     devices.begin_frame();
@@ -120,9 +142,10 @@ void intent_rules()
 
     // Character, not the controller, chooses the speed that belongs to a sprint request.
     auto sprinter = make_character();
-    apply_character_intent(sprinter, 0.1F, world, {.move = {0, -1}, .sprint = true});
-    check(near(sprinter.position(), world.spawn() + glm::vec3{0, 0, -sprinter.run_speed() * 0.1F}),
-          "sprint intent uses the character's run speed");
+    apply_character_intent(sprinter, 0.1F, world, {.move = {0, -1}, .gait = lc1::Gait::Sprint});
+    check(
+        near(sprinter.position(), world.spawn() + glm::vec3{0, 0, -sprinter.sprint_speed() * 0.1F}),
+        "sprint intent uses the character's sprint speed");
 
     // The same jump request is accepted only by the grounded state rule in Character.
     auto jumper = make_character();
@@ -140,7 +163,7 @@ void intent_rules()
     check(idle.accepts_ambient_requests(), "grounded idle character accepts ambient requests");
     apply_character_intent(idle, 0, world, {.move = {0, 1}});
     check(!idle.accepts_ambient_requests(), "moving character defers ambient requests");
-    apply_character_intent(idle, 0, world, {.sprint = true});
+    apply_character_intent(idle, 0, world, {.gait = lc1::Gait::Sprint});
     check(!idle.accepts_ambient_requests(), "sprinting character defers ambient requests");
     apply_character_intent(idle, 0, world, {.jump = true});
     check(!idle.accepts_ambient_requests(), "jumping character defers ambient requests");

@@ -4,6 +4,7 @@
 #include "lc1/error.hpp"
 #include "lc1/game/character/character.hpp"
 #include "lc1/game/character/idle-ai-character-controller.hpp"
+#include "lc1/game/character/patrol-ai-character-controller.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/debug/demo-ai-character-controller.hpp"
 #include "lc1/game/party/faction.hpp"
@@ -56,14 +57,16 @@ lc1::Continent make_world()
     }};
 }
 
-lc1::CharacterInit config(std::uint32_t id, std::string name, lc1::Party &party)
+lc1::CharacterInit config(std::uint32_t id, std::string name, lc1::Party &party,
+                          lc1::Recruitment terms = {})
 {
     return {.keyid = id,
             .name = std::move(name),
-            .sex = false,
+            .gender = lc1::Gender::Male,
             .age = 18,
             .party = &party,
             .level = 1,
+            .recruitment = terms,
             .equipment = {},
             .main_hand = nullptr};
 }
@@ -76,7 +79,9 @@ struct World {
     lc1::Character player{continent, {.position = continent.spawn()}, config(1, "Player", party)};
     lc1::Character captive{continent, {.position = continent.spawn()}, config(2, "Captive", party)};
     lc1::Character leader{continent, {.position = continent.spawn()}, config(3, "Leader", other)};
-    lc1::Character worker{continent, {.position = continent.spawn()}, config(4, "Worker", other)};
+    lc1::Character worker{continent,
+                          {.position = continent.spawn()},
+                          config(4, "Worker", other, {.type = lc1::ServiceType::Volunteer})};
     lc1::Character passerby{
         continent, {.position = continent.spawn()}, config(5, "Passerby", other)};
 
@@ -117,6 +122,15 @@ void rules_and_lifecycle(std::filesystem::path const &path)
           "recruitment takes precedence over same-party dialogue");
     check(catalog.select(world.player, world.leader, lc1::DialogTrigger::Interaction) == "greeting",
           "an unrelated leader uses the fallback");
+    check(catalog.select(world.player, world.passerby, lc1::DialogTrigger::Interaction) ==
+                  "greeting" &&
+              catalog.select(world.passerby, world.player, lc1::DialogTrigger::Nearby) !=
+                  "request_recruitment",
+          "a passerby without an offer cannot be invited or volunteer");
+    rejects([&] { world.party.recruit(world.player, world.passerby); },
+            "direct recruitment cannot bypass the resident's eligibility");
+    check(world.passerby.party() == &world.other && world.other.has_member(world.passerby.id()),
+          "a refused recruitment leaves the original roster intact");
     rejects([&] { catalog.script("missing"); }, "unknown script ids fail");
 
     auto const &greeting = catalog.script("greeting");
@@ -444,7 +458,48 @@ void invalid_catalogs(std::filesystem::path const &path)
     malformed(replaced("cooldown_seconds: 30.0", "cooldown_seconds: -1"),
               "negative cooldown fails");
     malformed(replaced("end_distance: 5.0", "end_distance: 1.0"), "inverted distance limits fail");
+    malformed(replaced("dialog: small_talk", "dialog: small_talk, idle_chat_interval: -1"),
+              "negative idle chat intervals fail");
     malformed(original + "typo: true\n", "unknown catalog fields fail");
+
+    {
+        auto text = replaced("dialog: small_talk", "dialog: small_talk, idle_chat_interval: 60");
+        auto const recruitment = text.find("conditions: [CanBeRecruited]");
+        text.insert(recruitment, "minimum_target_renown: 100, ");
+        std::ofstream{directory.path / "catalog.yaml"} << text;
+        lc1::DialogSystem chats{directory.path / "catalog.yaml"};
+        World crowd{chats};
+        auto roster = crowd.participants();
+        auto participants = [&] {
+            return std::ranges::count_if(roster, [&](auto *actor) { return chats.find(*actor); });
+        };
+        chats.update(8, roster, {});
+        check(participants() == 0, "the initial delay does not trigger a wave of idle chat");
+        chats.update(60, roster, {});
+        check(participants() == 2, "a crowd starts only one local conversation");
+        chats.reset();
+        crowd.worker.move(crowd.continent, {12, 0, 0});
+        crowd.passerby.move(crowd.continent, {12, 0, 0});
+        chats.update(68, roster, {});
+        check(participants() == 4, "distant groups can chat independently");
+        chats.reset();
+        crowd.worker.ai_controller()->set_order(lc1::CompanionOrder::Follow);
+        std::array pair{&crowd.worker, &crowd.passerby};
+        chats.update(68, pair, {});
+        check(participants() == 0, "neither side interrupts a follow order with idle chat");
+        lc1::PatrolAiCharacterController patrol{
+            chats,
+            character_lookup({&crowd.worker, &crowd.passerby}),
+            {{.position = crowd.worker.position()},
+             {.position = crowd.worker.position() + glm::vec3{0, 0, 3}}},
+            0.1F};
+        crowd.worker.set_controller(&patrol);
+        crowd.worker.update(0.1F, crowd.continent);
+        chats.update(60, pair, {});
+        check(crowd.worker.moving() && participants() == 0,
+              "a passing patrol neither starts nor receives idle chat");
+        check(chats.start(crowd.worker, crowd.passerby), "manual interaction remains available");
+    }
 
     {
         std::ofstream{directory.path / "catalog.yaml"}

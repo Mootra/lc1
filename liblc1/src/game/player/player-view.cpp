@@ -9,6 +9,34 @@
 #include <spdlog/spdlog.h>
 
 namespace lc1 {
+std::optional<glm::vec3> PlayerView::ground_target(glm::vec2 pixel, glm::vec2 viewport,
+                                                   float height) const
+{
+    if (viewport.x <= 0 || viewport.y <= 0)
+        return {};
+    auto uv = pixel / viewport * 2.F - 1.F;
+    auto const direction = glm::inverse(camera_.projection_matrix()) * glm::vec4{uv.x, -uv.y, 1, 1};
+    auto const ray =
+        glm::normalize(glm::transpose(glm::mat3(camera_.view_matrix())) * glm::vec3(direction));
+    if (ray.y >= -.001F)
+        return {};
+    auto const origin = camera_.position();
+
+    for (int pass = 0; pass < 5; ++pass) {
+        float const depth = (height - origin.y) / ray.y;
+        if (depth <= 0)
+            return {};
+        auto const hit = origin + ray * depth;
+        glm::vec2 const xz{hit.x, hit.z};
+        auto ground = continent_->ground_height(xz);
+        if (!ground)
+            return {};
+        if (std::abs(*ground - height) < .05F)
+            return glm::vec3{xz.x, *ground, xz.y};
+        height = *ground;
+    }
+    return {};
+}
 
 namespace {
 glm::vec2 edge_motion(glm::vec2 cursor, glm::vec2 size)

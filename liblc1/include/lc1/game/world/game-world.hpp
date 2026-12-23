@@ -36,6 +36,9 @@ struct WorldPlayer {
     std::optional<OrePickup> ore_target{};
     std::optional<std::uint32_t> pickup_resource{};
     std::optional<TreePruning> pruning{};
+    std::optional<ServiceView> service{};
+    std::optional<std::uint64_t> sleep_hit{};
+    float feedback_seconds = 0;
 };
 
 // Owns the local simulation. No window, renderer, audio or input-device dependencies.
@@ -110,6 +113,8 @@ class GameWorld {
 
     std::span<OreNode const> ore_nodes() const { return ore_nodes_; }
 
+    std::span<Arrow const> arrows() const { return arrows_; }
+
     std::span<DroppedItem const> dropped_items() const { return dropped_items_; }
 
     auto const &definitions() const { return definitions_; }
@@ -124,11 +129,16 @@ class GameWorld {
     void link_party_members(Save const &save);
     void refresh_character_roster();
     void issue_formation(Character &leader, FormationRequest const &request);
+    bool aim_bow(Character &shooter, Character const &target, WorldCollision const &collision);
+    void update_arrows(float dt);
     void update_formations(float delta_seconds);
     void update_combat(float delta_seconds);
     Character *character_by_id(std::uint32_t keyid, std::string_view what) const;
     Character *find_interaction_target(Character &actor, std::span<Character *const> nearby) const;
 
+    void advance_southfield();
+    void visit_southfield(WorldPlayer &player, float delta_seconds);
+    std::optional<Southfield> southfield_;
     double local_hour_;
     MotionProfiles motion_profiles_;
     Continent continent_;
@@ -137,6 +147,7 @@ class GameWorld {
     Hydrology hydrology_;
     std::vector<Tree> trees_;
     std::vector<OreNode> ore_nodes_;
+    std::vector<Arrow> arrows_;
     std::vector<DroppedItem> dropped_items_;
     std::shared_ptr<WorldDefinitions const> definitions_;
 

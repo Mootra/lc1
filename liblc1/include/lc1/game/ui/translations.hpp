@@ -179,6 +179,13 @@ struct HudText {
     std::string owed;
     std::string leaving;
     std::string flight;
+    std::string market;
+    std::string counter;
+    std::string bed;
+    std::string closed;
+    std::string sleeping;
+    std::array<std::string, 3> occupancy;
+    std::array<std::string, 3> service_result;
     std::string pickup;
     std::string full;
     std::string prune;

@@ -26,7 +26,7 @@
 | `continent/` | 大陆数据与地理查询、布局/原型/生成数据、地形绘制 |
 | `party/` | 队伍、阵营、命令和[阵型几何](design/party.md#编队操作)。GameWorld 在移动前根据命令与敌情设置 AI 目标，GameUi 使用同一套几何计算预览。 |
 | `dialog/` | 对话脚本、单场会话、入口规则与冷却 |
-| `world/` | `GameWorld` 装配与更新、从运行对象生成存档记录、`WorldPresentation`、可交互对象 |
+| `world/` | `GameWorld` 管理[首次砍伐后的地图树](design/resources/wood.md#斧头砍伐与倒木)、装配与更新、从运行对象生成存档记录、`WorldPresentation`、可交互对象 |
 | `session/` | `GameSession` 主线程协调、`GameSimulation` 固定步长线程、`Save` 的 YAML 读写、版本迁移和记录校验 |
 | `ui/` | 会话内 ImGui 界面与音乐浏览器 |
 | `debug/` | GPU 测试用 PBR 展示及 demo AI |
@@ -76,7 +76,7 @@
 | `GameSession` | 读取输入、按焦点/context/ImGui capture 门控、协调各阶段、向 Application 提交命名保存及读档请求、直接设置窗口标题和光标捕获，并向 Application 提供退出状态和表现数据 |
 
 `Character` 位于 `game/character/character.*`，内部唯一的 `scene::Transform` 保存脚底位置和身体朝向。
-它不保存 Scene 或模型实例借用；接受攻击后推进近战轨迹与伤害规则，并发布表现所需状态。`Party` 管理成员、招募、命令和[服役合同](dialog.md#士兵服役)。`GameWorld` 按模拟步长换算游戏小时，推进各队结算。
+它不保存 Scene 或模型实例借用。角色推进近战轨迹，管理拉弓和扣箭。`GameWorld` 在 `world/archery.cpp` 中处理 AI 瞄准、箭矢飞行和命中，通过 `WorldSnapshot` 发布在途箭矢和拉弓状态。`Party` 管理成员、招募、命令和[服役合同](dialog.md#士兵服役)。`GameWorld` 按模拟步长换算游戏小时，推进各队结算。
 
 `GameSession` 在启动和读档时把 `game_config.presentation_root` 传给 `WorldPresentation`。配置目录默认是 [runtime/client/presentation](../runtime/client/presentation)。每次创建会话时读取一次，运行时调整不会写回 YAML 或存档。
 
@@ -211,7 +211,8 @@ Client 持有模型、音频、字体、表现配置、画质和本地偏好。S
 在同一个固定步长推进。远处居民可复用[作息决策](character.md#聚落居民)。角色名单按 keyid 排序，非跟随者先更新、跟随者后更新。GameWorld 持有 Relations 并将值复制到 WorldSnapshot，移动前消费 SocialRequest、更新战斗感知和临时敌对，所有角色移动完成后结算近战命中并记录队伍冲突，再推进交互与对话；战斗规则见[角色文档](character.md#近战命中受击与死亡)。
 `Game speed` 改变两次 tick 之间的现实时间，目标间隔为 `1 / (tick_rate × rate)` 秒。切换倍率时唤醒线程，保留正在等待的步内进度。若旧倍率下已过期，下一步立即执行，从切换时刻重新排期，避免退出快进后继续追赶旧进度。
 `WorldSnapshot::simulation_seconds` 按已完成的 tick 计算，表现快照和角色位姿用同一个插值系数。居民作息与日照共用 Simulation 发布的时间，每 `world.seconds_per_hour` 个游戏秒推进一小时。
-`GameSimulation` 从 `world.initial_hour` 起按 tick 计算连续的 `world_hours`，先更新居民作息，再发布 Snapshot。插值后按 24 小时取余，跨午夜时保持连续。
+`GameSimulation` 从[存档时间](save-data.md#南田村经营状态)或 `world.initial_hour` 起按 tick 计算连续的 `world_hours`，先更新居民作息，再发布 Snapshot。插值后按 24 小时取余，跨午夜时保持连续。
+旅店休息时每模拟秒额外推进一个日历小时，最多到退房时刻。GameWorld 在角色受击处理后结算休息、南田村营业和租约，额外时间也计入服役合同。GameSimulation 把额外时间计入日历起点。所有玩家共享日历，物理、战斗、天气与水文仍按实际模拟步长更新。
 倍率不变时，工作线程延误按原有截止时间补步，主线程卡顿不会暂停世界；
 若持续算不过来，模拟会落后于现实时间，不承诺跨机器浮点确定性。
 

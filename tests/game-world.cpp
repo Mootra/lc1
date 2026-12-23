@@ -270,6 +270,8 @@ void player_party_membership()
     TestSaveSlot save;
     auto data = lc1::Save{save.directory()}.data();
     data.session.players = {{17, 1}, {29, 100025}};
+    std::ranges::find(data.characters, 100025U, &lc1::SerializedCharacter::keyid)->recruitment =
+        lc1::Recruitment{};
     lc1::Save::write(save.directory(), data);
     lc1::GameWorld world{lc1::Save{save.directory()}, dialog_catalog, fixtures};
     auto &leader = world.player(lc1::PlayerId{17});
@@ -288,6 +290,7 @@ void player_party_membership()
           "a player cannot manage equipment in another party");
     party->recruit(leader, member);
     check(member.party() == party && member.controller() == controller &&
+              !party->contract(member.id()) &&
               member.companion_order() == lc1::CompanionOrder::None &&
               !party->can_command(leader, member),
           "recruitment preserves human control and does not offer AI orders");

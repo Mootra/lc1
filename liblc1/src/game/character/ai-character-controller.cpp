@@ -26,6 +26,17 @@ void AiCharacterController::set_order(CompanionOrder order)
     order_ = order;
 }
 
+void AiCharacterController::draw_bow(glm::vec3 aim)
+{
+    auto &intent = combat_intent_.emplace();
+    intent.body_direction = glm::vec3{aim.x, 0, aim.z};
+    intent.point_direction = aim;
+    auto const draw = character().bow_draw();
+    intent.swing_weapon = !draw;
+    intent.release_attack = draw && *draw >= 1;
+    intent.hold_attack = !intent.release_attack;
+}
+
 void AiCharacterController::engage(Character const &target, CombatResponse response,
                                    WorldCollision const &collision)
 {
@@ -70,7 +81,7 @@ void AiCharacterController::engage(Character const &target, CombatResponse respo
         weapon && !non_melee ? weapon->definition().property().range : actor.unarmed_reach();
     if (arrest || blocked || flee || distance > reach * 0.85F + target.half_width()) {
         intent.move = {heading.x, heading.z};
-        intent.sprint = true;
+        intent.gait = Gait::Sprint;
     }
     else if (glm::dot(direction, actor.body_heading()) > 0.95F) {
         intent.swing_weapon = true;
@@ -185,8 +196,9 @@ CharacterIntent AiCharacterController::companion_update(float delta_seconds,
 
     follow_gap_ = distance - stop_distance;
     // Separate the run and walk thresholds to avoid changing gait every tick.
-    intent.sprint = (!goal_ || !goal_->march) && follow_gap_ > (character.running() ? 1.F : 3.F);
-    float const speed = intent.sprint ? character.run_speed() : character.walk_speed();
+    if ((!goal_ || !goal_->march) && follow_gap_ > (character.running() ? 1.F : 3.F))
+        intent.gait = Gait::Run;
+    float const speed = intent.gait == Gait::Run ? character.run_speed() : character.walk_speed();
     float const scale = std::min(1.F, follow_gap_ / speed / delta_seconds);
     intent.move = glm::vec2{heading.x, heading.z} * scale;
     intent.face_movement = true;

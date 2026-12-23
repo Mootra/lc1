@@ -42,7 +42,7 @@ struct ProportionsRequest {
 struct PlayerControls {
     PlayerCharacterInput view{};
     glm::vec2 movement{};
-    bool sprint = false;
+    Gait gait = Gait::Run;
     bool crouch = false;
     bool toggle_prone = false;
     bool toggle_debug_flight = false;

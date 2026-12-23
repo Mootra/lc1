@@ -46,6 +46,7 @@ class PlayerView {
     void set_aspect_ratio(float aspect_ratio);
 
     bool oblique() const;
+    std::optional<glm::vec3> ground_target(glm::vec2 pixel, glm::vec2 viewport, float height) const;
     bool first_person() const;
     // Only an unlocked map camera chooses terrain independently of the player.
     std::optional<glm::vec3> map_focus() const;

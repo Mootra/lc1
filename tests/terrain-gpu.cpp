@@ -548,6 +548,9 @@ int main(int argc, char **argv)
         }
         travel(plain.spawn(), true, true, true);
         travel(plain.spawn(), true, true);
+        // Beyond the detailed terrain ring the watchtower must still use the very
+        // same textured model, without either dropping it or drawing it twice.
+        travel({0, 0, 1400}, false, true);
         travel(away, false, false);
         travel(plain.spawn(), true, true);
         travel(away, false, false);

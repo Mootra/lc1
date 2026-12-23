@@ -125,7 +125,7 @@ lc1_add_suite(continent lc1_continent_tests lc1_game
         terrain_coverage relief_across_chunks
         camera_projection perspective_camera_zoom camera_lock_and_edge_pan
     INTEGRATION
-        player_and_city present_relief valley_relief continental_watersheds bell_ascent mill_walk scenario_blocks showcase_platform_jump
+        player_and_city forest_trunks present_relief valley_relief continental_watersheds bell_ascent mill_walk scenario_blocks showcase_platform_jump
         switchback_stairs
 )
 
@@ -264,13 +264,13 @@ lc1_add_suite(game_world lc1_game_world_tests lc1_game
     INTEGRATION
         inventory_equipment_and_flashlight iron_helmet_salvage
         discard_and_pick_up shovel_terrain iron_production authored_tree_placements
-        tree_felling_and_processing crouch_checkpoint proportions_checkpoint
+        forest_logging prototype_logging tree_felling_and_processing crouch_checkpoint proportions_checkpoint
         debug_flight_input melee_damage_and_save control_physics_camera_order
         independent_interactions player_party_membership snapshot_lifetime
-        formation_layouts formation_commands formation_fire formation_march formation_passage
+        formation_layouts formation_commands bow_flight formation_fire formation_march formation_passage
         follow_detour character_contacts movement_during_npc_dialog social_rules party_hostility service_contracts dynamic_npc_roster world_and_save reload_world world_applies_control
         player_movement_and_save attack_animation_timing house_patrol_save
-        village_residents daily_routine scenario_inventory processing_checkpoint
+        village_residents daily_routine southfield_services scenario_inventory processing_checkpoint
 )
 
 add_test(NAME villager_activity
@@ -415,6 +415,7 @@ if(NOT CMAKE_CROSSCOMPILING)
         "${PROJECT_SOURCE_DIR}/liblc1/src/game/debug/pbr-showcase.cpp"
         pbr/torch.cpp
         pbr/village.cpp
+        pbr/horizon.cpp
         "${PROJECT_SOURCE_DIR}/lc1/imgui-layer.cpp"
         "${PROJECT_SOURCE_DIR}/lc1/character-preview-renderer.cpp"
     )

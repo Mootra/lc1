@@ -8,6 +8,8 @@
 
 namespace lc1 {
 
+enum class Gait { Walk, Run, Sprint };
+
 // One frame of "what does this character want to do". Controllers produce an intent;
 // Character resolves it against its own pose, state and gameplay rules. An intent never
 // contains velocity, movement speed or an already-applied state change.
@@ -43,7 +45,7 @@ struct CharacterIntent {
     float debug_flight_speed = 1;
     float flight_vertical = 0; // -1 descends, +1 ascends; only used during debug flight.
     bool jump = false;
-    bool sprint = false;
+    Gait gait = Gait::Walk;
     bool crouch = false;
     bool toggle_prone = false;
     bool swing_weapon = false;

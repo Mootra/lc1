@@ -3,6 +3,7 @@
 #include "lc1/error.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/terrain/ground-noise.hpp"
+#include "lc1/game/world/tree.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -498,6 +499,23 @@ std::vector<TerrainRecord> Terrain::records() const
         }
     }
     return result;
+}
+
+void Terrain::sync_tree_roots(std::span<Tree const> trees)
+{
+    TreeRoots roots;
+    for (auto const &tree : trees)
+        if (tree.definition.landscape.value()) {
+            auto p = tree.position();
+            roots.emplace(p.x, p.z);
+        }
+    roots_ = roots.empty() ? nullptr : std::make_shared<TreeRoots const>(std::move(roots));
+}
+
+Terrain::TreeRoots const &Terrain::tree_roots() const
+{
+    static TreeRoots const empty;
+    return roots_ ? *roots_ : empty;
 }
 
 bool Terrain::collapsed(std::uint32_t building) const

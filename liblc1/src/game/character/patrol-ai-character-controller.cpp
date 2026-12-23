@@ -65,7 +65,7 @@ CharacterIntent PatrolAiCharacterController::decide_behavior(float delta_seconds
         // Character owns speed, collision and body turning; the patrol only asks to move.
         intent.move = glm::vec2{direction.x, direction.z};
         intent.face_movement = true;
-        intent.sprint = target.sprint;
+        intent.gait = target.sprint ? Gait::Sprint : Gait::Walk;
     }
 
     return intent;

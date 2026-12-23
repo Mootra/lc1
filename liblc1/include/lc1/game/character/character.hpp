@@ -15,6 +15,7 @@
 #include "lc1/game/character/character-proportions.hpp"
 #include "lc1/game/character/combat.hpp"
 #include "lc1/game/character/equipment.hpp"
+#include "lc1/game/character/gender.hpp"
 #include "lc1/game/character/weapon.hpp"
 #include "lc1/game/party/companion-order.hpp"
 #include "lc1/game/physics/character-motion.hpp"
@@ -27,6 +28,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace lc1 {
@@ -34,6 +36,7 @@ namespace lc1 {
 class AiCharacterController;
 
 class Continent;
+struct GroundBounds;
 struct CharacterObstacle;
 class Equipment;
 class Faction;
@@ -54,7 +57,7 @@ enum class CharacterStatus : std::uint8_t {
 struct CharacterInit {
     std::uint32_t keyid{};
     std::string name{};
-    bool sex{};
+    Gender gender{};
     int age{};
     Party *party{};
     CharacterLevel level{};
@@ -69,8 +72,8 @@ struct CharacterInit {
     std::optional<AnimationMotion> animation_motion{};
     ControlStyle control_style = ControlStyle::Combat;
     float health_lost = 0;
-    float base_walk_speed = 4.5F;
-    float run_speed_bonus = 4.5F;
+    float base_walk_speed = 1.6F;
+    float run_speed_bonus = 1.9F;
     CharacterSettings settings{};
 };
 
@@ -94,7 +97,7 @@ class Character {
     ~Character();
 
     std::string const &name() const;
-    bool sex() const;
+    Gender gender() const;
     int age() const;
     Party *party() const;
 
@@ -128,13 +131,20 @@ class Character {
     float agility() const;
     float walk_speed() const;
     float run_speed() const;
+    float sprint_speed() const;
     CharacterId id() const;
 
     std::uint64_t attack_sequence() const;
 
     AttackDirection attack_direction() const { return attack_direction_; }
 
-    bool preparing_attack() const { return preparing_attack_; }
+    bool preparing_attack() const { return preparing_attack_ || bow_draw_.has_value(); }
+
+    std::optional<float> bow_draw() const { return bow_draw_; }
+
+    glm::vec3 bow_aim() const { return bow_aim_; }
+
+    std::optional<Arrow> take_arrow() { return std::exchange(shot_, std::nullopt); }
 
     // -1..0 windup, 0..1 active, 1..2 recovery.
     float attack_phase() const;
@@ -193,6 +203,8 @@ class Character {
     float attack_progress() const { return attack_elapsed_ / combat::swing_duration; }
 
     bool running() const { return running_; }
+
+    float horizontal_speed() const { return horizontal_speed_; }
 
     bool moving() const { return moving_; }
 
@@ -256,14 +268,14 @@ class Character {
                                                 std::span<Tree> trees = {},
                                                 std::span<OreNode> ore_nodes = {},
                                                 std::optional<CharacterId> duel_opponent = {});
-    std::optional<glm::vec2> attack_x_bounds() const;
+    std::optional<GroundBounds> attack_bounds() const;
     std::optional<bool> take_shovel_stroke();
 
   private:
     // Resolves the requested actions before physics. Called only by update().
     void apply_intent(float delta_seconds, CharacterIntent const &intent);
     void turn_toward(glm::vec3 direction, float delta_seconds);
-    glm::vec3 walking_velocity(glm::vec3 direction, bool running, bool face_movement,
+    glm::vec3 walking_velocity(glm::vec3 direction, float speed, bool face_movement,
                                float delta_seconds);
     float reaction_limit() const;
 
@@ -280,6 +292,7 @@ class Character {
     void update_animation_motion(float delta_seconds, WorldCollision const &collision,
                                  CharacterIntent const &intent);
 
+    friend class RangedWeapon;
     friend class MeleeWeapon;
     friend class Axe;
     friend class Pickaxe;
@@ -297,12 +310,16 @@ class Character {
     AttackDirection attack_direction_ = AttackDirection::Overhead;
     bool attack_direction_locked_ = false;
     bool preparing_attack_ = false;
+    std::optional<float> bow_draw_;
+    glm::vec3 bow_aim_{0, 0, -1};
+    std::uint64_t shots_ = 0;
+    std::optional<Arrow> shot_;
     std::optional<bool> shovel_fill_;
     std::uint64_t nod_sequence_ = 0;
 
     std::uint32_t keyid_;
     std::string name_;
-    bool sex_;
+    Gender gender_;
     int age_;
     Party *party_;
     CharacterLevel level_;
@@ -338,6 +355,7 @@ class Character {
     bool pointing_ = false;
     glm::vec3 point_direction_{0, 0, -1};
     bool running_ = false;
+    float horizontal_speed_ = 0;
     bool moving_ = false;
     std::optional<TimedCharacterAnimation> timed_motion_;
     glm::vec3 animation_move_direction_{};

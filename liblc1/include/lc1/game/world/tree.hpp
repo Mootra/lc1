@@ -10,8 +10,12 @@
 namespace lc1 {
 
 struct TreeDefinition {
-    float trunk_radius = 0.35F;
+    static constexpr float default_radius = 0.35F;
+    float trunk_radius = default_radius;
     std::uint32_t cuts_required = 4;
+    rfl::DefaultVal<float> scale{1.F};
+    rfl::DefaultVal<float> yaw{0.F}; // Radians about +Y.
+    rfl::DefaultVal<bool> landscape{false};
 };
 
 struct TreeInstance {
@@ -19,6 +23,7 @@ struct TreeInstance {
     std::uint32_t cuts = 0;
     float fall_time = 0;
     std::array<float, 3> log_offset{};
+    rfl::DefaultVal<std::array<float, 3>> ground_offsets{};
     rfl::DefaultVal<bool> pruned{false};
     rfl::DefaultVal<std::array<unsigned, 2>> section_cuts{};
     rfl::DefaultVal<std::array<bool, 3>> collected{};
@@ -47,7 +52,9 @@ struct Tree {
     TreeInstance instance;
 
     glm::vec3 position() const;
+    glm::mat4 transform() const;
     glm::vec3 grip_position() const;
+    TreeBounds section_bounds(unsigned section) const;
     bool fallen() const;
     bool segmented() const;
     bool section_detached(unsigned section) const;

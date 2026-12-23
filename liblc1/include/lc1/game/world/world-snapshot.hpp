@@ -1,6 +1,7 @@
 #pragma once
 #include "lc1/game/dialog/dialog-line.hpp"
 #include "lc1/game/world/relations.hpp"
+#include "lc1/game/world/southfield.hpp"
 
 #include "lc1/game/terrain/hydrology.hpp"
 
@@ -45,10 +46,13 @@ struct CharacterSnapshot {
     AttackDirection attack_direction = AttackDirection::Overhead;
     float attack_phase = 2;
     bool preparing_attack = false;
+    std::optional<float> bow_draw{};
+    glm::vec3 bow_aim{0, 0, -1};
     bool pointing = false;
     glm::vec3 point_direction{0, 0, -1};
     bool running = false;
     bool moving = false;
+    float horizontal_speed = 0;
     float crouch_amount = 0;
     float prone_amount = 0;
     float reaction_time = combat::death_duration;
@@ -90,6 +94,7 @@ struct PlayerSnapshot {
     std::optional<OrePickup> ore_target{};
     std::optional<std::uint32_t> pickup_resource{};
     std::optional<OreHint> ore_hint{};
+    std::optional<ServiceView> service{};
     std::optional<float> pruning_progress{};
 };
 
@@ -116,6 +121,7 @@ struct WorldSnapshot {
     std::vector<Party> parties{};
     std::vector<Tree> trees{};
     std::vector<OreNode> ore_nodes{};
+    std::vector<Arrow> arrows{};
     std::vector<DroppedItem> dropped_items{};
     std::map<PlayerId, PlayerSnapshot> players{};
     std::shared_ptr<WorldDefinitions const> definitions;

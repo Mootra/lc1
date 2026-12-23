@@ -15,6 +15,7 @@ std::vector<GameBinding> default_game_bindings()
         {GameInputContext::Gameplay, GameAction::MoveLeft, Key::Left},
         {GameInputContext::Gameplay, GameAction::MoveRight, Key::D},
         {GameInputContext::Gameplay, GameAction::MoveRight, Key::Right},
+        {GameInputContext::Gameplay, GameAction::Walk, Key::LeftAlt},
         {GameInputContext::Gameplay, GameAction::Sprint, Key::LeftShift},
         {GameInputContext::Gameplay, GameAction::Crouch, Key::LeftControl},
         {GameInputContext::Gameplay, GameAction::ToggleCrouch, Key::C},

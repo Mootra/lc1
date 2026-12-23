@@ -4,6 +4,7 @@
 #include "lc1/error.hpp"
 #include "lc1/game/character/idle-ai-character-controller.hpp"
 #include "lc1/game/character/patrol-ai-character-controller.hpp"
+#include "lc1/game/continent/landscape.hpp"
 #include "lc1/game/debug/demo-ai-character-controller.hpp"
 #include "lc1/game/debug/world-setup.hpp"
 #include "lc1/game/party/party.hpp"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <utility>
 
 namespace lc1 {
@@ -31,7 +33,8 @@ GameWorld::GameWorld(Save const &save, std::filesystem::path const &dialog_catal
 
 void GameWorld::load(Save const &save)
 {
-    local_hour_ = settings_.world.initial_hour;
+    southfield_ = save.southfield();
+    local_hour_ = southfield_ ? southfield_->hour : settings_.world.initial_hour;
     auto const started = std::chrono::steady_clock::now();
     spdlog::info("[world] loading continent={} save={}", save.continent().id,
                  save.directory().string());
@@ -79,7 +82,9 @@ void GameWorld::load(Save const &save)
     conflicts_.clear();
 
     trees_.assign(save.trees().begin(), save.trees().end());
+    terrain_.sync_tree_roots(trees_);
     ore_nodes_.assign(save.ore_nodes().begin(), save.ore_nodes().end());
+    arrows_.clear();
     dropped_items_.assign(save.dropped_items().begin(), save.dropped_items().end());
     build_world(save);
     auto definitions = std::make_shared<WorldDefinitions>();
@@ -204,7 +209,7 @@ void GameWorld::build_world(Save const &save)
         CharacterInit config{
             .keyid = record.keyid,
             .name = record.name,
-            .sex = record.sex,
+            .gender = record.gender,
             .age = record.age,
             .party = &parties_.at(record.party),
             .level = record.level,
@@ -300,6 +305,16 @@ bool GameWorld::remove_npc(CharacterId id)
             return entry.second.character == &npc;
         }))
         return false;
+    if (auto &v = southfield_) {
+        if (id.value == v->host || id.value == v->merchant || id.value == v->traveller ||
+            id.value == v->farmer)
+            return false;
+        if (v->guest == id.value) {
+            v->guest = 0;
+            v->checkout = 0;
+        }
+    }
+    std::erase_if(arrows_, [&](auto const &a) { return a.shooter == id; });
     retired_character_ids_.insert(id.value);
     std::erase_if(relations_.grudges,
                   [&](auto g) { return g.holder == id.value || g.target == id.value; });
@@ -583,6 +598,9 @@ void GameWorld::update_combat(float delta_seconds)
                  !relations_.dueling(actor->id().value, target->id().value) &&
                  !raiding(*actor, *target))
             response = CombatResponse::Flee;
+        if (response != CombatResponse::Flee && response != CombatResponse::Arrest &&
+            aim_bow(*actor, *target, collision))
+            continue;
         ai->engage(*target, response, collision);
     }
     std::erase_if(conflicts_, [&](auto const &entry) {
@@ -647,6 +665,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
             state.remaining = 1 + (node.keyid * 1664525U + state.round * 1013904223U) % 3;
         }
     }
+    update_arrows(delta_seconds);
     auto by_x = character_roster_;
     auto const x = [](Character const *character) { return character->position().x; };
     std::ranges::sort(by_x, {}, x);
@@ -660,7 +679,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
         max_half_width = std::max(max_half_width, character->half_width());
     std::vector<Character *> attack_candidates;
     for (auto *character : character_roster_)
-        if (auto const bounds = character->attack_x_bounds()) {
+        if (auto const bounds = character->attack_bounds()) {
             if (auto fill = character->take_shovel_stroke()) {
                 auto const reach = character->point_direction() *
                                    character->main_hand()->definition().property().range;
@@ -679,7 +698,8 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
                     }
                 }
             }
-            auto const candidates = nearby(bounds->x - max_half_width, bounds->y + max_half_width);
+            auto const candidates =
+                nearby(bounds->min.x - max_half_width, bounds->max.x + max_half_width);
             attack_candidates.assign(candidates.begin(), candidates.end());
             std::ranges::sort(attack_candidates, {}, &Character::id);
             std::optional<CharacterId> duel_opponent;
@@ -689,15 +709,89 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
                 if (d.second == character->id().value)
                     duel_opponent = CharacterId{d.first};
             }
+            // Let the normal blade sweep decide which nearby trunks were actually hit.
+            // Only those newly cut enter the persistent roster.
+            auto const existing = trees_.size();
+            auto const *held = character->main_hand();
+            if (held && held->definition().action() == WeaponAction::ChopTree &&
+                (character->attack_direction() == AttackDirection::Left ||
+                 character->attack_direction() == AttackDirection::Right)) {
+                std::uint32_t next = trees_.empty() ? 1 : trees_.back().keyid + 1;
+                auto candidate = [&](glm::vec3 root, float yaw, float scale, float radius) {
+                    if (terrain_.managed_tree(root))
+                        return;
+                    while (!next || std::ranges::find(trees_, next, &Tree::keyid) != trees_.end())
+                        ++next;
+                    trees_.push_back({.keyid = next++,
+                                      .definition = {.trunk_radius = radius,
+                                                     .scale = scale,
+                                                     .yaw = yaw,
+                                                     .landscape = true},
+                                      .instance = {.position = {root.x, root.y, root.z}}});
+                };
+                visit_forest(continent_, *bounds, [&](LandscapeSite const &site) {
+                    candidate(site.root(), site.a * 2.F * std::numbers::pi_v<float>, site.scale,
+                              site.radius());
+                    return false;
+                });
+                for (auto index : continent_.collision_candidates(
+                         (bounds->min + bounds->max) * .5F,
+                         .5F * std::max(bounds->max.x - bounds->min.x,
+                                        bounds->max.y - bounds->min.y))) {
+                    auto const &block = continent_.blocks()[index];
+                    if (block.shape != BlockShape::TreeTrunk || block.max.x < bounds->min.x ||
+                        block.min.x > bounds->max.x || block.max.z < bounds->min.y ||
+                        block.min.z > bounds->max.y)
+                        continue;
+                    auto root = trunk_position(block);
+                    candidate(root, trunk_yaw(root), 1.F, (block.max.x - block.min.x) * .5F);
+                }
+            }
             for (auto id : character->resolve_attack(attack_candidates, continent_, trees_,
                                                      ore_nodes_, duel_opponent)) {
                 record_hit(*character, this->character(id));
             }
+            auto const pending = std::span{trees_}.subspan(existing);
+            if (pending.empty())
+                continue;
+            auto const missed = std::ranges::remove_if(
+                pending, [](Tree const &tree) { return !tree.instance.cuts; });
+            trees_.resize(trees_.size() - missed.size());
+            if (trees_.size() == existing)
+                continue;
+            for (auto &tree : std::span{trees_}.subspan(existing)) {
+                auto &offsets = tree.instance.ground_offsets.value();
+                for (unsigned section = 0; section < offsets.size(); ++section) {
+                    auto const p = tree.section_position(section);
+                    if (auto ground = continent_.exterior({p.x, p.z}))
+                        offsets[section] = ground->height - tree.position().y;
+                }
+            }
+            terrain_.sync_tree_roots(trees_);
         }
     for (auto *character : character_roster_)
         if (character->dead() || character->reacting_to_hit())
             dialogs_.interrupt(*character);
 
+    double skipped_hours = 0;
+    if (southfield_) {
+        for (auto &[id, p] : players_) {
+            if (!p.sleep_hit)
+                continue;
+            auto const &actor = *p.character;
+            if (actor.hit_sequence() != *p.sleep_hit || actor.dead() || actor.detained() ||
+                actor.moving() || p.controls.interact || actor.id().value != southfield_->guest) {
+                p.sleep_hit.reset();
+                continue;
+            }
+            skipped_hours =
+                std::clamp(southfield_->checkout - local_hour_, 0., double(delta_seconds));
+            local_hour_ += skipped_hours;
+            if (local_hour_ >= southfield_->checkout)
+                p.sleep_hit.reset();
+        }
+        advance_southfield();
+    }
     // Resolve each player's actions in stable player-id order, then advance dialogue once.
     std::vector<DialogPlayer> dialog_players;
     dialog_players.reserve(players_.size());
@@ -849,6 +943,8 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
                 }
             }
         }
+        if (southfield_)
+            visit_southfield(player, delta_seconds);
         if (input.interact && pickup != dropped_items_.end()) {
             if (actor.bag().add(*game::find_resource(pickup->resource), 1)) {
                 dropped_items_.erase(pickup);
@@ -903,7 +999,7 @@ void GameWorld::update(float delta_seconds, std::map<PlayerId, PlayerControls> c
     for (auto &[id, party] : parties_)
         if (!party.contracts().empty())
             party.update_service(
-                delta_seconds / settings_.world.seconds_per_hour,
+                delta_seconds / settings_.world.seconds_per_hour + skipped_hours,
                 [this](CharacterId id) -> Character & { return character(id); }, parties_);
     dialogs_.update(delta_seconds, character_roster_, dialog_players);
 }
@@ -1004,6 +1100,8 @@ bool GameWorld::transfer_control(PlayerId id, CharacterId target)
     next->party()->remove_from_formation(next->id());
     next->set_controller(controller);
     player.character = next;
+    player.service.reset();
+    player.sleep_hit.reset();
     player.controls = {};
     player.interaction_target = nullptr;
     player.tree_target.reset();

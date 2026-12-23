@@ -45,30 +45,42 @@ std::vector<ForestLod> TreeModels::forest(ModelResources &resources) const
     add(standing.front(), full_detail_distance.value());
     for (auto const &lod : forest_lods.value())
         add(lod.path, lod.distance);
+    if (!forest_batch.value().empty()) {
+        auto source =
+            scene::ModelDefinition::load_from_file(resources.asset_root() / forest_batch.value());
+        if (source.mesh_count() != 1 || !source.skins().empty())
+            throw Error("forest batch must contain a single static mesh: {}", forest_batch.value());
+        levels.back().batch =
+            std::make_shared<scene::ModelDefinition::Source const>(std::move(source));
+    }
     return levels;
 }
 
 TreePresentation::TreePresentation(TreeModels const &config, std::span<Tree const> trees,
                                    scene::Scene &scene, ModelResources &resources,
                                    ItemPresentation const &items)
-    : config_(&config), scene_(&scene), resources_(&resources)
+    : config_(&config), scene_(&scene), resources_(&resources), items_(&items)
 {
-    for (auto const &tree : trees) {
-        auto &instance = instances_[tree.keyid];
-        auto const diameter = 2 * tree.definition.trunk_radius;
-        auto const scale =
-            glm::vec3{Tree::section_length, diameter, diameter} / items.extent(game::wood.keyid);
-        for (auto &log : instance.logs) {
-            log = scene.add_model(items.model(game::wood.keyid));
-            log->state.world_transform = glm::scale(glm::mat4{1}, scale);
-        }
-    }
+    update(trees);
 }
 
 void TreePresentation::update(std::span<Tree const> trees)
 {
     for (auto const &tree : trees) {
-        auto &models = instances_.at(tree.keyid);
+        auto [it, created] = instances_.try_emplace(tree.keyid);
+        auto &models = it->second;
+        if (created) {
+            auto const diameter = 2 * tree.definition.trunk_radius;
+            auto const scale = glm::vec3{Tree::section_length * tree.definition.scale.value(),
+                                         diameter, diameter} /
+                               items_->extent(game::wood.keyid);
+            for (auto &log : models.logs) {
+                log = scene_->add_model(items_->model(game::wood.keyid));
+                log->state.world_transform = glm::scale(
+                    glm::rotate(glm::mat4{1}, tree.definition.yaw.value(), glm::vec3{0, 1, 0}),
+                    scale);
+            }
+        }
         bool const pruned = tree.instance.pruned.value();
         bool const cut = tree.instance.cuts == tree.definition.cuts_required;
         auto const stage = std::min<std::size_t>(tree.instance.cuts, config_->standing.size() - 1);
@@ -77,7 +89,7 @@ void TreePresentation::update(std::span<Tree const> trees)
                 ModelAssetConfig asset;
                 asset.path = path;
                 auto model = resources_->instantiate(asset, {});
-                model.state.world_transform = glm::translate(glm::mat4{1}, tree.position());
+
                 if (animated) {
                     auto const &definition = model.state.definition();
                     auto const animation = definition.find_animation(config_->animation);
@@ -95,6 +107,7 @@ void TreePresentation::update(std::span<Tree const> trees)
                 part.path = &path;
             }
             auto &pose = part.model->state;
+            pose.world_transform = tree.transform();
             pose.visible = true;
             if (!animated)
                 return;
@@ -112,8 +125,11 @@ void TreePresentation::update(std::span<Tree const> trees)
              pruned || cut);
         for (unsigned i = 0; i < models.logs.size(); ++i) {
             auto const detached = tree.section_detached(i);
-            if (pruned && !detached)
+            if (pruned && !detached) {
                 show(models.sections[i], config_->sections[i], true);
+                models.sections[i].model->state.world_transform[3].y +=
+                    tree.instance.ground_offsets.value()[i];
+            }
             else if (models.sections[i].model)
                 models.sections[i].model->state.visible = false;
             auto &log = models.logs[i]->state;

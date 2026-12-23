@@ -205,6 +205,9 @@ DialogCatalog::DialogCatalog(std::filesystem::path const &path)
             throw Error("dialog catalog must contain scripts");
         for (auto const &rule : file.rules) {
             script(rule.dialog);
+            validate_time(rule.idle_chat_interval.value());
+            if (rule.idle_chat_interval.value() > 0 && rule.trigger != DialogTrigger::Nearby)
+                throw Error("idle chat requires a Nearby rule");
             if (rule.trigger != DialogTrigger::Interaction && rule.trigger != DialogTrigger::Nearby)
                 throw Error("unknown dialog trigger");
             if (rule.conditions.empty())
@@ -230,7 +233,7 @@ DialogScript const &DialogCatalog::script(std::string_view id) const
     return found->second;
 }
 
-std::string_view DialogCatalog::select(Character const &talker, Character const &target,
+DialogRule const *DialogCatalog::match(Character const &talker, Character const &target,
                                        DialogTrigger trigger) const
 {
     for (auto const &rule : rules_) {
@@ -239,7 +242,16 @@ std::string_view DialogCatalog::select(Character const &talker, Character const 
             target.renown() >= rule.minimum_target_renown.value() &&
             std::ranges::all_of(rule.conditions,
                                 [&](auto condition) { return matches(condition, talker, target); }))
-            return rule.dialog;
+            return &rule;
+    }
+    return nullptr;
+}
+
+std::string_view DialogCatalog::select(Character const &talker, Character const &target,
+                                       DialogTrigger trigger) const
+{
+    if (auto const *rule = match(talker, target, trigger)) {
+        return rule->dialog;
     }
     return {};
 }
@@ -557,19 +569,26 @@ bool DialogSystem::cooling_down(Character const &character) const
 bool DialogSystem::can_start(Character const &talker, Character const &target,
                              DialogTrigger trigger) const
 {
+    return eligible_rule(talker, target, trigger) != nullptr;
+}
+
+DialogRule const *DialogSystem::eligible_rule(Character const &talker, Character const &target,
+                                              DialogTrigger trigger) const
+{
     auto const available = [trigger](Character const &actor) {
         auto const *ai = actor.ai_controller();
         return !actor.detained() && !actor.dead() && !actor.reacting_to_hit() &&
                (!ai ||
                 (!ai->engaged() && (trigger != DialogTrigger::Nearby || !ai->in_formation())));
     };
-    return &talker != &target && available(talker) && available(target) && !find(talker) &&
-           !find(target) &&
-           glm::distance(talker.position(), target.position()) <=
-               catalog_.settings().start_distance &&
-           (trigger != DialogTrigger::Nearby ||
-            (initial_delay_ == 0.0F && !cooling_down(talker) && !cooling_down(target))) &&
-           !catalog_.select(talker, target, trigger).empty();
+    if (&talker == &target || !available(talker) || !available(target) || find(talker) ||
+        find(target) ||
+        glm::distance(talker.position(), target.position()) > catalog_.settings().start_distance)
+        return nullptr;
+    if (trigger == DialogTrigger::Nearby &&
+        (initial_delay_ > 0 || cooling_down(talker) || cooling_down(target)))
+        return nullptr;
+    return catalog_.match(talker, target, trigger);
 }
 
 bool DialogSystem::start(Character &talker, Character &target, DialogTrigger trigger)
@@ -586,9 +605,10 @@ bool DialogSystem::start(Character &talker, Character &target, DialogTrigger tri
             sessions_.erase(node);
         }
     }
-    if (!can_start(talker, target, trigger))
+    auto const *rule = eligible_rule(talker, target, trigger);
+    if (!rule)
         return false;
-    auto const id = catalog_.select(talker, target, trigger);
+    auto const &id = rule->dialog;
     sessions_.push_back({.id = std::string{id},
                          .talker = &talker,
                          .target = &target,
@@ -642,12 +662,15 @@ void DialogSystem::reset() noexcept
 {
     clear();
     initial_delay_ = catalog_.settings().initial_delay;
+    ambient_seconds_ = 0;
 }
 
 void DialogSystem::update(float delta_seconds, std::span<Character *const> characters,
                           std::span<DialogPlayer const> players)
 {
     validate_time(delta_seconds);
+    double const previous = ambient_seconds_;
+    ambient_seconds_ += std::max(0.0F, delta_seconds - initial_delay_);
     initial_delay_ = std::max(0.0F, initial_delay_ - delta_seconds);
     for (auto &[_, cooldown] : cooldowns_)
         cooldown = std::max(0.0F, cooldown - delta_seconds);
@@ -698,11 +721,37 @@ void DialogSystem::update(float delta_seconds, std::span<Character *const> chara
             if (player != players.end() && !player->accepts_requests)
                 continue;
             auto const distance = glm::distance(talker->position(), target->position());
-            if (distance <= best_distance && can_start(*talker, *target, DialogTrigger::Nearby) &&
-                (!best || distance < best_distance || target->id().value < best->id().value)) {
-                best = target;
-                best_distance = distance;
+            if (distance > best_distance ||
+                (best && distance == best_distance && target->id().value >= best->id().value) ||
+                target == talker)
+                continue;
+            auto const *rule = eligible_rule(*talker, *target, DialogTrigger::Nearby);
+            if (!rule)
+                continue;
+            if (double const interval = rule->idle_chat_interval.value(); interval > 0) {
+                // Fibonacci hashing spreads consecutive character IDs across the interval.
+                auto const phase = (talker->id().value * 2654435769U) / 4294967296.0;
+                if (std::floor(previous / interval + phase) ==
+                    std::floor(ambient_seconds_ / interval + phase))
+                    continue;
+                auto const idle = [](Character const &actor) {
+                    return actor.accepts_ambient_requests() && !actor.moving() &&
+                           actor.companion_order() == CompanionOrder::None;
+                };
+                if (!idle(*talker) || !idle(*target))
+                    continue;
+                if (std::ranges::any_of(sessions_, [&](Session const &session) {
+                        for (auto const *actor : {session.talker, session.target})
+                            if (glm::distance(actor->position(), talker->position()) <=
+                                    2 * radius ||
+                                glm::distance(actor->position(), target->position()) <= 2 * radius)
+                                return true;
+                        return false;
+                    }))
+                    continue;
             }
+            best = target;
+            best_distance = distance;
         }
         if (best)
             start(*talker, *best, DialogTrigger::Nearby);

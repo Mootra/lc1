@@ -314,6 +314,8 @@ and writes English and Simplified Chinese captures under `artifacts/` for layout
 
 `./lc1_pbr_tests --trees` checks axe rendering and captures oak cut stages, felling and dragging in `artifacts/tree-stage-*.ppm`.
 
+`./lc1_pbr_tests --horizon` captures the village, distant city and forest at 1200 × 800 under `artifacts/horizon-*.ppm`. It reports median GPU time over nine captures after four warm-up frames per view and checks that a distant skyline follows collapse and restoration without moving the camera.
+
 Other explicit GPU targets are `lc1_temporal_shadow_tests`, `lc1_shadow_path_tests`,
 `lc1_descriptor_heap_tests`, and `lc1_descriptor_heap_bulk_tests`. See the
 [descriptor heap test guide](docs/descriptor-heap-test.md) (Chinese) for its procedures.

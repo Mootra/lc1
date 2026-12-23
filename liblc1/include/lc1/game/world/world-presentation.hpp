@@ -115,6 +115,7 @@ class WorldPresentation {
     // entries.
     scene::Scene scene_;
     ItemPresentation items_;
+    std::vector<scene::Model *> arrows_; // Owned by scene_, pooled across frames.
     TreePresentation trees_;
     OrePresentation ore_;
     CharacterPresentation characters_;

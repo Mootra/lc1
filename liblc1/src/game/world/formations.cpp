@@ -395,31 +395,10 @@ void GameWorld::update_formations(float dt)
                 if (!g.routing && enemy && g.order != Retreat && g.order != Regroup &&
                     g.order != Drill && !soldier.detained() && !soldier.dead() &&
                     (g.order != Engage || engage)) {
-                    if (ranged && dt > 0 && g.fire &&
-                        distance <= weapon->definition().property().range && !g.volley &&
-                        !soldier.reacting_to_hit()) {
-                        auto const from = soldier.eye_position();
-                        auto const to = enemy->eye_position();
-                        auto const obstructed = [&](Character const *other) {
-                            if (other == &soldier || other == enemy || other->dead())
-                                return false;
-                            auto const feet = other->position();
-                            auto const r = other->half_width();
-                            return segment_box_fraction(from, to, feet - glm::vec3{r, 0, r},
-                                                        feet + glm::vec3{r, other->height(), r})
-                                .has_value();
-                        };
-                        if (glm::dot(soldier.body_heading(), glm::normalize(to - from)) > .85F &&
-                            !collision.segment_blocked(from, to, .025F) &&
-                            !std::ranges::any_of(character_roster_, obstructed)) {
+                    if (ranged && g.fire && !g.volley && aim_bow(soldier, *enemy, collision)) {
+                        if (soldier.bow_draw().value_or(0) >= 1.F)
                             fired = true;
-                            if (!enemy->blocks_with_shield(from)) {
-                                enemy->take_damage(weapon->definition().property().attack);
-                                record_hit(soldier, *enemy);
-                                if (enemy->dead())
-                                    enemy = nullptr;
-                            }
-                        }
+                        continue;
                     }
                     else if (!ranged && (g.order == Charge || engage ||
                                          distance <= reach * .85F + enemy->half_width())) {
@@ -439,7 +418,8 @@ void GameWorld::update_formations(float dt)
                                            wall && slot.front && !g.routing, discipline});
             }
             if (fired)
-                g.volley = 2;
+                g.volley =
+                    std::max(0.F, settings_.character.attack_cooldown_seconds - Arrow::draw_time);
             if (arrived && !danger && g.order == Drill)
                 g.training = std::min(1.F, g.training + dt / 120.F);
             if (arrived && !g.routing && !g.passage &&

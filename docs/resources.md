@@ -52,7 +52,7 @@ AVIF、BMP、TIFF、ICO 和 SVG 图片交给 Git LFS（扩展名不区分大小�
 
 ## 建筑模型
 
-[buildings.yaml](../runtime/client/presentation/buildings.yaml) 将地基的模型名映射到 GLB，共用一套 PBR 贴图。
+[buildings.yaml](../runtime/client/presentation/buildings.yaml) 将地基的模型名映射到 GLB，共用一套 PBR 贴图。建筑实例在场景装配时注册一次，地形 LOD 切换不会替换 GLB 或丢掉 UV。可见性由[距离与地基状态](continent.md#地形区块)控制。
 `BuildingModels` 按地基边界、朝向和檐高放置实例。模型正面为局部 +Z，墙体在 XZ 平面覆盖单位方形，底部为 Y=0。
 `Roof` 从 Y=1 的檐口起算，按屋脊高度独立缩放。`Door` 的原点随正立面移动，门框、门扇和店铺门廊以米建模，
 节点抵消整栋楼的缩放。水车使用 `MillWheel` 锚点。建筑碰撞与坍塌见[建筑支撑](continent.md#建筑支撑)。
@@ -61,12 +61,16 @@ AVIF、BMP、TIFF、ICO 和 SVG 图片交给 Git LFS（扩展名不区分大小�
 
 ## 野外树木
 
-`WorldPresentation` 加载一次 [trees.yaml](../runtime/client/presentation/trees.yaml)。`TreeModels::forest` 直接使用 `standing[0]` 作为近景树，和未砍伐的树共享 `ModelResources` 中的模型、材质和 BLAS。每个实例只保存变换和显示状态。后台地形任务只生成放置数据，渲染线程按观察点距离增删 Scene 实例，按镜头距离选择细节。卸载 Chunk 时同时移除对应树木。
+`WorldPresentation` 加载一次 [trees.yaml](../runtime/client/presentation/trees.yaml)。`TreeModels::forest` 直接使用 `standing[0]` 作为近景树，和未砍伐的树共享 `ModelResources` 中的模型、材质和 BLAS。每个实例只保存变换和显示状态。后台地形任务生成放置数据和远景合并网格，渲染线程按观察点距离增删 Scene 实例，按镜头距离选择细节。卸载 Chunk 时同时移除对应树木。
 
-对原尺寸树，`full_detail_distance` 内使用原始 GLB。随后依次选择 `forest_lods` 中覆盖当前距离的模型，镜头拉得更远时保留最后一档，直到树木离开观察点的显示范围。各档距离以米为单位，随树高等比缩放。相邻 LOD 在分界距离两侧各保留 8% 的回差，已显示的树在超过显示范围 5% 后卸载。砍伐、倒木和树桩仍由 `TreePresentation` 根据存档状态选择模型。
+近景按 64 m 方格管理树木。观察点到方格中心的水平距离在 `forest_lods` 最后一档范围内（当前 500 m）时，按树实例化，离开时保留 5% 回差。按镜头到每棵树的距离选择模型，`full_detail_distance` 内使用原始 GLB，随后依次选择 `forest_lods`，各档距离随树高等比缩放，相邻 LOD 有 8% 回差。
+
+离开逐树范围后，使用 `forest_batch` 指向的单 Mesh 静态橡树模型。最后一档 ForestLod 共享这份 CPU Source，后台按每棵树的根部、旋转和缩放合并顶点与索引，保留树干、树冠、法线和顶点色。更远的 Quadtree 节点沿用地形、植被密度、水面和道路分布来采样林冠，采样间距随节点跨度放大，按 512 m 方格合并。观察点到组中心超过 3 km 后不再显示。砍伐、倒木和树桩仍由 `TreePresentation` 根据存档状态选择模型。
+
+首次砍伐时 `TreePresentation` 为新编号创建实例。`ContinentView` 立即移除原有逐树实例，并重建相交的合批节点。重新加载时根据 Terrain 中共享的树根索引排除已有记录的树。远景仍按区域近似林冠。
 
 更新 `oak.glb` 后，在仓库根目录运行 `uv run --with numpy --with pillow --with meshoptimizer==0.2.30a0 tools/assets/oak_lods.py`。
-脚本从原树干和枝条简化网格，将树皮颜色烘入顶点，按原树冠中的叶片位置、朝向与颜色选取样本，并补偿稀疏采样损失的叶面积。
+脚本从原树干和枝条简化网格，将树皮颜色烘入顶点，按原树冠中的叶片位置、朝向与颜色选取样本，并补偿稀疏采样损失的叶面积。最远一档沿用原树干、枝条和叶片的简化流程，并将叶簇边界限制在原树冠内。
 三个派生 GLB 和原模型一起由 Git LFS 管理。运行和正常构建不需要这些 Python 依赖。
 
 ## 持久渲染场景

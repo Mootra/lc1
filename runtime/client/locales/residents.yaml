@@ -610,3 +610,13 @@ residents:
   - {id: 1102, original: "佣兵·克莱尔", role: mercenary}
   - {id: 1103, original: "佣兵·奥托", role: mercenary}
   - {id: 1104, original: "佣兵·莱昂", role: mercenary}
+  - {id: 1201, original: "粮商·罗莎", role: grain_merchant}
+  - {id: 1202, original: "店主·露西", role: innkeeper}
+  - {id: 1203, original: "旅人·艾洛", role: traveller}
+  - {id: 1204, original: "农户·托马", role: farmer}
+  - {id: 1301, original: "盾兵·雷蒙", role: shield_infantry}
+  - {id: 1302, original: "盾兵·罗兰", role: shield_infantry}
+  - {id: 1303, original: "长矛兵·雨果", role: spearman}
+  - {id: 1304, original: "长矛兵·奥斯卡", role: spearman}
+  - {id: 1305, original: "弓手·埃德温", role: archer}
+  - {id: 1306, original: "弓手·费利克斯", role: archer}

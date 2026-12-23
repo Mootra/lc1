@@ -75,8 +75,7 @@ struct ContinentBlock {
     glm::vec3 max;
     ContinentSurface surface = ContinentSurface::Stone;
     bool solid = true;
-    // Marks the top face as a walkable support surface. Walls and building shells keep
-    // this false; bridges, terraces and roofs that characters may stand on set it true.
+    // Solid boxes always support feet. Set this for a non-solid platform.
     bool walkable_top = false;
     // Shape axes are explicit; bounds remain the conservative collision volume.
     BlockShape shape = BlockShape::Box;

@@ -35,7 +35,7 @@ void crouching()
     check(near(character.height(), 1.44F) && near(character.body().height, 1.8F),
           "crouching changes collision height while retaining the standing definition");
     controls.jump = true;
-    controls.sprint = true;
+    controls.gait = lc1::Gait::Sprint;
     character.update(0.1F, world);
     check(character.on_ground() && !character.running(),
           "crouching prevents jumping and sprinting");
@@ -169,18 +169,22 @@ void pose_and_movement()
 
     lc1::Character configured{world,
                               {.position = {0, 0, 0}},
-                              {.level = 10, .base_walk_speed = 8, .run_speed_bonus = 6},
+                              {.level = 31, .base_walk_speed = 8, .run_speed_bonus = 6},
                               {.eye_height = 1.2F}};
     configured.walk(0.1F, world, {0, 0, -0.5F}, false, true);
-    float const expected_walk_speed = 8.0F + std::log(2.0F);
+    float const expected_walk_speed = 8.0F;
     check(near(configured.position(), {0, 0, -expected_walk_speed * 0.05F}) &&
               near(configured.eye_position().y, 1.2F),
-          "configured base walking speed retains agility and body eye height");
+          "configured base walking speed is independent of agility and preserves body eye height");
     auto const walking_position = configured.position();
     configured.walk(0.1F, world, {0, 0, -1}, true, true);
     check(near(configured.position(),
-               walking_position + glm::vec3{0, 0, -(expected_walk_speed + 6.0F) * 0.1F}),
-          "running adds the configured bonus to walking speed");
+               walking_position + glm::vec3{0, 0, -(expected_walk_speed + 6.0F) * 1.1F * 0.1F}),
+          "level 31 adds ten percent to the configured running speed");
+    auto const fast = lc1::CharacterLevel{1001}.pace_multiplier();
+    auto const faster = lc1::CharacterLevel{2001}.pace_multiplier();
+    check(fast > 1.2F && faster > fast && faster - fast < fast - 1.F,
+          "high levels keep gaining speed beyond twenty percent with diminishing returns");
 
     for (float invalid :
          {-1.0F, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
@@ -227,7 +231,7 @@ void height_and_support()
     check(!lc1::WorldCollision{world}.support_below({8.0F, 5.0F, 0.0F}, 1.0F),
           "support query does not snap to a surface farther below than requested");
 
-    lc1::Character walker{world, {.position = {0.0F, 0.0F, 0.0F}}, {}};
+    lc1::Character walker{world, {.position = {0.0F, 0.0F, 0.0F}}, {.base_walk_speed = 4}};
     check(walker.on_ground() && near(walker.position().y, 0.0F),
           "character spawns on the sampled ground height");
 
@@ -284,8 +288,8 @@ void long_frame_platform_motion()
     auto data = make_world_data();
     data.blocks = {{{-2, 0, -8}, {2, 0.3F, 0}, lc1::ContinentSurface::Stone, true, true}};
     lc1::Continent const world{std::move(data)};
-    lc1::Character long_frame{world, {.position = {0, 0, 2}}, {}};
-    lc1::Character short_frames{world, {.position = {0, 0, 2}}, {}};
+    lc1::Character long_frame{world, {.position = {0, 0, 2}}, {.base_walk_speed = 4}};
+    lc1::Character short_frames{world, {.position = {0, 0, 2}}, {.base_walk_speed = 4}};
     lc1::CharacterIntent const intent{.move = {0, -1}};
     apply_character_intent(long_frame, 1.0F, world, intent);
     for (int i = 0; i < 60; ++i)
@@ -391,7 +395,8 @@ void debug_flight()
     auto data = make_world_data();
     data.blocks.push_back({{-10, 2, -10}, {10, 2.05F, 10}});
     lc1::Continent world{std::move(data)};
-    lc1::Character character{world, {.position = {0, 0, 0}}, {}};
+    lc1::Character character{
+        world, {.position = {0, 0, 0}}, {.base_walk_speed = 2, .run_speed_bonus = 3}};
     lc1::InputState devices;
     lc1::GameInputRouter input{lc1::default_game_bindings(), lc1::GameInputContext::Gameplay};
     lc1::PlayerControls controls;
@@ -432,7 +437,7 @@ void debug_flight()
         auto const before = character.position();
         character.update(0.01F, world);
         auto const displacement = character.position() - before;
-        auto const expected = character.walk_speed() * multiplier * 0.01F;
+        auto const expected = character.run_speed() * multiplier * 0.01F;
         check(near(displacement.x, expected) && near(displacement.y, expected),
               "debug flight multiplier scales both horizontal travel and ascent at both limits");
     }
@@ -472,7 +477,8 @@ void prone_toggle()
     character.update(0.35F, world);
     check(near(character.prone_amount(), 1) && near(character.height(), 1.8F * 0.22F),
           "prone persists after the input edge and lowers collision height");
-    controls.jump = controls.sprint = true;
+    controls.jump = true;
+    controls.gait = lc1::Gait::Sprint;
     character.update(0.1F, world);
     check(character.on_ground() && !character.running(), "prone blocks jumping and sprinting");
     character.move(world, {2, 0, 0});

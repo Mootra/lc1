@@ -156,18 +156,6 @@ scene::Model const *CharacterPresentation::weapon_model(std::uint32_t keyid) con
     return found->weapon ? found->weapon->model : nullptr;
 }
 
-std::optional<std::size_t> CharacterPresentation::CharacterModels::locomotion(bool moving,
-                                                                              bool running) const
-{
-    if (moving) {
-        if (auto const sprint = animation(CharacterAnimation::Sprint); running && sprint)
-            return sprint;
-        if (auto const walk = animation(CharacterAnimation::Walk))
-            return walk;
-    }
-    return animation(CharacterAnimation::Idle);
-}
-
 void CharacterPresentation::prepare_animation()
 {
     for (auto &models : character_models_) {
@@ -243,14 +231,29 @@ void CharacterPresentation::prepare_animation()
             playback->animation != models.prone_animation &&
             (playback->animation != body_attack || state.attack_progress < 1) &&
             playback->time < pose.definition().animations()[playback->animation].duration();
-        auto const locomotion = models.locomotion(state.moving, state.running);
-        if (!action_playing) {
-            if (locomotion &&
-                (!playback || !playback->looping || playback->animation != *locomotion))
-                pose.play_animation(*locomotion, true);
-            else if (!locomotion && playback)
-                pose.reset_pose();
+        if (action_playing)
+            continue;
+
+        auto locomotion = models.animation(CharacterAnimation::Idle);
+        float rate = 1;
+        if (state.moving) {
+            if (auto sprint = models.animation(CharacterAnimation::Sprint);
+                state.running && sprint) {
+                locomotion = sprint;
+                rate = state.horizontal_speed / 3.5F;
+            }
+            else if (auto walk = models.animation(CharacterAnimation::Walk)) {
+                locomotion = walk;
+                rate = state.horizontal_speed / 1.6F;
+            }
         }
+        if (locomotion) {
+            if (!playback || !playback->looping || playback->animation != *locomotion)
+                pose.play_animation(*locomotion, true);
+            pose.set_playback_rate(rate);
+        }
+        else if (playback)
+            pose.reset_pose();
     }
 }
 
@@ -384,7 +387,7 @@ void CharacterPresentation::update_instances(bool first_person)
             glm::scale(body, state.pose.transform().scale) * reaction *
             glm::scale(glm::mat4{1}, glm::vec3{state.proportions.scale});
         // Keep remote residents in simulation without skinning an entire continent.
-        bool const nearby = glm::distance(local.pose.position(), state.pose.position()) <= 256.F;
+        bool const nearby = glm::distance(local.pose.position(), state.pose.position()) <= 500.F;
         models.character->state.visible = nearby;
         if (models.weapon)
             models.weapon->model->state.visible = nearby;
@@ -466,6 +469,11 @@ void CharacterPresentation::update_instances(bool first_person)
                 orientation =
                     glm::mat4_cast(yaw * glm::rotation(glm::vec3{0, 1, 0}, glm::normalize(blade)));
                 models.weapon->model->state.reset_pose();
+            }
+            if (state.bow_draw) {
+                hand = state.pose.eye_position() + state.bow_aim * .22F - glm::vec3{0, .12F, 0};
+                orientation = glm::mat4_cast(glm::rotation(glm::vec3{0, 0, -1}, state.bow_aim)) *
+                              glm::rotate(glm::mat4{1}, glm::half_pi<float>(), glm::vec3{0, 1, 0});
             }
             models.weapon->model->state.world_transform =
                 glm::translate(glm::mat4{1}, hand) * orientation;

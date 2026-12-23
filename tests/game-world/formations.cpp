@@ -235,6 +235,66 @@ void formation_march()
           "individual wait releases the soldier from the formation");
 }
 
+void bow_flight()
+{
+    TestSaveSlot slot{1004};
+    auto data = Save{slot.directory()}.data();
+    for (auto &c : data.characters) {
+        if (c.keyid == 1)
+            c.bag = {{12, 2}};
+        if (c.keyid == 100025)
+            c.z = 56;
+    }
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
+    auto &player = world.player(PlayerId{1});
+    auto &target = world.character(CharacterId{100025});
+    target.set_controller(nullptr);
+    PlayerControls const start{
+        .view = {.mouse_enabled = true}, .swing_weapon = true, .hold_attack = true};
+    PlayerControls const release{.view = {.mouse_enabled = true}, .release_attack = true};
+    auto input = [&](float dt, PlayerControls controls) {
+        world.update(dt, {{PlayerId{1}, controls}});
+    };
+    input(.25F, start);
+    check(player.bow_draw() == .25F && player.bag().quantity_of(12) == 2,
+          "drawing reserves no ammunition");
+    input(.01F, {});
+    check(!player.bow_draw() && world.arrows().empty() && player.bag().quantity_of(12) == 2,
+          "interrupting draw cancels without firing");
+    input(.25F, start);
+    input(.01F, release);
+    check(world.arrows().size() == 1 && player.bag().quantity_of(12) == 1,
+          "a short draw releases one arrow");
+    auto const weak = world.arrows().front();
+    auto const before = capture_world(world);
+    input(.1F, release);
+    check(world.arrows().size() == 1 && world.arrows()[0].position.y < weak.position.y &&
+              world.arrows()[0].velocity.y < 0 && target.health() == target.max_health(),
+          "gravity acts during flight, repeated release cannot shoot again");
+    auto const midway = interpolate_world(before, capture_world(world), .5F);
+    check(midway.arrows.size() == 1 && midway.arrows.front().position.z < weak.position.z &&
+              midway.arrows.front().position.z > world.arrows().front().position.z,
+          "snapshots interpolate flying arrows");
+    world.update(2.F, {});
+    check(world.arrows().empty(), "a projectile expires at impact or range");
+    auto const health = target.health();
+    input(1.2F, start);
+    check(player.bow_draw() == 1.F && world.arrows().empty(),
+          "holding at full draw waits for release");
+    input(.01F, release);
+    check(world.arrows().size() == 1 && world.arrows()[0].damage > weak.damage &&
+              glm::length(world.arrows()[0].velocity) > glm::length(weak.velocity) &&
+              player.bag().quantity_of(12) == 0,
+          "full draw raises speed and damage");
+    world.update(.3F, {});
+    check(world.arrows().empty() && target.health() < health,
+          "a flying arrow damages its target on impact");
+    input(2.F, start);
+    input(.01F, release);
+    check(!player.bow_draw() && world.arrows().empty(), "no arrow can be fired from an empty bag");
+}
+
 void formation_fire()
 {
     TestSaveSlot slot;
@@ -243,7 +303,9 @@ void formation_fire()
     data.equipments.push_back({9, EquipmentType::Shield, 0});
     for (auto &c : data.characters) {
         if (c.keyid == 100025) {
+            c.combat_behavior = CombatBehavior::Aggressive;
             c.main_hand = 1004;
+            c.bag = {{12, 4}};
             c.x = 0;
             c.z = 48;
         }
@@ -264,17 +326,31 @@ void formation_fire()
     auto &leader = world.player(player);
     auto &target = world.character(CharacterId{100024});
     auto &archer = world.character(CharacterId{100025});
+    target.set_controller(nullptr);
     leader.party()->recruit(leader, archer);
+    leader.party()->command(leader, archer, CompanionOrder::Follow);
+    leader.move(world.continent(), {2, 0, 0});
+    world.update(.1F, {{player, {.social = SocialRequest{SocialAction::War, 2}}}});
+    check(archer.bow_draw().has_value(),
+          "a following archer draws against a visible wartime enemy");
+    leader.move(world.continent(), {-2, 0, 0});
     world.update(.01F,
                  {{player,
-                   {.social = SocialRequest{SocialAction::War, 2},
-                    .formation_orders = {
+                   {.formation_orders = {
                         {.action = FormationAction::Assign, .number = 1, .members = {100025}}}}}});
     check(target.health() == target.max_health() &&
               leader.party()->formations().front().volley == 0,
           "a friendly body in the lane prevents shooting");
+    check(!archer.bow_draw() && archer.bag().quantity_of(12) == 4,
+          "a blocked archer saves ammunition");
     leader.move(world.continent(), {2, 0, 0});
-    world.update(.01F, {});
+    for (int i = 0; i < 15 && world.arrows().empty(); ++i)
+        world.update(.1F, {});
+    check(world.arrows().size() == 1 && archer.bag().quantity_of(12) == 3 &&
+              target.health() == target.max_health(),
+          "a volley consumes an arrow before impact");
+    world.update(.35F, {});
+    check(world.arrows().empty(), "the first arrow has reached the shield");
     check(target.health() == target.max_health() && leader.party()->formations().front().volley > 0,
           "a raised shield intercepts a frontal volley");
     world.update(0, {{player,

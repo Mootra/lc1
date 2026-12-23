@@ -17,6 +17,7 @@ enum class GameAction : std::uint8_t {
     MoveBackward,
     MoveLeft,
     MoveRight,
+    Walk,
     Sprint,
     Crouch,
     ToggleCrouch,

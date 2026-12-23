@@ -3,6 +3,7 @@
 #include "lc1/error.hpp"
 #include "lc1/game/party/faction.hpp"
 #include "lc1/game/party/party.hpp"
+#include "lc1/game/player/player-view.hpp"
 #include "lc1/game/resources/catalog.hpp"
 #include "lc1/game/resources/resource.hpp"
 #include "lc1/game/ui/music-browser.hpp"
@@ -946,6 +947,25 @@ GameUiActions GameUi::update(GameUiContext const &info)
     ImGui::GetStyle() = scaled_style;
 
     if (state_ == State::InGame) {
+        auto const &archer = info.world.player(info.player_id);
+        if (archer.main_hand == game::bow.keyid && !archer.dead && !info.player_view.oblique() &&
+            !commanding()) {
+            auto const &camera = info.player_view.camera();
+            // Project the launch direction from the actual origin, including the third-person
+            // offset.
+            auto const sight = archer.pose.eye_position() + camera.forward() * 12.F;
+            auto const clip = camera.view_projection_matrix() * glm::vec4{sight, 1};
+            if (clip.w > 0) {
+                auto const *viewport = ImGui::GetMainViewport();
+                ImVec2 const center{
+                    viewport->Pos.x + viewport->Size.x * (1 + clip.x / clip.w) * .5F,
+                    viewport->Pos.y + viewport->Size.y * (1 - clip.y / clip.w) * .5F};
+                auto *draw = ImGui::GetForegroundDrawList();
+                auto const radius = (10 - 5 * archer.bow_draw.value_or(0)) * ui_scale_;
+                draw->AddCircle(center, radius, IM_COL32(25, 25, 25, 220), 24, 3 * ui_scale_);
+                draw->AddCircle(center, radius, IM_COL32(255, 245, 215, 255), 24, ui_scale_);
+            }
+        }
         if (auto progress = info.world.players.at(info.player_id).pruning_progress) {
             auto const *viewport = ImGui::GetMainViewport();
             auto const width = 240.0F * ui_scale_;
@@ -1290,6 +1310,12 @@ std::vector<ScreenTextItem> GameUi::screen_labels(WorldSnapshot const &world, Pl
 
     auto const &party = world.party(character.party_id);
     auto roster = format_text(hud.party, party.members().size());
+    if (character.main_hand == game::bow.keyid) {
+        roster += std::format(" | {} {}", messages.item_name(game::arrow.keyid),
+                              character.bag.quantity_of(game::arrow.keyid));
+        if (character.bow_draw)
+            roster += std::format("  {:.0f}%", *character.bow_draw * 100);
+    }
     for (auto const &c : party.contracts())
         if (c.missed_weeks) {
             roster +=
@@ -1350,6 +1376,27 @@ std::vector<ScreenTextItem> GameUi::screen_labels(WorldSnapshot const &world, Pl
         labels.push_back(interact_text);
     }
 
+    if (!dialog && player.service) {
+        auto const &v = *player.service;
+        auto const hour = static_cast<int>(world.time_of_day());
+        auto const &occupancy = hud.occupancy[v.mine ? 2 : v.occupied ? 1 : 0];
+        std::string message;
+        if (v.sleeping)
+            message = format_text(hud.sleeping, hour);
+        else if (v.point == ServicePoint::Market)
+            message = v.open ? format_text(hud.market, hour, v.stock, v.grain, v.coins, v.price,
+                                           v.price - 1)
+                             : hud.closed;
+        else if (v.point == ServicePoint::Counter)
+            message =
+                format_text(hud.counter, hour, v.stock, v.coins, meal_price, bed_price, occupancy);
+        else
+            message = format_text(hud.bed, occupancy);
+        if (v.result != ServiceResult::None && !v.sleeping)
+            message += "\n" + hud.service_result[static_cast<unsigned>(v.result) - 1];
+        labels.push_back(ScreenTextItem{
+            .text = std::move(message), .position = {24.F, 174.F}, .line_height = 22.F});
+    }
     if (!dialog && player.ore_hint && !player.pickup_resource && !player.ore_target &&
         !player.tree_target && !player.interaction_target) {
         auto const &hint = *player.ore_hint;

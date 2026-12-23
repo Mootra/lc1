@@ -115,6 +115,25 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
         presentation.update(0, {.first_person = true});
         check(presentation.scene().draws().size() == undropped.size(),
               "collecting the last item removes the world model");
+        if (resource == &lc1::game::arrow) {
+            auto const tip = wearer.pose.eye_position() + glm::vec3{1, 0, -3};
+            glm::vec3 const velocity{3, -2, -10};
+            state.arrows.push_back({id, 1, tip, velocity, 7, 20});
+            presentation.update(0, {.first_person = true});
+            auto const flying = presentation.scene().draws();
+            check(flying.size() == undropped.size() + meshes.size(),
+                  "a flying arrow adds one visible model");
+            auto const shaft = std::ranges::find(flying, meshes.front().mesh, &lc1::DrawItem::mesh);
+            check(shaft != flying.end() &&
+                      glm::distance(glm::vec3{shaft->model_matrix[3]}, tip) < .001F &&
+                      glm::dot(-glm::normalize(glm::vec3{shaft->model_matrix[2]}),
+                               glm::normalize(velocity)) > .999F,
+                  "the arrow tip and orientation track simulated flight");
+            state.arrows.clear();
+            presentation.update(0, {.first_person = true});
+            check(presentation.scene().draws().size() == undropped.size(),
+                  "impact hides the arrow model");
+        }
         auto item_frame =
             renderer.make_frame_resources(static_cast<std::uint32_t>(item.scene.draw_count()));
         auto const image = capture(device, renderer, item_frame, item.camera, item.scene,
@@ -212,6 +231,28 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
                                       [&](auto const &label) { return label.text.contains(item); }),
                   "pickup uses inventory item names");
             player.pickup_resource.reset();
+            for (auto point :
+                 {lc1::ServicePoint::Market, lc1::ServicePoint::Counter, lc1::ServicePoint::Bed}) {
+                player.service = lc1::ServiceView{.point = point,
+                                                  .stock = 1,
+                                                  .price = 3,
+                                                  .coins = 10,
+                                                  .grain = 0,
+                                                  .open = true,
+                                                  .occupied = true,
+                                                  .mine = true,
+                                                  .sleeping = false,
+                                                  .result = lc1::ServiceResult::None};
+                auto const prompts =
+                    ui.screen_labels(state, lc1::PlayerId{1}, presentation, {1280, 900});
+                check(std::ranges::any_of(prompts,
+                                          [](auto const &label) {
+                                              return label.text.contains("[1]") &&
+                                                     label.text.contains("[2]");
+                                          }),
+                      "localized village services expose the available choices");
+            }
+            player.service.reset();
             player.pruning_progress = .5F;
             auto const roster = lc1::format_text(ui.text().hud.party,
                                                  state.party(wearer.party_id).members().size());

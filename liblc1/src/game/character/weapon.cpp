@@ -2,6 +2,7 @@
 #include "lc1/game/character/character.hpp"
 
 #include "lc1/error.hpp"
+#include "lc1/game/resources/catalog.hpp"
 #include <cmath>
 #include <utility>
 
@@ -89,9 +90,11 @@ RangedWeapon::RangedWeapon(std::uint32_t keyid, WeaponProperty property, ModelCo
 {
 }
 
-void RangedWeapon::use(Character &) const
+void RangedWeapon::use(Character &user) const
 {
-    // Projectile firing is not implemented; preserve the existing ranged behavior.
+    if (!user.bow_draw_ && user.weapon_attack_cooldown_ <= 0 && user.attack_progress() >= 1 &&
+        user.bag().quantity_of(game::arrow.keyid) > 0)
+        user.bow_draw_ = 0;
 }
 
 Flashlight::Flashlight(std::uint32_t keyid, WeaponProperty property, ModelConfig model_config)

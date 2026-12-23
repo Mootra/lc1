@@ -1,4 +1,5 @@
 #include "game-world/fixture.hpp"
+#include "lc1/game/continent/landscape.hpp"
 #include "lc1/game/physics/world-collision.hpp"
 #include "lc1/game/resources/catalog.hpp"
 #include "lc1/game/world/world-snapshot.hpp"
@@ -211,6 +212,157 @@ void authored_tree_placements()
               "authored trees stay clear of buildings and impassable terrain");
         check(world.continent().road_at({p.x, p.z}) == nullptr, "authored trees keep roads clear");
     }
+}
+
+void forest_logging()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    data.session.trees = std::vector<Tree>{};
+    data.weapons.push_back({.keyid = game::axe.keyid,
+                            .attack = 10,
+                            .range = 1.1F,
+                            .model = {},
+                            .action = WeaponAction::ChopTree});
+    auto &player = *std::ranges::find(data.characters, data.session.players.front().character,
+                                      &SerializedCharacter::keyid);
+    player.main_hand = game::axe.keyid;
+    player.model = ModelConfig{};
+    SimulationSettings settings;
+    settings.character.attack_cooldown_seconds = .8F;
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures, {}, settings};
+    auto const &land = world.continent();
+    // Use a real generated tree with space for the player and the falling stem.
+    glm::vec3 root{};
+    WorldCollision const collision{land};
+    bool const found =
+        visit_forest(land, {{4200, -6100}, {7300, -3200}}, [&](LandscapeSite const &site) {
+            if (std::abs(std::sin(site.a * 2.F * std::numbers::pi_v<float>)) > .1F ||
+                site.normal.y < .995F)
+                return false;
+            auto const p = site.base;
+            for (int i = -7; i <= 7; ++i) {
+                auto const ground = land.ground_height({p.x + i, p.z + 1.F});
+                if (!ground || std::abs(*ground - p.y) > .5F ||
+                    !collision.can_stand({p.x + i, *ground + .2F, p.z + 1.F}, .3F, 1.8F))
+                    return false;
+            }
+            root = site.root();
+            return true;
+        });
+    check(found, "a generated tree with room to work is available");
+    auto approach = [&](glm::vec3 point, SerializedWorld &saved) {
+        auto &actor = *std::ranges::find(saved.characters, saved.session.players.front().character,
+                                         &SerializedCharacter::keyid);
+        actor.x = point.x;
+        actor.z = point.z + 1.05F;
+        actor.y = land.ground_height({actor.x, actor.z}).value() + .2F;
+        actor.body_yaw = 0;
+        Save::write(slot.directory(), saved);
+        world.load(Save{slot.directory()});
+        update_world(world, .5F, {});
+    };
+    auto swing = [&](AttackDirection direction) {
+        update_world(world, 0,
+                     {.player_intent = {.swing_weapon = true, .attack_direction = direction}});
+        for (int i = 0; i < 60; ++i)
+            update_world(world, 1.F / 60, {});
+    };
+    approach(root, data);
+    swing(AttackDirection::Overhead);
+    check(world.trees().empty(), "a vertical swing leaves the wild forest unmodified");
+    swing(AttackDirection::Left);
+    check(world.trees().size() == 1 && world.trees().front().instance.cuts == 1 &&
+              world.terrain().managed_tree(root),
+          "first axe hit replaces only the struck landscape tree");
+    auto const id = world.trees().front().keyid;
+    auto saved = world.snapshot();
+    approach(root, saved);
+    auto const cuts = world.trees().front().definition.cuts_required;
+    for (unsigned i = 1; i < cuts; ++i)
+        swing(AttackDirection::Right);
+    update_world(world, Tree::fall_duration, {});
+    check(world.trees().size() == 1 && world.trees().front().keyid == id &&
+              world.trees().front().fallen(),
+          "horizontal swings after reload fell the same tree once");
+    auto const high = root + glm::vec3{0, 2.5F, 0};
+    check(!WorldCollision{land, world.trees(), {}, &world.terrain()}.segment_blocked(
+              high - glm::vec3{0, 0, 1}, high + glm::vec3{0, 0, 1}, 0),
+          "the old standing trunk no longer obstructs the air above the stump");
+    for (unsigned i = 0; i < 3; ++i) {
+        auto const point = world.trees().front().section_position(i);
+        saved = world.snapshot();
+        approach(point, saved);
+        if (!i) {
+            update_world(world, 0, {.interact = true});
+            update_world(world, Tree::prune_duration, {});
+            check(world.trees().front().instance.pruned.value(),
+                  "a fallen wild tree can be pruned");
+        }
+        swing(AttackDirection::Overhead);
+        check(world.trees().front().section_detached(i),
+              "an overhead cut detaches the targeted section");
+        update_world(world, 0, {.interact = true});
+        check(world.trees().front().instance.collected.value()[i],
+              "detached wild wood can be collected");
+    }
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    check(world.player(PlayerId{1}).bag().quantity_of(game::wood.keyid) == 3 &&
+              world.trees().front().collision_boxes().size() == 1 &&
+              world.terrain().managed_tree(root),
+          "a reload retains three wood, only stump collision, and no regenerated tree");
+}
+
+void prototype_logging()
+{
+    using namespace lc1;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    data.continent = {"prototype", 1};
+    data.session.trees = std::vector<Tree>{};
+    data.weapons.push_back({.keyid = game::axe.keyid,
+                            .attack = 10,
+                            .range = 1.1F,
+                            .model = {},
+                            .action = WeaponAction::ChopTree});
+    auto const land = Continent::make_prototype();
+    auto const blocks = land.blocks();
+    auto const trunk = std::ranges::find_if(blocks, [&](ContinentBlock const &b) {
+        return b.shape == BlockShape::TreeTrunk &&
+               WorldCollision{land}.can_stand(trunk_position(b) + glm::vec3{0, 0, 1.2F}, .3F, 1.8F);
+    });
+    check(trunk != blocks.end(), "prototype has a tree reachable with an axe");
+    auto const root = trunk_position(*trunk);
+    for (auto &actor : data.characters) {
+        if (actor.keyid == data.session.players.front().character) {
+            actor.x = root.x;
+            actor.z = root.z + 1.2F;
+            actor.main_hand = game::axe.keyid;
+            actor.model = ModelConfig{};
+        }
+        else if (actor.keyid == data.session.example) {
+            actor.x = 36;
+            actor.y = 7.8F;
+            actor.z = 23;
+            actor.patrol = true;
+        }
+    }
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
+    for (unsigned hit = 0; hit < TreeDefinition{}.cuts_required; ++hit) {
+        update_world(
+            world, 0,
+            {.player_intent = {.swing_weapon = true, .attack_direction = AttackDirection::Left}});
+        update_world(world, 2.1F, {});
+    }
+    update_world(world, Tree::fall_duration, {});
+    check(world.trees().size() == 1 && world.trees().front().fallen(),
+          "prototype trunk is cut once and falls");
+    WorldCollision const collision{world.continent(), world.trees(), {}, &world.terrain()};
+    check(!collision.segment_blocked(root + glm::vec3{0, 1, 0}, root + glm::vec3{0, 11, 0}, 0),
+          "the old trunk and crown do not survive above the stump");
 }
 
 void tree_felling_and_processing()

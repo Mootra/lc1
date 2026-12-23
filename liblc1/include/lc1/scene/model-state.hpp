@@ -12,6 +12,7 @@ struct AnimationPlayback {
     std::size_t animation = 0;
     double time = 0.0;
     bool looping = true;
+    float rate = 1;
 };
 
 struct MeshPlacement {
@@ -47,6 +48,7 @@ class ModelState {
     // Resetting the pose also stops playback. Playing another clip starts from its default pose.
     void reset_pose();
     void play_animation(std::size_t animation, bool looping);
+    void set_playback_rate(float rate);
     void update_animation(float delta_seconds);
     std::optional<AnimationPlayback> playback() const;
     // Binding must belong to this instance's shared model, which has validated its indices.

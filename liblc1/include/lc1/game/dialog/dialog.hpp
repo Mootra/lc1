@@ -70,6 +70,7 @@ struct DialogRule {
     std::vector<DialogCondition> conditions; // All must match; first matching rule wins.
     std::string dialog;
     rfl::DefaultVal<std::uint32_t> minimum_target_renown{0};
+    rfl::DefaultVal<float> idle_chat_interval{0};
 };
 
 struct DialogSettings {
@@ -86,6 +87,8 @@ class DialogCatalog {
   public:
     explicit DialogCatalog(std::filesystem::path const &path);
     DialogScript const &script(std::string_view id) const;
+    DialogRule const *match(Character const &talker, Character const &target,
+                            DialogTrigger trigger) const;
     std::string_view select(Character const &talker, Character const &target,
                             DialogTrigger trigger) const;
 
@@ -198,6 +201,8 @@ class DialogSystem {
         float elapsed{};
     };
 
+    DialogRule const *eligible_rule(Character const &talker, Character const &target,
+                                    DialogTrigger trigger) const;
     bool cooling_down(Character const &character) const;
     void finish(Session &session);
 
@@ -207,6 +212,7 @@ class DialogSystem {
     std::unordered_map<Character const *, Session *> participant_sessions_;
     std::unordered_map<std::uint32_t, float> cooldowns_;
     float initial_delay_;
+    double ambient_seconds_ = 0;
     // Scratch buffers only: roster borrows are released before update returns.
     std::vector<Character *> ordered_;
     std::vector<Character *> by_x_;

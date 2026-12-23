@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtx/quaternion.hpp>
 #include <limits>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -161,6 +162,25 @@ bool WorldPresentation::update_scene(float delta_seconds, WorldPresentationInput
 
     continent_view_.sync_water(scene_, world_->water, delta_seconds);
     items_.update(scene_, position, world_->dropped_items);
+    std::size_t used = 0;
+    auto show_arrow = [&](glm::vec3 tip, glm::vec3 direction) {
+        if (used == arrows_.size())
+            arrows_.push_back(scene_.add_model(items_.model(game::arrow.keyid)));
+        auto &state = arrows_[used++]->state;
+        state.visible = true;
+        state.world_transform = glm::translate(glm::mat4{1}, tip) *
+                                glm::mat4_cast(glm::rotation(glm::vec3{0, 0, -1}, direction));
+    };
+    for (auto const &a : world_->arrows)
+        if (glm::dot(a.velocity, a.velocity) > 0)
+            show_arrow(a.position, glm::normalize(a.velocity));
+    for (auto const &actor : world_->characters)
+        if (actor.bow_draw)
+            show_arrow(actor.pose.eye_position() +
+                           actor.bow_aim * (1.11F - .31F * *actor.bow_draw) - glm::vec3{0, .12F, 0},
+                       actor.bow_aim);
+    for (; used < arrows_.size(); ++used)
+        arrows_[used]->state.visible = false;
     ore_.update(world_->ore_nodes);
     trees_.update(world_->trees);
     characters_.update_instances(input.first_person);

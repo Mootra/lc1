@@ -5,11 +5,14 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <memory>
+#include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace lc1 {
 class Continent;
+struct Tree;
 
 enum class TerrainMaterial : std::uint8_t { Air, Soil, Rock, Sand, Gravel };
 
@@ -73,6 +76,13 @@ class Terrain {
     glm::vec3 surface_normal(Continent const &continent, glm::vec3 position) const;
     bool operator==(Terrain const &) const = default;
 
+    // A landscape tree with a save record is rendered and collides through Tree.
+    using TreeRoots = std::set<std::pair<float, float>>;
+    void sync_tree_roots(std::span<Tree const> trees);
+    TreeRoots const &tree_roots() const;
+
+    bool managed_tree(glm::vec3 p) const { return roots_ && roots_->contains({p.x, p.z}); }
+
     bool collapsed(std::uint32_t building) const;
     std::vector<std::uint32_t> const &ruins() const;
     void restore_ruins(Continent const &continent, std::vector<std::uint32_t> ids);
@@ -80,6 +90,7 @@ class Terrain {
     bool empty() const { return !data_; }
 
   private:
+    std::shared_ptr<TreeRoots const> roots_;
     std::shared_ptr<std::vector<std::uint32_t> const> ruins_;
     struct Data;
     std::shared_ptr<Data const> data_;

@@ -83,6 +83,14 @@ void ModelState::play_animation(std::size_t animation, bool looping)
     playback_ = AnimationPlayback{.animation = animation, .looping = looping};
 }
 
+void ModelState::set_playback_rate(float rate)
+{
+    if (!std::isfinite(rate) || rate < 0)
+        throw Error("animation rate must be finite and nonnegative");
+    if (playback_)
+        playback_->rate = rate;
+}
+
 void ModelState::update_animation(float delta_seconds)
 {
     if (!std::isfinite(delta_seconds) || delta_seconds < 0.0F)
@@ -91,7 +99,7 @@ void ModelState::update_animation(float delta_seconds)
         return;
     auto const &clip = definition_->animations()[playback_->animation];
     double const duration = clip.duration();
-    double time = playback_->time + static_cast<double>(delta_seconds);
+    double time = playback_->time + static_cast<double>(delta_seconds) * playback_->rate;
     if (duration == 0.0)
         time = 0.0;
     else if (playback_->looping)

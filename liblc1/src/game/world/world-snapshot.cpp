@@ -51,6 +51,15 @@ WorldSnapshot interpolate_world(WorldSnapshot const &previous, WorldSnapshot con
     result.world_hours = std::lerp(previous.world_hours, current.world_hours, double(alpha));
     result.simulation_seconds = std::lerp(previous.simulation_seconds, current.simulation_seconds,
                                           static_cast<double>(alpha));
+    for (auto &arrow : result.arrows) {
+        auto old = std::ranges::find_if(previous.arrows, [&](Arrow const &a) {
+            return a.shooter == arrow.shooter && a.sequence == arrow.sequence;
+        });
+        if (old != previous.arrows.end()) {
+            arrow.position = glm::mix(old->position, arrow.position, alpha);
+            arrow.velocity = glm::mix(old->velocity, arrow.velocity, alpha);
+        }
+    }
     for (auto &tree : result.trees) {
         auto const old = std::ranges::find(previous.trees, tree.keyid, &Tree::keyid);
         if (old == previous.trees.end())
@@ -116,6 +125,7 @@ WorldSnapshot capture_world(GameWorld const &world, float time_rate)
         snapshot.factions.emplace(id, faction->name());
     snapshot.trees.assign(world.trees().begin(), world.trees().end());
     snapshot.ore_nodes.assign(world.ore_nodes().begin(), world.ore_nodes().end());
+    snapshot.arrows.assign(world.arrows().begin(), world.arrows().end());
     snapshot.dropped_items.assign(world.dropped_items().begin(), world.dropped_items().end());
     snapshot.characters.reserve(world.characters().size());
     for (auto const *character : world.characters()) {
@@ -139,10 +149,13 @@ WorldSnapshot capture_world(GameWorld const &world, float time_rate)
              .attack_direction = character->attack_direction(),
              .attack_phase = character->attack_phase(),
              .preparing_attack = character->preparing_attack(),
+             .bow_draw = character->bow_draw(),
+             .bow_aim = character->bow_aim(),
              .pointing = character->pointing(),
              .point_direction = character->point_direction(),
              .running = character->running(),
              .moving = character->moving(),
+             .horizontal_speed = character->horizontal_speed(),
              .crouch_amount = character->crouch_amount(),
              .prone_amount = character->prone_amount(),
              .reaction_time = character->reaction_time(),
@@ -176,6 +189,7 @@ WorldSnapshot capture_world(GameWorld const &world, float time_rate)
         auto const &actor = *player.character;
         auto &view =
             snapshot.players.emplace(id, PlayerSnapshot{.character_id = actor.id()}).first->second;
+        view.service = player.service;
         view.tree_target = player.tree_target;
         view.ore_target = player.ore_target;
         view.pickup_resource = player.pickup_resource;

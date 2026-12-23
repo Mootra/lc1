@@ -64,7 +64,7 @@ CharacterBody crouched_body(CharacterBody body, float amount, float prone = 0)
 Character::Character(Continent const &continent, scene::Transform transform, CharacterInit config,
                      CharacterBody body, CharacterMotionSettings motion_settings,
                      float crouch_amount, CharacterProportions proportions, Terrain const *terrain)
-    : keyid_(config.keyid), name_(std::move(config.name)), sex_(config.sex), age_(config.age),
+    : keyid_(config.keyid), name_(std::move(config.name)), gender_(config.gender), age_(config.age),
       party_(config.party), level_(config.level), recruitment_(config.recruitment),
       renown_(config.renown), combat_behavior_(config.combat_behavior),
       equipment_(std::move(config.equipment)), main_hand_(config.main_hand),
@@ -137,8 +137,9 @@ void Character::apply_intent(float delta_seconds, CharacterIntent const &intent)
     if (intent.toggle_prone && on_ground() && !debug_flying())
         prone_ = !prone_;
 
-    ambient_requests_blocked_ = prone_ || prone_amount_ > 0 || intent.jump || intent.sprint ||
-                                intent.crouch || crouch_amount_ > 0 || intent.move != glm::vec2{};
+    ambient_requests_blocked_ = prone_ || prone_amount_ > 0 || intent.jump ||
+                                intent.gait == Gait::Sprint || intent.crouch ||
+                                crouch_amount_ > 0 || intent.move != glm::vec2{};
 
     // Pose changes come first so an intent that supplies both orientation and movement
     // applies them in a fixed order: body yaw, body direction, then look target.
@@ -188,6 +189,36 @@ void Character::apply_intent(float delta_seconds, CharacterIntent const &intent)
         }
     }
 
+    if (bow_draw_) {
+        auto const aim = intent.point_direction;
+        if (!intent.hold_attack && !intent.release_attack) {
+            bow_draw_.reset();
+        }
+        else if (!finite(aim) || glm::dot(aim, aim) == 0) {
+            throw Error("bow aim must be finite and nonzero");
+        }
+        else {
+            bow_aim_ = glm::normalize(aim);
+            if (intent.hold_attack)
+                *bow_draw_ = std::min(1.F, *bow_draw_ + delta_seconds / Arrow::draw_time);
+            if (intent.release_attack) {
+                float const power = *bow_draw_;
+                bow_draw_.reset();
+                if (bag_.remove(game::arrow, 1)) {
+                    auto const stats = main_hand_->definition().property();
+                    shot_ = Arrow{id(),
+                                  ++shots_,
+                                  eye_position(),
+                                  bow_aim_ * std::lerp(12.F, Arrow::full_speed, power),
+                                  stats.attack * std::lerp(.35F, 1.F, power),
+                                  stats.range};
+                    weapon_attack_cooldown_ =
+                        std::max(0.F, settings_.attack_cooldown_seconds - Arrow::draw_time);
+                }
+            }
+        }
+    }
+
     // Resolve attacks first so attacking and jumping in the same tick cannot bypass the lock.
     if (!debug_flying() && !prone_ && intent.jump && !intent.crouch &&
         attack_elapsed_ >= combat::swing_duration)
@@ -225,8 +256,8 @@ CompanionOrder Character::companion_order() const
 
 bool Character::accepts_ambient_requests() const
 {
-    return !dead() && !reacting_to_hit() && attack_elapsed_ >= combat::swing_duration &&
-           on_ground() && !ambient_requests_blocked_;
+    return !dead() && !bow_draw_ && !reacting_to_hit() &&
+           attack_elapsed_ >= combat::swing_duration && on_ground() && !ambient_requests_blocked_;
 }
 
 void Character::update(float delta_seconds, Continent const &continent, std::span<Tree const> trees,
@@ -306,14 +337,18 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
     if (timed_motion_ && !debug_flying())
         update_animation_motion(delta_seconds, collision, intent);
     else {
-        bool const sprint =
-            intent.sprint && (debug_flying() || (crouch_amount_ == 0 && prone_amount_ == 0));
-        running_ =
-            attack_elapsed_ >= combat::swing_duration && sprint && intent.move != glm::vec2{};
-        auto velocity = walking_velocity({intent.move.x, 0.0F, intent.move.y}, sprint,
+        auto const gait = debug_flying() || (crouch_amount_ == 0 && prone_amount_ == 0)
+                              ? intent.gait
+                              : Gait::Walk;
+        float const speed = gait == Gait::Sprint ? sprint_speed()
+                            : gait == Gait::Run  ? run_speed()
+                                                 : walk_speed();
+        running_ = !preparing_attack() && attack_elapsed_ >= combat::swing_duration &&
+                   gait != Gait::Walk && intent.move != glm::vec2{};
+        auto velocity = walking_velocity({intent.move.x, 0.0F, intent.move.y}, speed,
                                          intent.face_movement, delta_seconds);
         if (debug_flying()) {
-            velocity.y = intent.flight_vertical * (sprint ? run_speed() : walk_speed());
+            velocity.y = intent.flight_vertical * speed;
             velocity *= intent.debug_flight_speed;
         }
         else {
@@ -322,7 +357,9 @@ void Character::update(float delta_seconds, Continent const &continent, std::spa
         }
         motion_.update(delta_seconds, collision, collision_body(), transform_.position, velocity);
         auto const displacement = position() - from;
-        moving_ = glm::length(glm::vec2{displacement.x, displacement.z}) > 0.0001F;
+        float const distance = glm::length(glm::vec2{displacement.x, displacement.z});
+        moving_ = distance > 0.0001F;
+        horizontal_speed_ = delta_seconds > 0 ? distance / delta_seconds : 0;
     }
     float const begin = attack_elapsed_;
     auto const attack_delta = delta_seconds * combat::swing_duration / attack_duration_;
@@ -344,7 +381,7 @@ void Character::turn_toward(glm::vec3 direction, float delta_seconds)
     set_body_yaw(body_yaw() + std::clamp(difference, -step, step));
 }
 
-glm::vec3 Character::walking_velocity(glm::vec3 direction, bool running, bool face_movement,
+glm::vec3 Character::walking_velocity(glm::vec3 direction, float speed, bool face_movement,
                                       float delta_seconds)
 {
     if (!preparing_attack_ && attack_elapsed_ < combat::swing_duration)
@@ -360,8 +397,8 @@ glm::vec3 Character::walking_velocity(glm::vec3 direction, bool running, bool fa
     if (face_movement)
         turn_toward(direction, delta_seconds);
 
-    float const speed = preparing_attack_ ? walk_speed() * settings_.preparation_move_scale
-                                          : (running ? run_speed() : walk_speed());
+    if (preparing_attack())
+        speed = walk_speed() * settings_.preparation_move_scale;
     return direction * speed;
 }
 
@@ -372,8 +409,9 @@ void Character::walk(float delta_seconds, Continent const &continent, glm::vec3 
         throw Error("invalid character walking time");
     if (!finite(direction))
         throw Error("invalid character walking input");
-    move(continent,
-         walking_velocity(direction, running, face_movement, delta_seconds) * delta_seconds);
+    move(continent, walking_velocity(direction, running ? run_speed() : walk_speed(), face_movement,
+                                     delta_seconds) *
+                        delta_seconds);
 }
 
 void Character::move(Continent const &continent, glm::vec3 displacement)
@@ -599,6 +637,7 @@ bool Character::equip(game::ResourceDefinition const &resource, Weapon &weapon)
     flashlight_on_ = false;
     attack_sweep_.reset();
     attack_elapsed_ = combat::swing_duration;
+    bow_draw_.reset();
     preparing_attack_ = false;
     return true;
 }
@@ -626,6 +665,7 @@ bool Character::unequip_weapon()
     flashlight_on_ = false;
     attack_sweep_.reset();
     attack_elapsed_ = combat::swing_duration;
+    bow_draw_.reset();
     preparing_attack_ = false;
     return true;
 }
@@ -644,6 +684,7 @@ void Character::set_flashlight_on(bool on)
 void Character::set_detained(bool value)
 {
     if (value && !detained_) {
+        bow_draw_.reset();
         preparing_attack_ = false;
         attack_elapsed_ = combat::swing_duration;
         attack_sweep_.reset();
@@ -662,6 +703,7 @@ void Character::take_damage(float amount)
     ++hit_sequence_;
     reaction_time_ = 0;
     attack_elapsed_ = combat::swing_duration;
+    bow_draw_.reset();
     preparing_attack_ = false;
     attack_sweep_.reset();
     spdlog::debug("[combat] character={} damage={} health={}/{} hit_sequence={}", id().value,
@@ -755,7 +797,7 @@ std::optional<bool> Character::take_shovel_stroke()
     return std::exchange(shovel_fill_, std::nullopt);
 }
 
-std::optional<glm::vec2> Character::attack_x_bounds() const
+std::optional<GroundBounds> Character::attack_bounds() const
 {
     if (!attack_sweep_ || dead())
         return std::nullopt;
@@ -763,8 +805,8 @@ std::optional<glm::vec2> Character::attack_x_bounds() const
     auto const max_sample_padding =
         (sweep_sample_metres + attack_property_.range * glm::radians(sweep_sample_degrees)) * 0.5F;
     auto const margin = attack_property_.range + blade_radius + max_sample_padding;
-    return glm::vec2{std::min(sweep.from.x, sweep.to.x) - margin,
-                     std::max(sweep.from.x, sweep.to.x) + margin};
+    glm::vec2 const from{sweep.from.x, sweep.from.z}, to{sweep.to.x, sweep.to.z};
+    return GroundBounds{glm::min(from, to) - margin, glm::max(from, to) + margin};
 }
 
 std::span<CharacterId const> Character::resolve_attack(std::span<Character *const> targets,
@@ -850,11 +892,9 @@ std::span<CharacterId const> Character::resolve_attack(std::span<Character *cons
                     for (unsigned i = 0; i < 3; ++i) {
                         if (tree.section_detached(i))
                             continue;
-                        auto const point = tree.section_position(i);
-                        auto const r = tree.definition.trunk_radius;
+                        auto const box = tree.section_bounds(i);
                         auto const hit = segment_box_fraction(
-                            origin, tip, point - glm::vec3{1.08F, 0, r} - glm::vec3{radius},
-                            point + glm::vec3{1.08F, 2 * r, r} + glm::vec3{radius});
+                            origin, tip, box.min - glm::vec3{radius}, box.max + glm::vec3{radius});
                         if (hit && (!nearest || *hit < *nearest)) {
                             nearest = hit;
                             section = i;
@@ -923,9 +963,9 @@ std::string const &Character::name() const
     return name_;
 }
 
-bool Character::sex() const
+Gender Character::gender() const
 {
-    return sex_;
+    return gender_;
 }
 
 int Character::age() const
@@ -951,7 +991,7 @@ std::map<EquipmentType, Equipment *> const &Character::equipment() const
 bool Character::blocks_with_shield(glm::vec3 source) const
 {
     if (!equipment_.contains(EquipmentType::Shield) || dead() || reacting_to_hit() ||
-        attack_progress() < 1)
+        preparing_attack() || attack_progress() < 1)
         return false;
     auto const *ai = ai_controller();
     auto delta = source - position();
@@ -1017,11 +1057,16 @@ float Character::agility() const
 
 float Character::walk_speed() const
 {
-    return base_walk_speed_ + glm::log(1.0F + agility());
+    return base_walk_speed_;
 }
 
 float Character::run_speed() const
 {
-    return walk_speed() + run_speed_bonus_;
+    return (walk_speed() + run_speed_bonus_) * level_.pace_multiplier();
+}
+
+float Character::sprint_speed() const
+{
+    return (walk_speed() + run_speed_bonus_ + 3.0F) * level_.pace_multiplier();
 }
 } // namespace lc1

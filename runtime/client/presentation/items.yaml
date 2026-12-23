@@ -9,6 +9,7 @@
 - {keyid: 1001, path: models/kingdom/KingdomLongsword.obj}
 - {keyid: 1002, path: models/kingdom/KingdomLongsword.obj}
 - {keyid: 1003, path: models/kingdom/KingdomLongsword.obj}
+- {keyid: 12, path: "builtin:arrow"}
 - {keyid: 1004, path: "builtin:bow", material: {metallic: 0, roughness: 0.7}}
 - {keyid: 1005, path: "builtin:flashlight"}
 - {keyid: 1006, path: "builtin:torch"}
@@ -19,3 +20,5 @@
 - {keyid: 1009, path: "builtin:shovel"}
 - {keyid: 9, path: "builtin:shield"}
 - {keyid: 1010, path: "builtin:spear"}
+- {keyid: 10, path: "builtin:grain"}
+- {keyid: 11, path: "builtin:meal"}

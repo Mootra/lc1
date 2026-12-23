@@ -72,6 +72,7 @@ void daily_routine()
     auto const &routine = map.routines().at("daily_200");
     auto worker = data.characters.front();
     worker.keyid = 200;
+    worker.base_walk_speed = 4.6F;
     worker.party = 40;
     worker.model = lc1::ModelConfig{};
     worker.patrol = true;
@@ -266,7 +267,7 @@ void villager_activity(std::filesystem::path const &runtime,
     forward.move = {0, -1};
     forward.face_movement = true;
     auto sprint = forward;
-    sprint.sprint = true;
+    sprint.gait = lc1::Gait::Sprint;
     exercise([&](auto &, auto tick) {
         tick(1.3F, forward);
         tick(1, {});
@@ -334,3 +335,108 @@ int main(int argc, char **argv)
                                [&] { tests::villager_activity(argv[1], argv[2]); });
     return tests::run(tests::cases, argc, argv);
 }
+
+namespace tests {
+void southfield_services()
+{
+    using namespace lc1;
+    using namespace lc1::game;
+    TestSaveSlot slot;
+    auto data = Save{slot.directory()}.data();
+    constexpr PlayerId player{1};
+    data.session.southfield = Southfield{100025, 100026, 100027, 100028, 9};
+    auto place = [&](unsigned id, float x, float z) -> SerializedCharacter & {
+        auto &c = *std::ranges::find(data.characters, id, &SerializedCharacter::keyid);
+        c.x = x;
+        c.y = 0;
+        c.z = z;
+        c.bag = {{moneta.keyid, 10}};
+        return c;
+    };
+    place(1, 16, 124).base_walk_speed = 1.6F;
+    place(100025, 16, 121.4F).bag.push_back({grain.keyid, 1});
+    place(100026, 29.5F, 147.6F);
+    place(100027, 33.9F, 144);
+    place(100028, 19, 122).bag.push_back({grain.keyid, 2});
+    Save::write(slot.directory(), data);
+    GameWorld world{Save{slot.directory()}, dialog_catalog, fixtures};
+    auto step = [&](int choice = -1) {
+        world.update(1.F / 60, {{player, {.response_index = choice}}});
+    };
+    auto quantity = [&](unsigned id, ResourceDefinition const &item) {
+        return world.character({id}).bag().quantity_of(item.keyid);
+    };
+    step(0);
+    check(quantity(1, grain) == 1 && quantity(1, moneta) == 7 && quantity(100025, moneta) == 13 &&
+              quantity(100025, grain) == 0,
+          "market purchase transfers the last sack and payment");
+    step(0);
+    check(quantity(1, moneta) == 7, "an empty stall cannot charge again");
+    world.set_local_hour(12);
+    step();
+    check(quantity(100026, meal) == 0, "the kitchen cannot cook grain already sold to the player");
+    step(1);
+    check(quantity(1, grain) == 0 && quantity(100025, grain) == 1 && quantity(1, moneta) == 9,
+          "the vendor buys back grain from the player");
+
+    place(1, 29.5F, 145.5F).base_walk_speed = 1.6F;
+    Save::write(slot.directory(), data);
+    world.load(Save{slot.directory()});
+    world.set_local_hour(12);
+    step();
+    check(quantity(100026, meal) == 2 && quantity(100025, grain) == 0 &&
+              quantity(100026, moneta) == 7,
+          "noon procurement buys one sack and prepares two meals");
+    step(0);
+    check(quantity(1, meal) == 1 && quantity(100026, meal) == 1,
+          "tavern sells the actual prepared stock");
+    world.set_local_hour(18);
+    step(1);
+    check(world.snapshot().session.southfield->guest == 100027 && quantity(1, moneta) == 7 &&
+              quantity(100026, meal) == 0,
+          "traveller buys dinner and holds the only bed before the player can pay");
+    Save::write(slot.directory(), world.snapshot());
+    world.load(Save{slot.directory()});
+    step(1);
+    check(world.local_hour() == 18 && quantity(1, moneta) == 7 && quantity(100027, moneta) == 5 &&
+              capture_world(world).players.at(player).service->occupied,
+          "reload keeps the guest without double charging");
+    world.set_local_hour(32);
+    step(1);
+    check(world.snapshot().session.southfield->guest == 1 && quantity(1, moneta) == 5 &&
+              quantity(100025, grain) == 1 && quantity(100028, grain) == 1,
+          "checkout and delivery at opening allow a new reservation");
+
+    auto &actor = world.player(player);
+    auto walk = [&](glm::vec3 direction, int frames) {
+        for (int i = 0; i < frames; ++i)
+            actor.walk(.0625F, world.continent(), direction, false, true);
+    };
+    walk({-1, 0, 0}, 25);
+    walk({0, 0, -1}, 20);
+    walk({-1, 0, 0}, 20);
+    check(actor.position().x < 25.2F, "the tavern door opens onto the street");
+    walk({1, 0, 0}, 20);
+    walk({0, 0, -1}, 60);
+    walk({1, 0, 0}, 65);
+    check(std::abs(actor.position().y - 3) < .01F, "stairs reach the loft landing");
+    walk({0, 0, 1}, 22);
+    walk({-1, 0, 0}, 33);
+    step();
+    step(0);
+    auto view = capture_world(world).players.at(player).service;
+    check(view && view->sleeping, "a paying guest can rest beside the bed");
+    actor.take_damage(1);
+    step();
+    check(world.local_hour() == 32, "damage interrupts rest without accelerating time");
+    for (int i = 0; i < 60; ++i)
+        step();
+    step(0);
+    for (int i = 0; i < 25; ++i)
+        world.update(1.F, {});
+    auto rested = world.snapshot().session.southfield;
+    check(rested && rested->hour == 56 && !rested->guest && quantity(100028, grain) == 0 &&
+              quantity(100025, grain) == 1 && quantity(100026, meal) == 1,
+          "rest advances through lunch, supper and the following morning exactly once");
+}
+} // namespace tests

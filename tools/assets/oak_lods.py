@@ -88,6 +88,10 @@ def build(level, leaf_count, triangle_count):
     area = np.linalg.norm(np.cross(original, np.roll(original, 1, axis=1)), axis=2).sum()
     reduced = np.linalg.norm(np.cross(rim[:, 0] - rim[:, 2], rim[:, 1] - rim[:, 3]), axis=1).sum()
     rim = center + (rim - center) * np.sqrt(area / reduced)
+    if level == 4:
+        # The last few leaf cards represent clusters. Keep them within the
+        # authored crown so the silhouette does not grow at the batch seam.
+        rim = np.clip(rim, foliage.min(axis=(0, 1)), foliage.max(axis=(0, 1)))
     faces = np.arange(count)[:, None] * 8 + [0, 2, 1, 2, 0, 3, 4, 5, 6, 6, 7, 4]
     triangles = np.concatenate((triangles.ravel(), faces.ravel() + len(vertices)))
     xyz = np.vstack((trunk[vertices], np.tile(rim, (1, 2, 1)).reshape(-1, 3)))
@@ -133,3 +137,4 @@ def build(level, leaf_count, triangle_count):
 build(1, 5200, 5500)
 build(2, 1150, 1100)
 build(3, 220, 180)
+build(4, 18, 20)

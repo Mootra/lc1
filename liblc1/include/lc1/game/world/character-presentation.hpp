@@ -64,8 +64,6 @@ class CharacterPresentation {
         {
             return animations[static_cast<std::size_t>(action)];
         }
-
-        std::optional<std::size_t> locomotion(bool moving, bool running) const;
     };
 
     std::vector<CharacterModels> character_models_;

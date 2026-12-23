@@ -112,7 +112,7 @@ void companion_orders()
     auto config = [](std::uint32_t id, lc1::Party &owner) {
         return lc1::CharacterInit{.keyid = id,
                                   .name = "Character",
-                                  .sex = false,
+                                  .gender = lc1::Gender::Male,
                                   .age = 18,
                                   .party = &owner,
                                   .level = 1,
@@ -237,7 +237,7 @@ void recruitment_dialog()
     auto const config = [](std::uint32_t keyid, std::string_view name, lc1::Party &owner) {
         return lc1::CharacterInit{.keyid = keyid,
                                   .name = std::string{name},
-                                  .sex = false,
+                                  .gender = lc1::Gender::Male,
                                   .age = 18,
                                   .party = &owner,
                                   .level = 1,
@@ -247,10 +247,15 @@ void recruitment_dialog()
     lc1::Character player{world, {.position = world.spawn()}, config(1, "Player", party)};
     lc1::Character npc{world, {.position = world.spawn()}, config(2, "Recruit", party)};
     lc1::Character stranger{world, {.position = world.spawn()}, config(3, "Stranger", other)};
-    lc1::Character outsider{world, {.position = world.spawn()}, config(4, "Outsider", other)};
+    auto volunteer = [&](std::uint32_t id, std::string_view name) {
+        auto init = config(id, name, other);
+        init.recruitment.type = lc1::ServiceType::Volunteer;
+        return init;
+    };
+    lc1::Character outsider{world, {.position = world.spawn()}, volunteer(4, "Outsider")};
     lc1::Character captive{world, {.position = world.spawn()}, config(5, "Captive", other)};
     lc1::Character reordered_recruit{
-        world, {.position = world.spawn()}, config(6, "New recruit", other)};
+        world, {.position = world.spawn()}, volunteer(6, "New recruit")};
     auto const characters =
         character_lookup({&player, &npc, &stranger, &outsider, &captive, &reordered_recruit});
     party.restore_roster(&player, {}, {&npc});
@@ -351,7 +356,7 @@ void recruitment_dialog()
               !party.can_recruit(npc, stranger),
           "self, foreign leaders and nonleader recruiters cannot recruit");
 
-    check(party.can_recruit(player, outsider), "another party's ordinary member is eligible");
+    check(party.can_recruit(player, outsider), "an explicitly available volunteer can join");
     dialog.start(player, outsider);
     choose(dialog, player, 0);
     party.recruit(player, outsider);

@@ -2,11 +2,15 @@
 #include "lc1/game/world/item-presentation.hpp"
 #include "lc1/game/world/tree.hpp"
 
+#include <memory>
+
 namespace lc1 {
 // Placements share the rigid model, its embedded materials and BLAS.
 struct ForestLod {
     float distance;
     scene::Model model;
+    // Only the final LOD provides CPU geometry for batching on the streaming worker.
+    std::shared_ptr<scene::ModelDefinition::Source const> batch{};
 };
 
 struct TreeModels {
@@ -24,6 +28,7 @@ struct TreeModels {
 
     rfl::DefaultVal<float> full_detail_distance{16.F};
     rfl::DefaultVal<std::vector<Lod>> forest_lods{};
+    rfl::DefaultVal<std::string> forest_batch{};
 
     static TreeModels load(std::filesystem::path const &path);
     std::vector<ForestLod> forest(ModelResources &resources) const;
@@ -39,9 +44,10 @@ class TreePresentation {
   private:
     // Stable configuration paths are borrowed for the lifetime of the presentation.
     TreeModels const *config_;
-    // Both are required and outlive this presentation.
+    // Required borrows, all outlive this presentation.
     scene::Scene *scene_;
     ModelResources *resources_;
+    ItemPresentation const *items_;
 
     struct Part {
         scene::Model *model = nullptr;

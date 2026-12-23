@@ -60,6 +60,12 @@ Save 负责 YAML 与 binary 记录、文件读写及引用校验；GameWorld 负
 
 设计里的“独立势力”是分类而不是势力，因此每个具体势力各自一条记录、各自一个编号。
 
+### 南田村经营状态
+
+现世 `session.yaml` 的可选 `southfield` 绑定四个不同的角色编号 `merchant`、`host`、`traveller`、`farmer`。钱货只保存在角色背包。省略整个字段的存档不启用经营，不自动插入 NPC。
+
+`hour` 是已结算到的连续游戏小时，跨午夜不归零。`guest` 指向住客，`checkout` 是到期小时，空床时两者为零。存档不保存服务提示和休息操作。规则见[南田村第一版](design/settlement-life.md#南田村第一版)。
+
 ### 关系与执法
 
 `session.yaml` 的 `relations` 可整体省略，默认没有任何记录。下面是一个独立示例，
@@ -108,6 +114,8 @@ relations:
 `session.yaml` 的可选 `trees` 数组保存树木；旧存档缺少该字段时为空。
 每项包含 `keyid`、`definition` 和 `instance`：definition 保存 `trunk_radius`、`cuts_required`，
 instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和位移均为三个 float 的数组。
+地图树首次命中后才加入 `trees`。definition 的 `landscape` 标记地图树，`yaw` 是绕 Y 轴旋转的弧度，`scale` 是等比缩放，旧记录默认分别为 false、0、1。instance 的 `ground_offsets` 保存三段主干相对于树根的地面高差，默认为零。载入后从地图树记录的根部 XZ 重建替换索引，不另存整片森林。
+
 可选字段 `pruned`、`detached`（三个 bool）、`collected`（三个 bool）保存去枝、各段切下和拾取。
 保留旧 `section_cuts`（两个 0..2 的计数）的读取兼容：旧状态为 `[2, 2]` 时三段均视为已切下。
 缺失时均为 false／0，兼容此前的树木存档。`log_offset` 保留旧存档已移动倒木的位置，当前不再提供拖动操作。
@@ -132,7 +140,7 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 队长单独放在 `leader` 中，不得同时出现在 `members` 或 `captives`。
 两个列表各自无重复且互不重叠，列表内角色及队长的 `party` 必须指回本队。
 每个角色必须且只能作为所属队伍的队长、普通成员或俘虏出现；不再允许未部署状态，也不会推断或自动补齐成员。
-种子角色 3 明确列为队伍 1 的普通成员；已有自定义种子／旧进度若存在未列出的角色，需显式修正其队伍记录。
+默认存档 01 的队伍 1 包含普通成员 3 和六名开局即 Follow 的士兵（1301–1306，盾兵、长矛兵、弓手各两名）。六人没有雇佣合同，默认自由跟随，可直接用于[编队测试](design/party.md#编队操作)。已有自定义种子／旧进度若存在未列出的角色，需显式修正其队伍记录。
 运行期通过一次性的 `Party::restore_roster()` 整体链接，先校验所属队伍、队长重叠、空指针和重复成员，
 成功才提交；失败不提交部分名单，成功后不能再次装配覆盖。运行期变更见[角色](character.md#身份与队伍关系)。
 
@@ -141,11 +149,12 @@ instance 保存 `position`、`cuts`、`fall_time` 和 `log_offset`。位置和�
 | 字段 | 含义 |
 |---|---|
 | `keyid` | 角色编号，非零且唯一 |
-| `name`、`sex`、`age` | 基础信息 |
+| `name`、`age` | 基础信息 |
+| `gender` | `male` 或 `female` |
 | `party` | 所属队伍编号 |
 | `combat_behavior` | 可选，默认 `Passive`，另支持 `Defensive` 和 `Aggressive`。见[战斗 AI](character.md#势力关系与战斗-ai) |
 | `renown` | 角色声望，默认 0 |
-| `recruitment` | 可选，省略时按普通同伴处理。示例 `{type: Mercenary, signing_bonus: 4, weekly_wage: 3, minimum_renown: 0}`。类型为 Companion、Volunteer 或 Mercenary。详见[士兵服役](dialog.md#士兵服役) |
+| `recruitment` | 可选，省略时为 Companion，外队 NPC 默认不可招募。只有显式配置 Volunteer 或 Mercenary 才开放普通 NPC 招募。示例 `{type: Mercenary, signing_bonus: 4, weekly_wage: 3, minimum_renown: 0}`。类型为 Companion、Volunteer 或 Mercenary。详见[士兵服役](dialog.md#士兵服役) |
 | `level` | 整数等级，最小为 1；`CharacterLevel` 默认值为 1，读取或赋值小于 1 的值会报错 |
 | `equipment` | 装备槽位，每项为 `[装备类型, 装备编号]` 对 |
 | `main_hand` | 唯一主手的资源编号，`0` 表示空 |
@@ -226,10 +235,10 @@ Save 在入口校验配置数值、显式节点和动画，不加载外部素材
 ### 角色移动速度
 
 `characters.yaml` 每个角色可选 `base_walk_speed`（基础行走速度）和 `run_speed_bonus`
-（奔跑额外速度），单位米/秒，默认均为 `4.5`；须为有限且非负数。
+（奔跑额外速度），单位米/秒，默认分别为 `1.6` 和 `1.9`；须为有限且非负数。
 例如与 `level` 同级写入 `base_walk_speed: 8`、`run_speed_bonus: 6`。
-最终步速仍包含敏捷加成，公式见[角色](character.md#构造和移动)。
-装配时由 `Character` 校验，save 保留这两项；旧存档省略时沿用原速度。
+只有 Run 和 Sprint 受敏捷影响，公式见[角色](character.md#构造和移动)。
+装配时由 `Character` 校验，save 保留这两项；省略字段时使用当前默认值。
 
 ### 角色跳跃高度
 

@@ -27,4 +27,4 @@ rules:
   # Only named volunteers approach a leader to enlist.
   - {trigger: Nearby, talker: 530, target: 0, minimum_target_renown: 10, conditions: [CanBeRecruited], dialog: request_recruitment}
   - {trigger: Nearby, talker: 5, target: 0, conditions: [Always], dialog: beggar_nearby}
-  - {trigger: Nearby, talker: 0, target: 0, conditions: [Always], dialog: small_talk}
+  - {trigger: Nearby, talker: 0, target: 0, conditions: [Always], dialog: small_talk, idle_chat_interval: 120.0}

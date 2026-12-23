@@ -21,6 +21,8 @@ class ModelResources {
 
     scene::Model instantiate(ModelAssetConfig const &config, CharacterBody const &body);
 
+    auto const &asset_root() const { return asset_root_; }
+
     std::size_t size() const { return model_resources_.size(); }
 
   private:

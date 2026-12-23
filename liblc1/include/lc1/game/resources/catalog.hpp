@@ -10,6 +10,8 @@ namespace lc1::game {
 // NOLINTBEGIN
 // clang-format off
 inline ResourceDefinition const moneta{.keyid=1, .name="Moneta", .category=ResourceCategory::Currency, .weight=10};
+inline ResourceDefinition const grain{.keyid=10, .name="Grain", .category=ResourceCategory::Material, .weight=500};
+inline ResourceDefinition const meal{.keyid=11, .name="Packed meal", .category=ResourceCategory::Material, .weight=250};
 inline ResourceDefinition const wood{.keyid=2, .name="Wood", .category=ResourceCategory::Material, .weight=1000};
 inline ResourceDefinition const pig_iron{.keyid=3, .name="Pig iron", .category=ResourceCategory::Material, .weight=2000};
 inline ResourceDefinition const iron{.keyid=7, .name="Iron", .category=ResourceCategory::Material, .weight=3000};
@@ -25,6 +27,7 @@ inline ResourceDefinition const spear{.keyid=1010, .name="Spear", .category=Reso
 inline ResourceDefinition const sword{.keyid=1001, .name="Sword", .category=ResourceCategory::Equipment, .weight=1500};
 inline ResourceDefinition const sword_2{.keyid=1002, .name="Sword", .category=ResourceCategory::Equipment, .weight=1500};
 inline ResourceDefinition const sword_3{.keyid=1003, .name="Sword", .category=ResourceCategory::Equipment, .weight=1500};
+inline ResourceDefinition const arrow{.keyid=12, .name="Arrow", .category=ResourceCategory::Material, .weight=35};
 inline ResourceDefinition const bow{.keyid=1004, .name="Bow", .category=ResourceCategory::Equipment, .weight=1000};
 
 inline ResourceDefinition const flashlight{.keyid=1005, .name="Flashlight", .category=ResourceCategory::Equipment, .weight=500};
@@ -35,7 +38,7 @@ inline ResourceDefinition const axe{.keyid=1007, .name="Axe", .category=Resource
 
 // Pointers, so the named definitions above stay the only instances: a lookup returns the same
 // object a recipe or a caller holds.
-inline std::array const resources{&moneta, &wood, &pig_iron, &iron_helmet, &body_armor, &boots, &sword, &sword_2, &sword_3, &bow, &flashlight, &torch, &axe, &iron, &pickaxe, &soil, &shovel, &shield, &spear};
+inline std::array const resources{&moneta, &wood, &pig_iron, &iron_helmet, &body_armor, &boots, &sword, &sword_2, &sword_3, &bow, &flashlight, &torch, &axe, &iron, &pickaxe, &soil, &shovel, &shield, &spear, &grain, &meal, &arrow};
 // clang-format on
 // NOLINTEND
 

@@ -83,7 +83,10 @@ PlayerControls PlayerCharacterController::read_input(GameInputRouter const &inpu
                                 static_cast<float>(input.held(GameAction::MoveForward)) -
                                     static_cast<float>(input.held(GameAction::MoveBackward))}
                     : glm::vec2{},
-            .sprint = frame.keyboard_enabled && input.held(GameAction::Sprint),
+            .gait = !frame.keyboard_enabled          ? Gait::Walk
+                    : input.held(GameAction::Sprint) ? Gait::Sprint
+                    : input.held(GameAction::Walk)   ? Gait::Walk
+                                                     : Gait::Run,
             .crouch = frame.keyboard_enabled && input.held(GameAction::Crouch),
             .toggle_prone = frame.keyboard_enabled && input.pressed(GameAction::ToggleProne),
             .toggle_debug_flight =
@@ -124,7 +127,7 @@ CharacterIntent PlayerCharacterController::decide(float)
         if (view_changed)
             intent.look = glm::vec2{};
     }
-    intent.sprint = input_->sprint;
+    intent.gait = input_->gait;
     intent.crouch = input_->crouch;
     bool const gestures = character.control_style() == ControlStyle::Gestures;
     intent.toggle_prone = input_->toggle_prone && gestures;
@@ -147,8 +150,11 @@ CharacterIntent PlayerCharacterController::decide(float)
             intent.attack_direction =
                 look_delta.y < 0 ? AttackDirection::Overhead : AttackDirection::Thrust;
     }
-    if (mode == ViewMode::ThirdPerson && (character.preparing_attack() || intent.swing_weapon)) {
-        intent.body_direction = view_heading;
+    bool const aiming_bow =
+        character.main_hand() && character.main_hand()->definition().kind() == WeaponKind::Ranged;
+    if ((mode == ViewMode::ThirdPerson || (mode == ViewMode::Oblique && aiming_bow)) &&
+        (character.preparing_attack() || intent.swing_weapon)) {
+        intent.body_direction = mode == ViewMode::Oblique ? input_->point_direction : view_heading;
         intent.face_movement = false;
         intent.look = glm::vec2{};
     }

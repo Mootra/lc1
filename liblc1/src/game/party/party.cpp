@@ -4,6 +4,7 @@
 #include "lc1/game/character/ai-character-controller.hpp"
 #include "lc1/game/character/character.hpp"
 
+#include "lc1/game/player/player-character-controller.hpp"
 #include "lc1/game/resources/catalog.hpp"
 #include <algorithm>
 #include <spdlog/spdlog.h>
@@ -184,6 +185,11 @@ bool Party::can_recruit(Character const &recruiter, Character const &candidate) 
         return false;
     if (source == this)
         return has_captive(candidate.id());
+    // Older saves also write Companion for residents without an offer.
+    auto const type = candidate.recruitment().type;
+    if (type != ServiceType::Volunteer && type != ServiceType::Mercenary &&
+        !dynamic_cast<PlayerCharacterController const *>(candidate.controller()))
+        return false;
     return !source->contract(candidate.id()) && source->has_member(candidate.id()) &&
            !source->has_captive(candidate.id()) && !has_captive(candidate.id());
 }

@@ -1,7 +1,9 @@
 #pragma once
+#include "lc1/error.hpp"
 #include "lc1/game/party/formation.hpp"
 
 #include "lc1/game/world/relations.hpp"
+#include "lc1/game/world/southfield.hpp"
 
 #include "lc1/game/party/service.hpp"
 
@@ -18,6 +20,7 @@
 #include "lc1/game/character/character-proportions.hpp"
 #include "lc1/game/character/combat.hpp"
 #include "lc1/game/character/equipment.hpp"
+#include "lc1/game/character/gender.hpp"
 #include "lc1/game/character/weapon.hpp"
 #include "lc1/game/continent/identity.hpp"
 #include "lc1/game/party/companion-order.hpp"
@@ -34,6 +37,24 @@
 
 namespace rfl {
 template <typename T> struct Reflector;
+
+template <> struct Reflector<lc1::Gender> {
+    using ReflType = std::string;
+
+    static lc1::Gender to(std::string const &value)
+    {
+        if (value == "male")
+            return lc1::Gender::Male;
+        if (value == "female")
+            return lc1::Gender::Female;
+        throw lc1::Error("Invalid gender '{}', expected male or female", value);
+    }
+
+    static std::string from(lc1::Gender value)
+    {
+        return value == lc1::Gender::Male ? "male" : "female";
+    }
+};
 
 template <> struct Reflector<lc1::CharacterLevel> {
     using ReflType = int;
@@ -103,6 +124,7 @@ struct SerializedSession {
     rfl::DefaultVal<std::vector<TerrainRecord>> terrain{};
     rfl::DefaultVal<std::vector<std::uint32_t>> ruins{};
     rfl::DefaultVal<WaterState> water{};
+    std::optional<Southfield> southfield{};
 };
 
 using SerializedResourceStack = game::ResourceStack;
@@ -110,7 +132,7 @@ using SerializedResourceStack = game::ResourceStack;
 struct SerializedCharacter {
     std::uint32_t keyid;
     std::string name;
-    bool sex;
+    Gender gender;
     int age;
     std::uint32_t party;
     CharacterLevel level;
@@ -126,8 +148,8 @@ struct SerializedCharacter {
     rfl::DefaultVal<ControlStyle> control_style{ControlStyle::Combat};
     rfl::DefaultVal<CharacterBody> body;
     rfl::DefaultVal<CharacterProportions> proportions;
-    rfl::DefaultVal<float> base_walk_speed{4.5F};
-    rfl::DefaultVal<float> run_speed_bonus{4.5F};
+    rfl::DefaultVal<float> base_walk_speed{1.6F};
+    rfl::DefaultVal<float> run_speed_bonus{1.9F};
     rfl::DefaultVal<float> jump_height{0.5F};
     float x;
     float y;
@@ -179,6 +201,8 @@ class Save {
     std::span<DroppedItem const> dropped_items() const { return session_.dropped_items.value(); }
 
     std::filesystem::path const &directory() const;
+
+    auto const &southfield() const { return session_.southfield; }
 
     Relations const &relations() const { return session_.relations.value(); }
 

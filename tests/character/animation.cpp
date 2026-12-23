@@ -61,7 +61,7 @@ void villager_activity()
     expect_clip(CharacterAnimation::WalkStart, 0.25F, "idle transitions through walk start");
     apply_character_intent(villager, 0.25F, world, movement);
     expect_clip(CharacterAnimation::Walk, 0.5F, "walk starts at its configured phase");
-    movement.sprint = true;
+    movement.gait = lc1::Gait::Sprint;
     apply_character_intent(villager, 0.75F, world, movement);
     expect_clip(CharacterAnimation::WalkToSprint, 0.25F,
                 "sprint starts at the next cycle boundary");

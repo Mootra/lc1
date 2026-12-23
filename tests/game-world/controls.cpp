@@ -86,7 +86,7 @@ void character_contacts()
     auto &actor = world.player(PlayerId{1});
     auto &npc = world.character(CharacterId{100024});
     auto const start = npc.position();
-    TestInteraction forward{.player_intent = {.move = {0, -1}, .sprint = true}};
+    TestInteraction forward{.player_intent = {.move = {0, -1}, .gait = lc1::Gait::Sprint}};
     update_world(world, .6F, forward);
     auto const distance = actor.position().z - start.z;
     check(npc.position() == start && distance >= actor.half_width() + npc.half_width() &&
@@ -370,9 +370,10 @@ void player_movement_and_save()
           "old character has no controller after transfer");
     auto const original_position = world.character(original).position();
     auto const before = world.player(lc1::PlayerId{1}).position();
-    world.update(0.1F,
-                 {{lc1::PlayerId{1},
-                   {.view = {.keyboard_enabled = true}, .movement = {0, 1}, .sprint = true}}});
+    world.update(
+        0.1F,
+        {{lc1::PlayerId{1},
+          {.view = {.keyboard_enabled = true}, .movement = {0, 1}, .gait = lc1::Gait::Sprint}}});
     auto const distance = glm::length(world.player(lc1::PlayerId{1}).position() - before);
     check(distance > world.player(lc1::PlayerId{1}).walk_speed() * 0.1F,
           "Shift sprint reaches the newly controlled character");
