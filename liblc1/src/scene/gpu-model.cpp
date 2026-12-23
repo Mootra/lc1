@@ -51,7 +51,8 @@ GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
         std::vector<std::optional<Bounds>> joint_boxes(mesh.skin.joints.size());
         for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
             auto const &influence = mesh.influences[i];
-            auto const [group, inserted] = groups.try_emplace(influence, groups.size());
+            auto const [group, inserted] =
+                groups.try_emplace(influence, static_cast<std::uint32_t>(groups.size()));
             if (inserted)
                 blends.push_back(influence);
             input.push_back(group->second);

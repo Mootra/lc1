@@ -11,7 +11,7 @@ ModelDefinition::ModelDefinition(std::size_t mesh_count, std::vector<ModelNode> 
                                  std::vector<AnimationClip> animations)
     : nodes_(std::move(nodes)), animations_(std::move(animations))
 {
-    for (auto const &[index, node] : std::views::zip(std::views::iota(0UZ), nodes_)) {
+    for (auto const &[index, node] : std::views::zip(std::views::iota(std::size_t{0}), nodes_)) {
         if (node.parent_index && *node.parent_index >= index)
             throw Error("model parent must precede its child");
         if (node.mesh_index && *node.mesh_index >= mesh_count)
