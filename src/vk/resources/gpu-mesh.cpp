@@ -5,71 +5,51 @@
 
 namespace lc1 {
 
+void MeshUploadBatch::upload(Device const &device, GpuBuffer const &destination,
+                             std::span<std::byte const> bytes, vk::PipelineStageFlags2 stages,
+                             vk::AccessFlags2 access) const
+{
+    auto &source =
+        staging.emplace_back(device, bytes.size(), vk::BufferUsageFlagBits2::eTransferSrc,
+                             vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
+    source.upload(bytes);
+    commands.copyBuffer(*source.raii(), *destination.raii(), vk::BufferCopy{.size = bytes.size()});
+
+    // The fence retires staging. The barrier makes the copy visible to subsequent
+    // uses of the destination on this queue, including later frame submissions.
+    vk::BufferMemoryBarrier2 const ready{
+        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = stages,
+        .dstAccessMask = access,
+        .buffer = *destination.raii(),
+        .size = vk::WholeSize,
+    };
+    commands.pipelineBarrier2(vk::DependencyInfo{}.setBufferMemoryBarriers(ready));
+}
+
 void GpuMesh::upload_static(Device const &device, std::span<std::byte const> vertices,
                             std::span<std::byte const> auxiliary, MeshUploadBatch *batch)
 {
-    // Only needed until the copy has finished; one_time_submit waits for that,
-    // so it can die at the end of this constructor.
-    GpuBuffer staging_vertices{device, vertices.size_bytes(),
-                               vk::BufferUsageFlagBits2::eTransferSrc,
-                               vma::AllocationCreateFlagBits::eHostAccessSequentialWrite};
-    staging_vertices.upload(vertices);
-
-    GpuBuffer staging_auxiliary{device, auxiliary.size_bytes(),
-                                vk::BufferUsageFlagBits2::eTransferSrc,
-                                vma::AllocationCreateFlagBits::eHostAccessSequentialWrite};
-    staging_auxiliary.upload(auxiliary);
-
-    auto const record = [&](vk::raii::CommandBuffer const &command_buffer) {
-        command_buffer.copyBuffer(*staging_vertices.raii(), *vertices_.raii(),
-                                  vk::BufferCopy{.size = vertices.size_bytes()});
-
-        // The fence wait in one_time_submit only tells the CPU the copy is
-        // done; it does not make the GPU's write visible to later GPU reads.
-        // This barrier does: its second scope covers every later command on
-        // the queue, including the vertex fetch in the frame loop's submits.
-        vk::BufferMemoryBarrier2 barrier{
-            .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-            .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eVertexAttributeInput |
-                            vk::PipelineStageFlagBits2::eComputeShader |
-                            vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR |
-                            vk::PipelineStageFlagBits2::eFragmentShader,
-            .dstAccessMask =
-                vk::AccessFlagBits2::eVertexAttributeRead | vk::AccessFlagBits2::eShaderRead,
-            .buffer = *vertices_.raii(),
-            .offset = 0,
-            .size = vk::WholeSize,
-        };
-        vk::DependencyInfo dependency;
-        dependency.setBufferMemoryBarriers(barrier);
-        command_buffer.pipelineBarrier2(dependency);
-
-        command_buffer.copyBuffer(*staging_auxiliary.raii(), *this->auxiliary().raii(),
-                                  vk::BufferCopy{.size = auxiliary.size_bytes()});
-
-        vk::BufferMemoryBarrier2 barrier2{
-            .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-            .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eIndexInput |
-                            vk::PipelineStageFlagBits2::eVertexShader |
-                            vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR |
-                            vk::PipelineStageFlagBits2::eFragmentShader,
-            .dstAccessMask = vk::AccessFlagBits2::eIndexRead | vk::AccessFlagBits2::eShaderRead,
-            .buffer = *this->auxiliary().raii(),
-            .offset = 0,
-            .size = vk::WholeSize,
-        };
-        command_buffer.pipelineBarrier2(vk::DependencyInfo{}.setBufferMemoryBarriers(barrier2));
+    auto const record = [&](MeshUploadBatch const &uploads) {
+        using Stage = vk::PipelineStageFlagBits2;
+        using Access = vk::AccessFlagBits2;
+        constexpr auto shared = Stage::eAccelerationStructureBuildKHR | Stage::eFragmentShader;
+        uploads.upload(device, vertices_, vertices,
+                       shared | Stage::eVertexAttributeInput | Stage::eComputeShader,
+                       Access::eVertexAttributeRead | Access::eShaderRead);
+        uploads.upload(device, this->auxiliary(), auxiliary,
+                       shared | Stage::eIndexInput | Stage::eVertexShader,
+                       Access::eIndexRead | Access::eShaderRead);
     };
     if (batch) {
-        record(batch->commands);
-        batch->staging.push_back(std::move(staging_vertices));
-        batch->staging.push_back(std::move(staging_auxiliary));
+        record(*batch);
+        return;
     }
-    else {
-        one_time_submit(device, record);
-    }
+    std::vector<GpuBuffer> staging;
+    staging.reserve(2);
+    one_time_submit(device,
+                    [&](vk::raii::CommandBuffer const &commands) { record({commands, staging}); });
 }
 
 GpuMesh::GpuMesh(Device const &device, std::span<glm::vec3 const> positions,

@@ -17,27 +17,11 @@ struct InfluenceHash {
     }
 };
 
-std::vector<GpuMesh> upload_meshes(Device const &device, ModelDefinition::Source const &model)
-{
-    std::vector<GpuMesh> meshes;
-    if (model.mesh_count() == 0)
-        return meshes;
-    meshes.reserve(model.mesh_count());
-    std::vector<GpuBuffer> staging;
-    staging.reserve(2 * model.mesh_count());
-    one_time_submit(device, [&](vk::raii::CommandBuffer const &commands) {
-        MeshUploadBatch batch{commands, staging};
-        for (std::size_t i = 0; i < model.mesh_count(); ++i)
-            meshes.emplace_back(device, model.vertices(i), model.indices(i), &batch);
-    });
-    return meshes;
-}
 } // namespace
 
 GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
                    MaterialInfo const &texture_overrides)
-    : meshes_(upload_meshes(device, model)), definition_(std::move(model).definition()),
-      skins_(std::move(model).skins())
+    : definition_(std::move(model).definition()), skins_(std::move(model).skins())
 {
     if (!skins_.empty())
         node_skins_.resize(definition_.nodes().size());
@@ -77,11 +61,30 @@ GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
             indices.push_back(it->second);
         }
     }
-    if (!indices.empty()) {
-        auto const bytes = std::as_bytes(std::span{indices});
-        group_indices_.emplace(device, bytes.size(), vk::BufferUsageFlagBits2::eShaderDeviceAddress,
-                               vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
-        group_indices_->upload(bytes);
+    if (model.mesh_count()) {
+        meshes_.reserve(model.mesh_count());
+        std::vector<GpuBuffer> staging;
+        staging.reserve(2 * model.mesh_count() + !indices.empty());
+        one_time_submit(device, [&](vk::raii::CommandBuffer const &commands) {
+            MeshUploadBatch batch{commands, staging};
+            for (std::size_t i = 0; i < model.mesh_count(); ++i)
+                meshes_.emplace_back(device, model.vertices(i), model.indices(i), &batch);
+            if (indices.empty())
+                return;
+
+            // The group table is immutable bind data. Upload it with the meshes and
+            // make the copy visible to both raster skinning and ray geometry updates.
+            auto const bytes = std::as_bytes(std::span{indices});
+            group_indices_.emplace(device, bytes.size(),
+                                   vk::BufferUsageFlagBits2::eShaderDeviceAddress |
+                                       vk::BufferUsageFlagBits2::eTransferDst);
+            batch.upload(device, *group_indices_, bytes,
+                         vk::PipelineStageFlagBits2::eVertexShader |
+                             vk::PipelineStageFlagBits2::eComputeShader,
+                         vk::AccessFlagBits2::eShaderRead);
+        });
+    }
+    if (group_indices_) {
         auto const base = group_indices_->device_address();
         for (auto &groups : skin_groups_)
             if (!groups.representatives.empty())

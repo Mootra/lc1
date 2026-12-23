@@ -44,6 +44,11 @@ static_assert(sizeof(FlatFace) == 24 && sizeof(glm::vec3) == 12);
 struct MeshUploadBatch {
     vk::raii::CommandBuffer const &commands;
     std::vector<GpuBuffer> &staging;
+
+    // The batch owner keeps staging alive until the upload fence signals.
+    void upload(Device const &device, GpuBuffer const &destination,
+                std::span<std::byte const> bytes, vk::PipelineStageFlags2 stages,
+                vk::AccessFlags2 access) const;
 };
 
 // Something drawable: vertex data on the GPU plus how many vertices to draw.

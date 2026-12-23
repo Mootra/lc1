@@ -58,7 +58,7 @@ class GpuModel {
     std::span<GpuMesh const> meshes() const && = delete;
 
   private:
-    // Upload before extracting the definition from the CPU model.
+    // Meshes and group indices share one immutable upload per imported model.
     std::vector<GpuMesh> meshes_;
     ModelDefinition definition_;
     std::vector<SkinnedMesh> skins_;
