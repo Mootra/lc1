@@ -225,11 +225,16 @@ void Ddgi::record(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D ex
     }
     // Shared by every probe and every octahedral texel: avoid recomputing these
     // trigonometric terms in hundreds of thousands of shader loop iterations.
-    auto const rotation = static_cast<float>(sequence_ % 1024U) * 1.324717957F;
+    // With only explicit area emitters, the sphere contributes no radiance. Rotating it
+    // changes the distance moments and can flip an unchanged probe's inside/outside
+    // classification. Keep its directions stable but still trace current geometry.
+    bool const sample_lighting =
+        !scene.lights.empty() || scene.diffuse_gi->sky_radiance != glm::vec3{0};
+    float const phase = sample_lighting ? static_cast<float>(sequence_ % 1024U) : 0.0F;
+    auto const rotation = phase * 1.324717957F;
     for (std::uint32_t i = 0; i < ray_count; ++i) {
         auto const y = 1.0F - 2.0F * (static_cast<float>(i) + 0.5F) / ray_count;
-        auto const angle = static_cast<float>(i) * 2.39996322973F +
-                           static_cast<float>(sequence_ % 1024U) * 0.754877666F;
+        auto const angle = static_cast<float>(i) * 2.39996322973F + phase * 0.754877666F;
         auto const r = std::sqrt(std::max(0.0F, 1.0F - y * y));
         glm::vec3 const d{std::cos(angle) * r, y, std::sin(angle) * r};
         data.directions[i] = {d.x, std::cos(rotation) * d.y - std::sin(rotation) * d.z,

@@ -58,6 +58,10 @@ float4 ddgiTrace(float4 pixel : SV_Position) : SV_Target
     bool reverse = dot(geometric_normal, direction) > 0.0;
     if (reverse && geometry.index_stride != 0u)
         return float4(0, 0, 0, -distance); // Backface: classify interior probes, do not emit.
+    // Emission is integrated separately. Without direct lights only distance matters here.
+    ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[data.outputs.z];
+    if (lights.count == 0u)
+        return float4(0, 0, 0, distance);
     float3 n = ddgi_vertex3(geometry, a, 3) * weights.x +
                ddgi_vertex3(geometry, b, 3) * weights.y + ddgi_vertex3(geometry, c, 3) * weights.z;
     float3 normal = normalize(object.normal_transform[0].xyz * n.x +
@@ -79,7 +83,6 @@ float4 ddgiTrace(float4 pixel : SV_Position) : SV_Target
         material.metallic_roughness_texture.SampleLevel(material.metallic_roughness_texture_sampler, uv, 0).b);
     // Emission is integrated separately; adding it here would double count it.
     float3 radiance = float3(0);
-    ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[data.outputs.z];
     float3 position = origin + direction * distance;
     float bias = max(0.002, max(max(abs(position.x), abs(position.y)), abs(position.z)) * 2e-6);
     for (uint i = 0; i < min(lights.count, 10u); ++i) {
