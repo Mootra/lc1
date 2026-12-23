@@ -3,6 +3,7 @@
 #include "lc1/error.hpp"
 
 #include <array>
+#include <limits>
 #include <utility>
 
 namespace lc1::scene {
@@ -10,9 +11,16 @@ namespace {
 std::vector<GpuMesh> upload_meshes(Device const &device, ModelDefinition::Source const &model)
 {
     std::vector<GpuMesh> meshes;
+    if (model.mesh_count() == 0)
+        return meshes;
     meshes.reserve(model.mesh_count());
-    for (std::size_t i = 0; i < model.mesh_count(); ++i)
-        meshes.emplace_back(device, model.vertices(i), model.indices(i));
+    std::vector<GpuBuffer> staging;
+    staging.reserve(2 * model.mesh_count());
+    one_time_submit(device, [&](vk::raii::CommandBuffer const &commands) {
+        MeshUploadBatch batch{commands, staging};
+        for (std::size_t i = 0; i < model.mesh_count(); ++i)
+            meshes.emplace_back(device, model.vertices(i), model.indices(i), &batch);
+    });
     return meshes;
 }
 } // namespace
@@ -20,8 +28,28 @@ std::vector<GpuMesh> upload_meshes(Device const &device, ModelDefinition::Source
 GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
                    MaterialInfo const &texture_overrides)
     : meshes_(upload_meshes(device, model)), definition_(std::move(model).definition()),
-      skins_(model.skins().begin(), model.skins().end())
+      skins_(std::move(model).skins())
 {
+    if (!skins_.empty())
+        node_skins_.resize(definition_.nodes().size());
+    joint_bounds_.reserve(skins_.size());
+    for (std::size_t i = 0; i < skins_.size(); ++i) {
+        auto const &mesh = skins_[i];
+        node_skins_[mesh.node] = i;
+        auto &boxes = joint_bounds_.emplace_back(
+            mesh.skin.joints.size(), std::array{glm::vec3{std::numeric_limits<float>::max()},
+                                                glm::vec3{std::numeric_limits<float>::lowest()}});
+        for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
+            auto const &influence = mesh.influences[v];
+            for (int j = 0; j < 4; ++j) {
+                if (influence.weights[j] == 0)
+                    continue;
+                auto &box = boxes[influence.joints[j]];
+                box[0] = glm::min(box[0], mesh.vertices[v].position);
+                box[1] = glm::max(box[1], mesh.vertices[v].position);
+            }
+        }
+    }
     auto source = std::move(model).embedded_materials();
     mesh_materials_ = std::move(source.mesh_materials);
     std::vector<std::array<GpuTexture const *, 2>> uploaded(source.images.size());
@@ -66,6 +94,37 @@ GpuModel::GpuModel(std::vector<GpuMesh> meshes, ModelDefinition definition)
     for (auto const &node : definition_.nodes())
         if (node.mesh_index && *node.mesh_index >= meshes_.size())
             fail("GPU model mesh index is out of range");
+}
+
+std::array<glm::vec3, 2> GpuModel::skin_bounds(std::size_t index,
+                                               std::span<glm::mat4 const> matrices) const
+{
+    auto const &mesh = skins_[index];
+    auto const inverse_mesh = glm::inverse(matrices[mesh.node]);
+    glm::vec3 lower{std::numeric_limits<float>::max()};
+    glm::vec3 upper{std::numeric_limits<float>::lowest()};
+    // A vertex is a nonnegative weighted blend of its joint transforms. The box
+    // enclosing every joint's transformed contributors therefore encloses that blend.
+    for (std::size_t j = 0; j < mesh.skin.joints.size(); ++j) {
+        auto const &[lo, hi] = joint_bounds_[index][j];
+        if (lo.x > hi.x)
+            continue;
+        glm::mat4x3 const transform{inverse_mesh * matrices[mesh.skin.joints[j]] *
+                                    mesh.skin.inverse_bind_matrices[j]};
+        auto min = transform[3];
+        auto max = transform[3];
+        for (int axis = 0; axis < 3; ++axis) {
+            auto const a = transform[axis] * lo[axis];
+            auto const b = transform[axis] * hi[axis];
+            min += glm::min(a, b);
+            max += glm::max(a, b);
+        }
+        lower = glm::min(lower, min);
+        upper = glm::max(upper, max);
+    }
+    // Source accepts weight sums within 1e-4 of one. Include that error and rounding.
+    auto const pad = 2e-4F * (glm::vec3{1} + glm::max(glm::abs(lower), glm::abs(upper)));
+    return {lower - pad, upper + pad};
 }
 
 ModelDefinition const &GpuModel::definition() const &

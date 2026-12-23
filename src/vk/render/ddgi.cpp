@@ -121,7 +121,7 @@ void Ddgi::record(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D ex
                                        vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
         resources.ddgi_index = resources.descriptor_cache->buffer(*resources.ddgi_uniform);
         resources.ddgi_geometry.emplace(*device_,
-                                        std::max(std::size_t{1}, resources.object_buffers.size()) *
+                                        std::max(std::size_t{1}, resources.objects.indices.size()) *
                                             sizeof(DdgiGeometry),
                                         vk::BufferUsageFlagBits2::eStorageBuffer |
                                             vk::BufferUsageFlagBits2::eShaderDeviceAddress,
@@ -137,7 +137,7 @@ void Ddgi::record(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D ex
     for (auto i : resources.ray_scene.draw_indices()) {
         auto const &draw = scene.draws[i];
         auto const &mesh = *draw.mesh;
-        geometry[i] = {mesh.vertex_address(), mesh.index_address(), resources.object_indices[i],
+        geometry[i] = {mesh.vertex_address(), mesh.index_address(), resources.objects.indices[i],
                        resources.material_indices[i], mesh.index_stride()};
         if (scene.diffuse_gi->emissive_lighting &&
             glm::any(glm::greaterThan(draw.material->parameters.emissive_factor, glm::vec3{0}))) {

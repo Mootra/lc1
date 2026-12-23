@@ -125,7 +125,8 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         settings.shadows = false;
         settings.ddgi = false;
         material_renderer.apply_settings(settings);
-        auto frame = material_renderer.make_frame_resources(2);
+        // Large terrain scenes have many draw slots but share a handful of samplers.
+        auto frame = material_renderer.make_frame_resources(1536);
         std::array<std::uint8_t, 4> const red{255, 0, 0, 255};
         lc1::GpuTexture red_texture{device, {1, 1}, red};
         auto other_material = material;
@@ -147,6 +148,9 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         other_material.base_color.texture = &texture;
         check(render(device, material_renderer, frame, camera, lights, material_draws) == shared,
               "restoring shared texture bindings retained stale material descriptors");
+        material_draws[0].material = &material;
+        check(render(device, material_renderer, frame, camera, lights, material_draws) == shared,
+              "sharing a single material across placements changed their textures");
     }
 
     // Rebuild the frame with empty input spans, then restore them on both slots.
@@ -316,6 +320,25 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
             std::move(dense_skins)}};
     lc1::scene::Scene batch_scene;
     auto *batch_model = batch_scene.add_model({.asset = &dense_model, .material = &material});
+    auto const raster = [&] {
+        return batch_scene.draws(glm::mat4{1}, lc1::scene::DrawScope::RasterOnly);
+    };
+    batch_model->state.set_local_transform(4, {.translation = {8, 0, 0}});
+    batch_model->state.set_local_transform(5, {.translation = {8, 0, 0}});
+    check(raster().empty() && batch_scene.draws(glm::mat4{1}).size() == 4,
+          "offscreen animated geometry must still be available to ray queries");
+    batch_model->state.set_local_transform(5, {.translation = {-8, 0, 0}});
+    auto const straddling = raster();
+    check(straddling.size() == 4 && *straddling.front().skinned_vertices ==
+                                        batch_model->state.skin_vertices(dense_model.skins()[0]),
+          "two offscreen joints can blend to a visible vertex");
+    batch_model->state.world_transform[3].x = 16;
+    check(raster().empty(), "moving the whole model must update raster bounds");
+    batch_model->state.set_local_transform(4, {.translation = {-16, 0, 0}});
+    batch_model->state.set_local_transform(5, {.translation = {-16, 0, 0}});
+    check(raster().size() == 4, "joint motion alone can return geometry to the camera");
+    batch_model->state.world_transform = glm::mat4{1};
+    batch_model->state.reset_pose();
     batch_model->state.set_local_transform(4, {.translation = {2, 3, 4}});
     auto const batch_draws = batch_scene.draws();
     for (std::size_t i = 0; i < dense_model.skins().size(); ++i) {

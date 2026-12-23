@@ -51,6 +51,10 @@ struct SceneLight {
     bool enabled = true;
 };
 
+// Ray queries and general snapshots need the complete set of casters, including
+// geometry behind the camera. Only a pure raster pass may omit invisible draws.
+enum class DrawScope { Full, RasterOnly };
+
 // Persistent CPU presentation state, independent of any selected camera.
 // Owns placements, model poses/playback and light parameters, but never borrowed assets.
 // Returned pointers borrow scene-owned objects. Additions and removal of other entries
@@ -82,7 +86,8 @@ class Scene {
     // Value snapshots, with unspecified collection order.
     // Subsequent scene edits cannot change them.
     std::vector<Light> lights() const;
-    std::vector<DrawItem> draws(std::optional<glm::mat4> view_projection = {}) const;
+    std::vector<DrawItem> draws(std::optional<glm::mat4> view_projection = {},
+                                DrawScope scope = DrawScope::Full) const;
     // Expanded mesh count, including hidden models.
     std::size_t draw_count() const;
 

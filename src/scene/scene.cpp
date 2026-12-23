@@ -200,54 +200,131 @@ std::vector<Light> Scene::lights() const
     return result;
 }
 
-std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) const
+namespace {
+bool outside_frustum(glm::mat4 const &projection, std::array<glm::vec3, 2> const &bounds)
 {
-    struct PreparedModel {
-        ModelEntry *entry;
-        std::vector<glm::mat4> matrices;
-        std::vector<SkinResult> vertices;
-    };
+    auto const &[lower, upper] = bounds;
+    unsigned outside = 0x3f;
+    for (unsigned corner = 0; corner < 8 && outside != 0; ++corner) {
+        auto const clip =
+            projection * glm::vec4{corner & 1 ? upper.x : lower.x, corner & 2 ? upper.y : lower.y,
+                                   corner & 4 ? upper.z : lower.z, 1};
+        auto const flags = static_cast<unsigned>(clip.x < -clip.w) |
+                           (static_cast<unsigned>(clip.x > clip.w) << 1) |
+                           (static_cast<unsigned>(clip.y < -clip.w) << 2) |
+                           (static_cast<unsigned>(clip.y > clip.w) << 3) |
+                           (static_cast<unsigned>(clip.z < 0) << 4) |
+                           (static_cast<unsigned>(clip.z > clip.w) << 5);
+        outside &= flags;
+    }
+    return outside != 0;
+}
+} // namespace
 
+std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, DrawScope scope) const
+{
     struct SkinWork {
-        PreparedModel *model;
+        ModelEntry *entry;
         std::size_t index;
     };
 
-    std::vector<PreparedModel> prepared;
-    prepared.reserve(models_.size());
+    struct Snapshot {
+        SkinResult const *skin;
+        std::size_t draw;
+    };
+
+    bool const raster = scope == DrawScope::RasterOnly;
+    std::vector<DrawItem> result;
+    result.reserve(draw_count());
     std::vector<SkinWork> work;
+    std::vector<Snapshot> snapshots;
     std::size_t vertex_count = 0;
+    std::size_t next_slot = 0;
     for (auto const &[pointer, entry] : models_) {
         auto const &model = entry->model;
-        if (!model.state.visible)
+        auto const &state = model.state;
+        auto const first_slot = next_slot;
+        next_slot += state.definition().draw_count();
+        if (!state.visible)
             continue;
-        if (!model.asset || &model.state.definition() != &model.asset->definition() ||
+        if (!model.asset || &state.definition() != &model.asset->definition() ||
             (!model.material && !model.asset->has_embedded_materials()))
             throw Error("scene model has invalid resource bindings");
-        auto &item =
-            prepared.emplace_back(PreparedModel{entry.get(), model.state.model_matrices(), {}});
+        if (raster && !state.view_visible)
+            continue;
+        bool const outside =
+            view_projection && state.local_bounds &&
+            outside_frustum(*view_projection * state.world_transform, *state.local_bounds);
+        if (raster && outside)
+            continue;
+
+        auto matrices = state.model_matrices();
+        auto const instances = state.mesh_placements(matrices);
         auto const skins = model.asset->skins();
         if (!skins.empty() &&
-            (entry->skin_source != model.asset || entry->skin_matrices != item.matrices)) {
-            item.vertices.resize(skins.size());
-            for (std::size_t i = 0; i < skins.size(); ++i) {
-                work.push_back({&item, i});
-                vertex_count += skins[i].vertices.size();
+            (entry->skin_source != model.asset || entry->skin_matrices != matrices)) {
+            entry->skinned_vertices.assign(skins.size(), {});
+            entry->skin_matrices = std::move(matrices);
+            entry->skin_source = model.asset;
+        }
+
+        std::size_t draw_index = 0;
+        auto const nodes = state.definition().nodes();
+        for (std::size_t node = 0; node < nodes.size(); ++node) {
+            if (!nodes[node].mesh_index)
+                continue;
+            auto const slot = first_slot + draw_index;
+            auto const &placement = instances[draw_index++];
+            auto const &mesh = model.asset->meshes()[placement.mesh];
+            auto const skin = model.asset->skin_index(node);
+            std::optional<std::uint32_t> count;
+            if (!state.view_visible ||
+                (state.use_view_indices && !state.view_hidden_nodes.empty() &&
+                 state.view_hidden_nodes[node]))
+                count = 0;
+            else if (skin && state.use_view_indices)
+                count = skins[*skin].view_index_count;
+            if (raster && count == 0)
+                continue;
+            if (raster && view_projection && !state.local_bounds) {
+                auto const bounds =
+                    skin ? model.asset->skin_bounds(*skin, entry->skin_matrices) : mesh.bounds();
+                if (outside_frustum(*view_projection * placement.model_matrix, bounds))
+                    continue;
+            }
+            auto &draw = result.emplace_back(DrawItem{
+                .mesh = &mesh,
+                .material = model.material ? model.material
+                                           : &model.asset->embedded_material(placement.mesh),
+                .model_matrix = placement.model_matrix,
+                .casts_shadow = state.casts_shadow,
+                .depth_bias = state.depth_bias,
+                .view_index_count = count,
+                .geometry_slot = slot,
+                .outside_view = outside});
+            if (skin) {
+                auto const &cached = entry->skinned_vertices[*skin];
+                if (!cached.vertices) {
+                    work.push_back({entry.get(), *skin});
+                    vertex_count += skins[*skin].vertices.size();
+                }
+                draw.skin_indices = skins[*skin].indices;
+                snapshots.push_back({&cached, result.size() - 1});
             }
         }
     }
     // Start the largest meshes first so a late heavy mesh does not delay the whole batch.
     std::ranges::sort(work, std::greater{}, [](SkinWork const &item) {
-        return item.model->entry->model.asset->skins()[item.index].vertices.size();
+        return item.entry->model.asset->skins()[item.index].vertices.size();
     });
     std::atomic_size_t next{0};
     auto deform = [&] {
         for (auto i = next.fetch_add(1, std::memory_order_relaxed); i < work.size();
              i = next.fetch_add(1, std::memory_order_relaxed)) {
-            auto &item = *work[i].model;
+            auto &item = work[i];
             auto const &model = item.entry->model;
-            auto vertices = std::make_shared<std::vector<Vertex> const>(
-                model.state.skin_vertices(model.asset->skins()[work[i].index], item.matrices));
+            auto vertices = std::make_shared<std::vector<Vertex> const>(model.state.skin_vertices(
+                model.asset->skins()[item.index], item.entry->skin_matrices));
             std::array bounds{glm::vec3{std::numeric_limits<float>::max()},
                               glm::vec3{std::numeric_limits<float>::lowest()}};
             bool has_tangents = true;
@@ -256,7 +333,7 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
                 bounds[1] = glm::max(bounds[1], vertex.position);
                 has_tangents = has_tangents && valid_tangent_frame(vertex);
             }
-            item.vertices[work[i].index] = {std::move(vertices), bounds, has_tangents};
+            item.entry->skinned_vertices[item.index] = {std::move(vertices), bounds, has_tangents};
         }
     };
     // Small previews stay serial; independent meshes share a bounded batch of workers.
@@ -269,74 +346,11 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection) con
     else
         deform();
 
-    std::vector<DrawItem> result;
-    result.reserve(draw_count());
-    for (auto &item : prepared) {
-        auto *entry = item.entry;
-        auto const *model = &entry->model;
-        if (model->state.visible) {
-            auto const &matrices = item.matrices;
-            auto const instances = model->state.mesh_placements(matrices);
-            auto const skins = model->asset->skins();
-            if (!item.vertices.empty()) {
-                // Old draw snapshots retain their immutable results after the pose changes.
-                entry->skinned_vertices = std::move(item.vertices);
-                entry->skin_matrices = matrices;
-                entry->skin_source = model->asset;
-            }
-            bool outside_view = false;
-            if (view_projection && model->state.local_bounds) {
-                auto const &[lower, upper] = *model->state.local_bounds;
-                auto const projection = *view_projection * model->state.world_transform;
-                unsigned outside = 0x3f;
-                for (unsigned corner = 0; corner < 8 && outside != 0; ++corner) {
-                    auto const clip = projection * glm::vec4{corner & 1 ? upper.x : lower.x,
-                                                             corner & 2 ? upper.y : lower.y,
-                                                             corner & 4 ? upper.z : lower.z, 1};
-                    auto const flags = static_cast<unsigned>(clip.x < -clip.w) |
-                                       (static_cast<unsigned>(clip.x > clip.w) << 1) |
-                                       (static_cast<unsigned>(clip.y < -clip.w) << 2) |
-                                       (static_cast<unsigned>(clip.y > clip.w) << 3) |
-                                       (static_cast<unsigned>(clip.z < 0) << 4) |
-                                       (static_cast<unsigned>(clip.z > clip.w) << 5);
-                    outside &= flags;
-                }
-                outside_view = outside != 0;
-            }
-            std::size_t draw_index = 0;
-            for (std::size_t node = 0; node < model->state.definition().nodes().size(); ++node) {
-                if (!model->state.definition().nodes()[node].mesh_index)
-                    continue;
-                auto const &mesh = instances[draw_index++];
-                result.push_back(
-                    {.mesh = &model->asset->meshes()[mesh.mesh],
-                     .material = model->material ? model->material
-                                                 : &model->asset->embedded_material(mesh.mesh),
-                     .model_matrix = mesh.model_matrix,
-                     .casts_shadow = model->state.casts_shadow,
-                     .depth_bias = model->state.depth_bias,
-                     .view_index_count =
-                         !model->state.view_visible || (model->state.use_view_indices &&
-                                                        !model->state.view_hidden_nodes.empty() &&
-                                                        model->state.view_hidden_nodes[node])
-                             ? std::optional<std::uint32_t>{0}
-                             : std::nullopt,
-                     .outside_view = outside_view});
-                for (std::size_t skin_index = 0; skin_index < skins.size(); ++skin_index) {
-                    auto const &skin = skins[skin_index];
-                    if (skin.node == node) {
-                        auto const &skin_result = entry->skinned_vertices[skin_index];
-                        result.back().skinned_vertices = skin_result.vertices;
-                        result.back().skinned_bounds = skin_result.bounds;
-                        result.back().skinned_has_tangents = skin_result.has_tangents;
-                        result.back().skin_indices = skin.indices;
-                        if (model->state.use_view_indices && !result.back().view_index_count)
-                            result.back().view_index_count = skin.view_index_count;
-                        break;
-                    }
-                }
-            }
-        }
+    for (auto const &[skin, index] : snapshots) {
+        auto &draw = result[index];
+        draw.skinned_vertices = skin->vertices;
+        draw.skinned_bounds = skin->bounds;
+        draw.skinned_has_tangents = skin->has_tangents;
     }
     return result;
 }

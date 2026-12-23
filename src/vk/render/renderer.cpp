@@ -114,17 +114,16 @@ FrameResources Renderer::make_frame_resources(std::uint32_t object_capacity) con
                          vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
                              vma::AllocationCreateFlagBits::eMapped};
     };
-    // Samplers: five material slots per draw plus the texture cache's default and
-    // the text pass's clamped font sampler, DDGI and Bloom filters, and the cloud
-    // layer's wrap-addressed shape sampler. Images also include HDR/shadow histories,
-    // font atlas, DDGI, two Bloom images and the cloud pass's five slots.
-    // Buffers: three per draw, the shared frame uniforms, the DDGI UBO
-    // and the cloud parameters.
+    // Count unique bindings at recording time. Reserving five samplers per draw can exceed
+    // the physical limit even when all the draws use just one default sampler.
     auto heap = std::make_unique<DescriptorHeap>(
-        *device_, 5ULL * object_capacity + 5,
+        *device_,
+        std::min<vk::DeviceSize>(5ULL * object_capacity + 5,
+                                 DescriptorHeap::max_samplers(*device_)),
         5ULL * object_capacity + 15 + std::tuple_size_v<decltype(FrameResources::ddgi_images)>,
-        3ULL * object_capacity + 7);
-    FrameResources result{RayQueryScene{*device_, object_capacity},
+        2ULL * object_capacity + 7);
+    FrameResources result{*device_,
+                          object_capacity,
                           std::move(heap),
                           make_buffer(sizeof(CameraData)),
                           make_buffer(sizeof(LightsData)),
@@ -137,22 +136,6 @@ FrameResources Renderer::make_frame_resources(std::uint32_t object_capacity) con
     result.pass_data.lights = result.lights_index;
     result.pass_data.temporal = result.descriptor_cache->buffer(result.temporal_buffer);
     result.pass_data.tone_map = result.descriptor_cache->buffer(result.tone_map_buffer);
-    result.frame_buffers.reserve(object_capacity);
-    result.object_buffers.reserve(object_capacity);
-    result.material_buffers.reserve(object_capacity);
-    result.material_textures.resize(object_capacity);
-    for (std::uint32_t i = 0; i < object_capacity; ++i) {
-        result.frame_buffers.push_back(make_buffer(sizeof(FrameResources::FrameBufferObject)));
-        result.object_buffers.push_back(make_buffer(sizeof(FrameResources::ObjectBufferObject)));
-        result.material_buffers.push_back(
-            make_buffer(sizeof(FrameResources::MaterialBufferObject)));
-        result.frame_indices.push_back(
-            result.descriptor_cache->buffer(result.frame_buffers.back()));
-        result.object_indices.push_back(
-            result.descriptor_cache->buffer(result.object_buffers.back()));
-        result.material_indices.push_back(
-            result.descriptor_cache->buffer(result.material_buffers.back()));
-    }
     return result;
 }
 
@@ -223,14 +206,14 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         light.shadow_sample_count = std::min(light.shadow_sample_count, settings_.shadow_samples);
     bool const ray_queries =
         settings_.shadows || (settings_.ddgi && input.diffuse_gi().has_value());
-    auto draws = input.draws(camera.view_projection_matrix());
+    auto draws = input.draws(camera.view_projection_matrix(),
+                             ray_queries ? scene::DrawScope::Full : scene::DrawScope::RasterOnly);
     validate_draws(resources, target.extent, draws);
-    resources.skinned_geometry.resize(draws.size());
-    for (std::size_t i = 0; i < draws.size(); ++i) {
-        auto &draw = draws[i];
+    resources.skinned_geometry.resize(input.draw_count());
+    for (auto &draw : draws) {
         if (!draw.skinned_vertices)
             continue;
-        auto &geometry = resources.skinned_geometry[i];
+        auto &geometry = resources.skinned_geometry[draw.geometry_slot];
         if (geometry.source != draw.mesh) {
             geometry.mesh = std::make_unique<GpuMesh>(*device_, draw.skinned_vertices->size(),
                                                       draw.skin_indices);
@@ -268,11 +251,12 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     graph.add_pass("Skinned geometry", {"frame.inputs"}, {"geometry.ready"},
                    [this, &resources, scene, ray_queries](CommandBuffer &cmd) {
                        std::vector<MeshDeformation> updates;
-                       for (std::size_t i = 0; i < scene->draws.size(); ++i)
-                           if (auto const &vertices = scene->draws[i].skinned_vertices)
-                               updates.push_back({resources.skinned_geometry[i].mesh.get(),
-                                                  *vertices, scene->draws[i].skinned_bounds,
-                                                  scene->draws[i].skinned_has_tangents});
+                       for (auto const &draw : scene->draws)
+                           if (draw.skinned_vertices)
+                               updates.push_back(
+                                   {resources.skinned_geometry[draw.geometry_slot].mesh.get(),
+                                    *draw.skinned_vertices, draw.skinned_bounds,
+                                    draw.skinned_has_tangents});
                        GpuMesh::update_vertices(*device_, cmd.raii(), updates, ray_queries);
                    });
     if (ray_queries)
@@ -337,10 +321,18 @@ void Renderer::prepare_materials(FrameResources &resources, std::span<DrawItem c
 {
     auto &heap = *resources.descriptor_heap;
     // Reuse descriptors within this recording; resource bindings may change next frame.
+    std::unordered_map<MaterialInfo const *, HeapIndex> frame_materials;
     std::unordered_map<GpuTexture const *, HeapIndex> frame_images;
     std::unordered_map<Sampler const *, HeapIndex> frame_samplers;
     for (std::size_t i = 0; i < draws.size(); ++i) {
         auto const &info = *draws[i].material;
+        auto const [record, inserted] = frame_materials.try_emplace(&info);
+        if (!inserted) {
+            resources.material_indices[i] = record->second;
+            continue;
+        }
+        auto const material = frame_materials.size() - 1;
+        resources.material_indices[i] = record->second = resources.materials.indices[material];
         auto const &p = info.parameters;
         std::array const textures{info.base_color, info.metallic_roughness, info.normal,
                                   info.occlusion, info.emissive};
@@ -351,25 +343,28 @@ void Renderer::prepare_materials(FrameResources &resources, std::span<DrawItem c
         for (std::size_t slot = 0; slot < textures.size(); ++slot) {
             auto const &texture =
                 textures[slot].texture ? *textures[slot].texture : *fallbacks[slot];
-            auto &indices = resources.material_textures[i][slot];
             auto const [image, new_image] = frame_images.try_emplace(&texture);
             if (new_image) {
-                if (indices.image)
-                    heap.write_image(*indices.image, texture.image());
+                auto const index = frame_images.size() - 1;
+                auto &slots = resources.material_images;
+                if (index == slots.size())
+                    slots.push_back(heap.allocate_image(texture.image()));
                 else
-                    indices.image = heap.allocate_image(texture.image());
-                image->second = *indices.image;
+                    heap.write_image(slots[index], texture.image());
+                image->second = slots[index];
             }
             auto const [sampler, new_sampler] = frame_samplers.try_emplace(textures[slot].sampler);
             if (new_sampler) {
                 auto const &sampler_info = textures[slot].sampler
                                                ? textures[slot].sampler->create_info()
                                                : default_sampler_info_;
-                if (indices.sampler)
-                    heap.write_sampler(*indices.sampler, sampler_info);
+                auto const index = frame_samplers.size() - 1;
+                auto &slots = resources.material_samplers;
+                if (index == slots.size())
+                    slots.push_back(heap.allocate_sampler(sampler_info));
                 else
-                    indices.sampler = heap.allocate_sampler(sampler_info);
-                sampler->second = *indices.sampler;
+                    heap.write_sampler(slots[index], sampler_info);
+                sampler->second = slots[index];
             }
             images[slot] = image->second;
             samplers[slot] = sampler->second;
@@ -393,8 +388,9 @@ void Renderer::prepare_materials(FrameResources &resources, std::span<DrawItem c
             .emissive_texture_sampler_index = samplers[4],
             .flags = info.normal.texture ? 1U : 0U,
         };
-        resources.material_buffers[i].upload(std::as_bytes(std::span{&material_bo, 1}));
+        resources.materials.write(material, material_bo);
     }
+    resources.materials.flush(frame_materials.size());
 }
 
 void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D extent,
@@ -496,11 +492,10 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
     for (std::size_t i = 0; i < scene.draws.size(); ++i) {
         if (scene.draws[i].outside_view || scene.draws[i].view_index_count == 0)
             continue;
-        FrameResources::FrameBufferObject const frame_bo{
-            .clear_color = {},
+        FrameResources::PushData const push_data{
             .camera_index = resources.camera_index,
             .lights_index = resources.lights_index,
-            .object_data_index = resources.object_indices[i],
+            .object_data_index = resources.objects.indices[i],
             .material_index = resources.material_indices[i],
             .shadow_visibility_index =
                 scene.graphics.shadows
@@ -509,8 +504,6 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
                     : 0xffffffffU,
             .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
         };
-        resources.frame_buffers[i].upload(std::as_bytes(std::span{&frame_bo, 1}));
-        FrameResources::PushData const push_data{.frame_buffer_index = resources.frame_indices[i]};
         cmd.push_data(std::span{&push_data, 1});
 
         DrawItem const &item = scene.draws[i];

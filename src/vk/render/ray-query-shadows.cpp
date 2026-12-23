@@ -280,7 +280,7 @@ void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &reso
             VisibilityPushData const pass{
                 .camera = resources.camera_index,
                 .lights = resources.lights_index,
-                .object = resources.object_indices[i],
+                .object = resources.objects.indices[i],
                 .temporal = resources.pass_data.temporal,
                 .scene = shadows ? resources.ray_scene.address() : 0,
                 .surface_id = static_cast<std::uint32_t>(i + 1),

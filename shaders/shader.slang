@@ -7,16 +7,6 @@ import modules.normal;
 import ddgi_screen;
 
 struct PushData {
-    uint frame_buffer_index;
-};
-
-[[vk::push_constant]]
-PushData push_data;
-
-struct FrameBufferObject {
-    [[deprecated("no longer used")]]
-    float4 clear_color; // TODO: For test only.
-
     uint camera_index; // view projection
     uint lights_index;
     uint object_data_index; // model
@@ -24,6 +14,9 @@ struct FrameBufferObject {
     uint shadow_visibility_index;
     uint diffuse_gi_index;
 };
+
+[[vk::push_constant]]
+PushData frame_buffer;
 
 struct VSInput {
     float3 position;
@@ -45,8 +38,6 @@ struct VSOutput {
 [shader("vertex")]
 VSOutput vertMain(VSInput input)
 {
-    ConstantBuffer<FrameBufferObject> frame_buffer =
-        ResourceDescriptorHeap[push_data.frame_buffer_index];
     ConstantBuffer<CameraData> camera = ResourceDescriptorHeap[frame_buffer.camera_index];
     ConstantBuffer<ObjectData> object_data = ResourceDescriptorHeap[frame_buffer.object_data_index];
     VSOutput output;
@@ -80,8 +71,6 @@ VSOutput vertMain(VSInput input)
 [earlydepthstencil]
 float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
 {
-    ConstantBuffer<FrameBufferObject> frame_buffer =
-        ResourceDescriptorHeap[push_data.frame_buffer_index];
     ConstantBuffer<CameraData> camera = ResourceDescriptorHeap[frame_buffer.camera_index];
     ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[frame_buffer.lights_index];
     // Shader objects have no sampleShadingEnable state. A static SampleId read

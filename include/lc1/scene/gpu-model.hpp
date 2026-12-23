@@ -31,6 +31,15 @@ class GpuModel {
 
     std::span<SkinnedMesh const> skins() const { return skins_; }
 
+    std::optional<std::size_t> skin_index(std::size_t node) const
+    {
+        return skins_.empty() ? std::nullopt : node_skins_[node];
+    }
+
+    // Conservative local-space bounds for this pose, before deforming individual vertices.
+    std::array<glm::vec3, 2> skin_bounds(std::size_t index,
+                                         std::span<glm::mat4 const> matrices) const;
+
     bool has_embedded_materials() const;
     MaterialInfo const &embedded_material(std::size_t mesh_index) const;
 
@@ -42,6 +51,8 @@ class GpuModel {
     std::vector<GpuMesh> meshes_;
     ModelDefinition definition_;
     std::vector<SkinnedMesh> skins_;
+    std::vector<std::optional<std::size_t>> node_skins_;
+    std::vector<std::vector<std::array<glm::vec3, 2>>> joint_bounds_;
     std::vector<std::unique_ptr<GpuTexture>> material_textures_;
     std::vector<MaterialInfo> materials_;
     std::vector<std::size_t> mesh_materials_;

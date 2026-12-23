@@ -34,6 +34,8 @@ struct DrawItem {
     bool skinned_has_tangents = false;
     std::span<std::uint32_t const> skin_indices{};
     GpuMesh const *source_mesh = nullptr;
+    // Slot in the full scene, independent of which other meshes the camera culled.
+    std::size_t geometry_slot = 0;
     bool outside_view = false;
 
     GpuMesh const *geometry_identity() const { return source_mesh ? source_mesh : mesh; }

@@ -157,14 +157,17 @@ void ResourceHeap::write_image(HeapIndex index, GpuImage const &image, vk::Image
     buffer_.flush(offset, image_stride_);
 }
 
-HeapIndex ResourceHeap::allocate_buffer(GpuBuffer const &buffer)
+HeapIndex ResourceHeap::allocate_buffer(GpuBuffer const &buffer, vk::DeviceSize offset,
+                                        vk::DeviceSize size)
 {
+    if (size == 0 || offset > buffer.size() || size > buffer.size() - offset)
+        fail("DescriptorHeap: invalid uniform buffer range");
     if (buffer_size_ == buffer_capacity_)
         fail("DescriptorHeap: buffer heap is full");
 
     vk::DeviceAddressRangeEXT buffer_range{
-        .address = buffer.device_address(),
-        .size = buffer.size(),
+        .address = buffer.device_address() + offset,
+        .size = size,
     };
     vk::ResourceDescriptorInfoEXT resource_info{
         .type = vk::DescriptorType::eUniformBuffer,
@@ -416,7 +419,13 @@ HeapIndex DescriptorHeap::allocate_image(GpuImage const &image, vk::ImageLayout 
 
 HeapIndex DescriptorHeap::allocate_buffer(GpuBuffer const &buffer)
 {
-    return resource_heap_.allocate_buffer(buffer);
+    return allocate_buffer(buffer, 0, buffer.size());
+}
+
+HeapIndex DescriptorHeap::allocate_buffer(GpuBuffer const &buffer, vk::DeviceSize offset,
+                                          vk::DeviceSize size)
+{
+    return resource_heap_.allocate_buffer(buffer, offset, size);
 }
 
 HeapIndex DescriptorHeap::allocate_sampler(vk::SamplerCreateInfo const &info)
@@ -462,23 +471,15 @@ HeapIndex DescriptorHeap::allocate_acceleration_structure(vk::DeviceAddress addr
     return resource_heap_.allocate_acceleration_structure(address);
 }
 
-} // namespace lc1
-
-namespace lc1 {
-
-void SamplerHeap::deallocate_sampler(HeapIndex index)
+vk::DeviceSize DescriptorHeap::max_samplers(Device const &device)
 {
-    (void)index;
-}
-
-void ResourceHeap::deallocate_image(HeapIndex index)
-{
-    (void)index;
-}
-
-void ResourceHeap::deallocate_buffer(HeapIndex index)
-{
-    (void)index;
+    auto const properties = device.raii_physical()
+                                .getProperties2<vk::PhysicalDeviceProperties2,
+                                                vk::PhysicalDeviceDescriptorHeapPropertiesEXT>()
+                                .get<vk::PhysicalDeviceDescriptorHeapPropertiesEXT>();
+    auto const offset =
+        align_descriptor(properties.minSamplerHeapReservedRange, properties.samplerDescriptorSize);
+    return (properties.maxSamplerHeapSize - offset) / properties.samplerDescriptorSize;
 }
 
 } // namespace lc1

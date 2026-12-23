@@ -7,6 +7,7 @@
 #include "lc1/vk/resources/descriptor-heap.hpp"
 #include "lc1/vk/resources/gpu-image.hpp"
 #include "lc1/vk/resources/gpu-mesh.hpp"
+#include <cstring>
 #include <memory>
 
 #include <optional>
@@ -28,8 +29,9 @@ struct ShadowAttachments {
 // Device and Renderer must outlive these resources.
 struct FrameResources {
     vk::SampleCountFlagBits attachment_samples = vk::SampleCountFlagBits::e1;
-    FrameResources(RayQueryScene ray_scene, std::unique_ptr<DescriptorHeap> heap, GpuBuffer camera,
-                   GpuBuffer lights, GpuBuffer temporal, GpuBuffer tone_map, GpuBuffer cloud);
+    FrameResources(Device const &device, std::uint32_t capacity,
+                   std::unique_ptr<DescriptorHeap> heap, GpuBuffer camera, GpuBuffer lights,
+                   GpuBuffer temporal, GpuBuffer tone_map, GpuBuffer cloud);
 
     ~FrameResources() = default;
     FrameResources(FrameResources const &) = delete;
@@ -83,12 +85,6 @@ struct FrameResources {
     std::optional<HeapIndex> cloud_noise_sampler;
 
     struct PushData {
-        HeapIndex frame_buffer_index;
-    };
-
-    struct FrameBufferObject {
-        glm::vec4 clear_color; // TODO: For test only.
-
         HeapIndex camera_index; // view projection
         HeapIndex lights_index;
         HeapIndex object_data_index; // model
@@ -125,9 +121,26 @@ struct FrameResources {
         std::uint32_t flags;
     };
 
-    struct TextureSlots {
-        std::optional<HeapIndex> image;
-        std::optional<HeapIndex> sampler;
+    // One mapped allocation per table. Descriptors point to aligned records, never to padding.
+    template <typename T> struct UniformTable {
+        UniformTable(Device const &device, DescriptorHeap &heap, std::uint32_t capacity);
+
+        void write(std::size_t index, T const &value)
+        {
+            std::memcpy(mapped + index * stride, &value, sizeof(T));
+        }
+
+        void flush(std::size_t count) const
+        {
+            if (count)
+                buffer.flush(0, stride * count);
+        }
+
+        vk::DeviceSize stride;
+        GpuBuffer buffer;
+        // Borrowed from the persistent VMA mapping, stable across frame moves.
+        std::byte *mapped;
+        std::vector<HeapIndex> indices;
     };
 
     // Per-slot heaps keep descriptor writes isolated from other in-flight frames.
@@ -168,16 +181,15 @@ struct FrameResources {
     HeapIndex lights_index{};
     HeapIndex cloud_index{};
     std::optional<HeapIndex> shadow_visibility_index;
-    std::vector<GpuBuffer> frame_buffers;
-    std::vector<GpuBuffer> object_buffers;
-    std::vector<GpuBuffer> material_buffers;
-    std::vector<HeapIndex> frame_indices;
-    std::vector<HeapIndex> object_indices;
+    UniformTable<ObjectData> objects;
+    UniformTable<MaterialBufferObject> materials;
+    // Draws sharing a material use the same record in this frame.
     std::vector<HeapIndex> material_indices;
-    std::vector<std::array<TextureSlots, 5>> material_textures;
+    std::vector<HeapIndex> material_images;
+    std::vector<HeapIndex> material_samplers;
 };
 
-static_assert(sizeof(FrameResources::FrameBufferObject) == 40);
+static_assert(sizeof(FrameResources::PushData) == 24);
 static_assert(offsetof(FrameResources::MaterialBufferObject, emissive_factor) == 64);
 static_assert(sizeof(FrameResources::MaterialBufferObject) == 88);
 

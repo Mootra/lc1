@@ -23,8 +23,6 @@ class SamplerHeap {
     // The caller must wait for every GPU use of this slot before overwriting it.
     void write_sampler(HeapIndex index, vk::SamplerCreateInfo const &info);
 
-    void deallocate_sampler(HeapIndex index); // TODO: implement
-
   private:
     Device const *device_;
     vk::DeviceSize reserved_size_;
@@ -55,13 +53,9 @@ class ResourceHeap {
     // The caller must wait for every GPU use of this slot before overwriting it.
     void write_image(HeapIndex index, GpuImage const &image,
                      vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal);
-    HeapIndex allocate_buffer(GpuBuffer const &buffer);
+    HeapIndex allocate_buffer(GpuBuffer const &buffer, vk::DeviceSize offset, vk::DeviceSize size);
     // Borrows a live address returned by getAccelerationStructureAddressKHR.
     HeapIndex allocate_acceleration_structure(vk::DeviceAddress address);
-
-    void deallocate_image(HeapIndex index); // TODO: implement
-
-    void deallocate_buffer(HeapIndex index); // TODO: implement
 
   private:
     Device const *device_;
@@ -101,7 +95,8 @@ class DescriptorHeap {
     // Returns an index relative to the whole heap, in units of the descriptor
     // type's size, ready for ResourceDescriptorHeap / SamplerDescriptorHeap.
     // Referenced resources must outlive all GPU submissions reading these slots.
-    // Slots are append-only until deallocation is implemented.
+    // Slots are append-only. After the slot fence, reuse them with write_*.
+    static vk::DeviceSize max_samplers(Device const &device);
     HeapIndex allocate_sampler();
     HeapIndex allocate_sampler(vk::SamplerCreateInfo const &info);
     // The caller must wait for every GPU use of this slot before overwriting it.
@@ -112,6 +107,7 @@ class DescriptorHeap {
     void write_image(HeapIndex index, GpuImage const &image,
                      vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal);
     HeapIndex allocate_buffer(GpuBuffer const &buffer);
+    HeapIndex allocate_buffer(GpuBuffer const &buffer, vk::DeviceSize offset, vk::DeviceSize size);
     // Borrows a live address returned by getAccelerationStructureAddressKHR.
     HeapIndex allocate_acceleration_structure(vk::DeviceAddress address);
 

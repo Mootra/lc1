@@ -7,9 +7,9 @@ void validate_draws(FrameResources const &resources, vk::Extent2D extent,
 {
     if (extent.width == 0 || extent.height == 0)
         fail("cannot render to a target with a zero extent");
-    if (draws.size() > resources.object_buffers.size())
+    if (draws.size() > resources.objects.indices.size())
         fail("draw count {} exceeds frame object capacity {}", draws.size(),
-             resources.object_buffers.size());
+             resources.objects.indices.size());
     for (std::size_t i = 0; i < draws.size(); ++i) {
         if (!draws[i].mesh || !draws[i].material)
             fail("draw {} requires a mesh and material", i);
