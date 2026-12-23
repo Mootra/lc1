@@ -99,6 +99,7 @@ class WorldPresentation {
   private:
     void update_lighting();
     void update_instances();
+    void update_character_animations(float delta_seconds);
     void update_particles(float delta_seconds);
     void sync_character_models();
 

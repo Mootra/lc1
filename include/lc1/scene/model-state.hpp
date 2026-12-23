@@ -46,7 +46,8 @@ class ModelState {
 
     // Resetting the pose also stops playback. Playing another clip starts from its default pose.
     void reset_pose();
-    void play_animation(std::size_t animation, bool looping = true);
+    // A timed start commits exactly one validated sample, including for externally driven clips.
+    void play_animation(std::size_t animation, bool looping = true, float start_seconds = 0);
     void update_animation(float delta_seconds);
     std::optional<AnimationPlayback> playback() const;
     // Binding must belong to this instance's shared model, which has validated its indices.
