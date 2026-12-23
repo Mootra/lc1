@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -248,17 +249,38 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     });
     graph.add_pass("Frame uniforms", {"frame.inputs"}, {"frame.uniforms"},
                    [&resources, scene](CommandBuffer &) { resources.upload_uniforms(*scene); });
-    graph.add_pass("Skinned geometry", {"frame.inputs"}, {"geometry.ready"},
-                   [this, &resources, scene, ray_queries](CommandBuffer &cmd) {
-                       std::vector<MeshDeformation> updates;
-                       for (auto const &draw : scene->draws)
-                           if (draw.skinned_vertices)
-                               updates.push_back(
-                                   {resources.skinned_geometry[draw.geometry_slot].mesh.get(),
-                                    *draw.skinned_vertices, draw.skinned_bounds,
-                                    draw.skinned_has_tangents});
-                       GpuMesh::update_vertices(*device_, cmd.raii(), updates, ray_queries);
-                   });
+    graph.add_pass(
+        "Skinned geometry", {"frame.inputs"}, {"geometry.ready"},
+        [this, &resources, scene, ray_queries](CommandBuffer &cmd) {
+            std::size_t bytes = 0;
+            for (auto const &draw : scene->draws)
+                if (draw.skin_transforms)
+                    bytes += draw.skin_transforms->size() * sizeof(glm::mat4x3);
+            if (bytes) {
+                auto &buffer = resources.skin_transforms;
+                if (!buffer || buffer->size() < bytes)
+                    buffer.emplace(*device_, bytes + bytes / 4,
+                                   vk::BufferUsageFlagBits2::eShaderDeviceAddress,
+                                   vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
+                                       vma::AllocationCreateFlagBits::eMapped);
+                auto *dst = static_cast<std::byte *>(buffer->mapped_address());
+                for (auto const &draw : scene->draws) {
+                    if (!draw.skin_transforms)
+                        continue;
+                    auto const src = std::as_bytes(std::span{*draw.skin_transforms});
+                    std::memcpy(dst, src.data(), src.size());
+                    dst += src.size();
+                }
+                buffer->flush(0, bytes);
+            }
+            std::vector<MeshDeformation> updates;
+            for (auto const &draw : scene->draws)
+                if (draw.skinned_vertices)
+                    updates.push_back({resources.skinned_geometry[draw.geometry_slot].mesh.get(),
+                                       *draw.skinned_vertices, draw.skinned_bounds,
+                                       draw.skinned_has_tangents});
+            GpuMesh::update_vertices(*device_, cmd.raii(), updates, ray_queries);
+        });
     if (ray_queries)
         graph.add_pass("Ray-query scene", {"frame.inputs", "geometry.ready"}, {"ray.scene"},
                        [&resources, scene](CommandBuffer &cmd) {
@@ -489,7 +511,12 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
     });
     command_buffer.setScissorWithCount(vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
 
+    auto transforms = resources.skin_transforms ? resources.skin_transforms->device_address() : 0;
     for (std::size_t i = 0; i < scene.draws.size(); ++i) {
+        auto const &item = scene.draws[i];
+        auto const address = transforms;
+        if (item.skin_transforms)
+            transforms += item.skin_transforms->size() * sizeof(glm::mat4x3);
         if (scene.draws[i].outside_view || scene.draws[i].view_index_count == 0)
             continue;
         FrameResources::PushData const push_data{
@@ -503,10 +530,11 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
                                                     : *resources.resolved_visibility_index)
                     : 0xffffffffU,
             .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
+            .skin_groups = item.skin_groups,
+            .skin_transforms = item.skin_transforms ? address : 0,
         };
         cmd.push_data(std::span{&push_data, 1});
 
-        DrawItem const &item = scene.draws[i];
         // Roads are separate decal draws. Negative constant/slope bias wins the depth
         // test against the terrain at distance, where a centimetre of geometric lift is
         // below the available depth resolution.

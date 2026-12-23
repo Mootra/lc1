@@ -47,6 +47,8 @@ struct FrameResources {
     };
 
     std::vector<SkinnedGeometry> skinned_geometry;
+    // Per-slot compact transforms for raster draws. Rewritten only after this slot's fence.
+    std::optional<GpuBuffer> skin_transforms;
     RayQueryScene ray_scene;
     ShadowAttachments shadow;
     // Written alongside raw visibility. xyz is world position; w is packed normal or -1 for sky.
@@ -91,6 +93,8 @@ struct FrameResources {
         HeapIndex material_index;
         HeapIndex shadow_visibility_index;
         HeapIndex diffuse_gi_index;
+        vk::DeviceAddress skin_groups;
+        vk::DeviceAddress skin_transforms;
     };
 
     using CameraBufferObject = CameraData;
@@ -189,7 +193,8 @@ struct FrameResources {
     std::vector<HeapIndex> material_samplers;
 };
 
-static_assert(sizeof(FrameResources::PushData) == 24);
+static_assert(sizeof(FrameResources::PushData) == 40);
+static_assert(sizeof(glm::mat4x3) == 12 * sizeof(float));
 static_assert(offsetof(FrameResources::MaterialBufferObject, emissive_factor) == 64);
 static_assert(sizeof(FrameResources::MaterialBufferObject) == 88);
 

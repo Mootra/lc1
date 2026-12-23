@@ -226,6 +226,8 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, Dra
     struct SkinWork {
         ModelEntry *entry;
         std::size_t index;
+        bool raster_skin;
+        std::size_t count;
     };
 
     struct Snapshot {
@@ -304,25 +306,37 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, Dra
                 .outside_view = outside});
             if (skin) {
                 auto const &cached = entry->skinned_vertices[*skin];
-                if (!cached.vertices) {
-                    work.push_back({entry.get(), *skin});
-                    vertex_count += skins[*skin].vertices.size();
+                auto const &groups = model.asset->skin_groups(*skin);
+                bool const raster_skin = raster && groups.indices != 0;
+                if (raster_skin ? !cached.transforms : !cached.vertices) {
+                    auto const size =
+                        raster_skin ? groups.representatives.size() : skins[*skin].vertices.size();
+                    work.push_back({entry.get(), *skin, raster_skin, size});
+                    vertex_count += size;
                 }
+                if (raster_skin)
+                    draw.skin_groups = groups.indices;
                 draw.skin_indices = skins[*skin].indices;
                 snapshots.push_back({&cached, result.size() - 1});
             }
         }
     }
     // Start the largest meshes first so a late heavy mesh does not delay the whole batch.
-    std::ranges::sort(work, std::greater{}, [](SkinWork const &item) {
-        return item.entry->model.asset->skins()[item.index].vertices.size();
-    });
+    std::ranges::sort(work, std::greater{}, &SkinWork::count);
     std::atomic_size_t next{0};
     auto deform = [&] {
         for (auto i = next.fetch_add(1, std::memory_order_relaxed); i < work.size();
              i = next.fetch_add(1, std::memory_order_relaxed)) {
             auto &item = work[i];
             auto const &model = item.entry->model;
+            if (item.raster_skin) {
+                auto const &groups = model.asset->skin_groups(item.index);
+                item.entry->skinned_vertices[item.index].transforms =
+                    std::make_shared<std::vector<glm::mat4x3> const>(model.state.skin_transforms(
+                        model.asset->skins()[item.index], item.entry->skin_matrices,
+                        groups.representatives));
+                continue;
+            }
             auto vertices = std::make_shared<std::vector<Vertex> const>(model.state.skin_vertices(
                 model.asset->skins()[item.index], item.entry->skin_matrices));
             std::array bounds{glm::vec3{std::numeric_limits<float>::max()},
@@ -348,6 +362,10 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, Dra
 
     for (auto const &[skin, index] : snapshots) {
         auto &draw = result[index];
+        if (draw.skin_groups) {
+            draw.skin_transforms = skin->transforms;
+            continue;
+        }
         draw.skinned_vertices = skin->vertices;
         draw.skinned_bounds = skin->bounds;
         draw.skinned_has_tangents = skin->has_tangents;

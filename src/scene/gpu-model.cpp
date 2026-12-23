@@ -3,11 +3,20 @@
 #include "lc1/error.hpp"
 
 #include <array>
+#include <glm/gtx/hash.hpp>
 #include <limits>
+#include <unordered_map>
 #include <utility>
 
 namespace lc1::scene {
 namespace {
+struct InfluenceHash {
+    std::size_t operator()(VertexInfluences const &value) const
+    {
+        return std::hash<glm::uvec4>{}(value.joints) ^ (std::hash<glm::vec4>{}(value.weights) << 1);
+    }
+};
+
 std::vector<GpuMesh> upload_meshes(Device const &device, ModelDefinition::Source const &model)
 {
     std::vector<GpuMesh> meshes;
@@ -33,6 +42,8 @@ GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
     if (!skins_.empty())
         node_skins_.resize(definition_.nodes().size());
     joint_bounds_.reserve(skins_.size());
+    skin_groups_.resize(skins_.size());
+    std::vector<std::uint32_t> indices;
     for (std::size_t i = 0; i < skins_.size(); ++i) {
         auto const &mesh = skins_[i];
         node_skins_[mesh.node] = i;
@@ -49,6 +60,31 @@ GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
                 box[1] = glm::max(box[1], mesh.vertices[v].position);
             }
         }
+        // Hand-built assets may bind a different topology to the same source mesh.
+        // Only fetch directly from its vertex buffer when the binding matches exactly.
+        auto const source_mesh = *definition_.nodes()[mesh.node].mesh_index;
+        if (!std::ranges::equal(model.vertices(source_mesh), mesh.vertices) ||
+            !std::ranges::equal(model.indices(source_mesh), mesh.indices))
+            continue;
+        auto &groups = skin_groups_[i];
+        groups.indices = indices.size() * sizeof(std::uint32_t);
+        std::unordered_map<VertexInfluences, std::uint32_t, InfluenceHash> seen;
+        for (std::size_t v = 0; v < mesh.influences.size(); ++v) {
+            auto const [it, inserted] = seen.try_emplace(mesh.influences[v], seen.size());
+            if (inserted)
+                groups.representatives.push_back(static_cast<std::uint32_t>(v));
+            indices.push_back(it->second);
+        }
+    }
+    if (!indices.empty()) {
+        auto const bytes = std::as_bytes(std::span{indices});
+        group_indices_.emplace(device, bytes.size(), vk::BufferUsageFlagBits2::eShaderDeviceAddress,
+                               vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
+        group_indices_->upload(bytes);
+        auto const base = group_indices_->device_address();
+        for (auto &groups : skin_groups_)
+            if (!groups.representatives.empty())
+                groups.indices += base;
     }
     auto source = std::move(model).embedded_materials();
     mesh_materials_ = std::move(source.mesh_materials);

@@ -31,6 +31,15 @@ class GpuModel {
 
     std::span<SkinnedMesh const> skins() const { return skins_; }
 
+    struct SkinGroups {
+        // One representative vertex per distinct set of weights. The static GPU
+        // table maps the original vertex index to a transform for this placement.
+        std::vector<std::uint32_t> representatives;
+        vk::DeviceAddress indices = 0;
+    };
+
+    SkinGroups const &skin_groups(std::size_t index) const { return skin_groups_[index]; }
+
     std::optional<std::size_t> skin_index(std::size_t node) const
     {
         return skins_.empty() ? std::nullopt : node_skins_[node];
@@ -53,6 +62,8 @@ class GpuModel {
     std::vector<SkinnedMesh> skins_;
     std::vector<std::optional<std::size_t>> node_skins_;
     std::vector<std::vector<std::array<glm::vec3, 2>>> joint_bounds_;
+    std::vector<SkinGroups> skin_groups_;
+    std::optional<GpuBuffer> group_indices_;
     std::vector<std::unique_ptr<GpuTexture>> material_textures_;
     std::vector<MaterialInfo> materials_;
     std::vector<std::size_t> mesh_materials_;

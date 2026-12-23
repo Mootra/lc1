@@ -100,8 +100,9 @@ class Scene {
 
     struct SkinResult {
         std::shared_ptr<std::vector<Vertex> const> vertices;
-        std::array<glm::vec3, 2> bounds;
-        bool has_tangents;
+        std::array<glm::vec3, 2> bounds{};
+        bool has_tangents = false;
+        std::shared_ptr<std::vector<glm::mat4x3> const> transforms{};
     };
 
     struct ModelEntry {

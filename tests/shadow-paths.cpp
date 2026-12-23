@@ -329,9 +329,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
           "offscreen animated geometry must still be available to ray queries");
     batch_model->state.set_local_transform(5, {.translation = {-8, 0, 0}});
     auto const straddling = raster();
-    check(straddling.size() == 4 && *straddling.front().skinned_vertices ==
-                                        batch_model->state.skin_vertices(dense_model.skins()[0]),
-          "two offscreen joints can blend to a visible vertex");
+    check(straddling.size() == 4, "two offscreen joints can blend to a visible vertex");
     batch_model->state.world_transform[3].x = 16;
     check(raster().empty(), "moving the whole model must update raster bounds");
     batch_model->state.set_local_transform(4, {.translation = {-16, 0, 0}});
@@ -374,6 +372,14 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         singular_rejected = true;
     }
     check(singular_rejected, "a singular blended pose must propagate its worker exception");
+    singular_rejected = false;
+    try {
+        static_cast<void>(raster());
+    }
+    catch (lc1::Error const &) {
+        singular_rejected = true;
+    }
+    check(singular_rejected, "raster-only skinning must also reject singular blends");
     batch_model->state.reset_pose();
     auto moved_scene = std::move(batch_scene);
     check(*moved_scene.draws()[0].skinned_vertices ==
@@ -422,6 +428,28 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     renderer.apply_settings(quality);
     auto low_frame = renderer.make_frame_resources(3);
     auto const low_pixels = render(device, renderer, low_frame, camera, lights, skinned);
+    // Compare real raster vertex fetch with a CPU-deformed reference in both directions.
+    // Multiple poses use the same frame slot, while the two meshes share the bind buffer.
+    auto visible = skinned;
+    visible.front().state.use_view_indices = false;
+    for (float displacement : {-0.75F, 0.25F}) {
+        auto &pose = visible.front().state;
+        pose.set_local_transform(2,
+                                 {.translation = {displacement, 0, 0}, .scale = {1, 0.75F, 1.25F}});
+        pose.set_local_transform(4, {.translation = {1, 0, -0.5F}});
+        auto const pixels = render(device, renderer, low_frame, camera, lights, visible);
+        auto const &bindings = moving_patch.skins();
+        lc1::scene::GpuModel baked{device,
+                                   lc1::scene::ModelDefinition::Source{
+                                       {{floor, face},
+                                        {pose.skin_vertices(bindings[0]), face},
+                                        {pose.skin_vertices(bindings[1]), face}},
+                                       {{.mesh_index = 0}, {.mesh_index = 1}, {.mesh_index = 2}}}};
+        std::array reference{lc1::scene::Model{.asset = &baked, .material = &material}};
+        check(pixels != low_pixels &&
+                  pixels == render(device, renderer, low_frame, camera, lights, reference),
+              "raster-only skinning must match CPU-deformed geometry across poses");
+    }
     check(!std::ranges::equal(low_pixels, high_pixels),
           "shadow switch must change shadowed pixels");
     check(std::ranges::empty(low_frame.ray_scene.draw_indices()),

@@ -55,6 +55,10 @@ class ModelState {
     // Reuse matrices computed from this pose for all meshes in one draw snapshot.
     std::vector<Vertex> skin_vertices(SkinnedMesh const &mesh,
                                       std::span<glm::mat4 const> matrices) const;
+    // One validated local affine transform per distinct set of vertex weights.
+    std::vector<glm::mat4x3> skin_transforms(SkinnedMesh const &mesh,
+                                             std::span<glm::mat4 const> matrices,
+                                             std::span<std::uint32_t const> representatives) const;
 
     // Model-space matrices exclude placement, so moving an object does not change skinning.
     std::vector<glm::mat4> model_matrices() const;

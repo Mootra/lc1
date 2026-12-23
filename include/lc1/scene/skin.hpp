@@ -15,6 +15,7 @@ struct Skin {
 struct VertexInfluences {
     glm::uvec4 joints{};
     glm::vec4 weights{};
+    bool operator==(VertexInfluences const &) const = default;
 };
 
 // Validated binding: node and joints refer to the associated ModelDefinition.

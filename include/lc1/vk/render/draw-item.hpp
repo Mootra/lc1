@@ -2,6 +2,7 @@
 
 #include "lc1/vertex.hpp"
 #include <array>
+#include <glm/mat4x3.hpp>
 #include <glm/mat4x4.hpp>
 #include <memory>
 #include <optional>
@@ -33,6 +34,9 @@ struct DrawItem {
     std::array<glm::vec3, 2> skinned_bounds{};
     bool skinned_has_tangents = false;
     std::span<std::uint32_t const> skin_indices{};
+    // Raster path: the index buffer is borrowed from the asset, transforms belong to this pose.
+    std::uint64_t skin_groups = 0;
+    std::shared_ptr<std::vector<glm::mat4x3> const> skin_transforms{};
     GpuMesh const *source_mesh = nullptr;
     // Slot in the full scene, independent of which other meshes the camera culled.
     std::size_t geometry_slot = 0;
