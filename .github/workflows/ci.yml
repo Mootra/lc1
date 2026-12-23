@@ -11,15 +11,57 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CONAN_HOME: ${{ github.workspace }}/.conan2
   SLANG_VERSION: 2026.18.3
+  TEST_ASSETS: runtime/client/assets/fonts/LiberationSans-Regular.ttf,runtime/client/assets/fonts/SourceHanSansCN-Regular.otf,runtime/client/assets/models/characters/runtime/villager.*,runtime/client/assets/audio/village/*.wav
 
 jobs:
+  plan:
+    name: Select checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.changes.outputs.scope }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Compare the proposed merge with its base
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          scope=full
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && -n "$BASE_SHA" ]] &&
+             [[ "$(git rev-parse --verify HEAD^1)" == "$BASE_SHA" ]]; then
+            # Match tracked paths, not PR titles. Consider both ends of a rename.
+            git diff --no-renames --name-only -z "$BASE_SHA" HEAD -- > "$RUNNER_TEMP/paths"
+            if [[ -s "$RUNNER_TEMP/paths" ]]; then
+              scope=docs
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  README.md|README.zh-cn.md|BUILD.md|BUILD.zh-cn.md|CONTRIBUTING.md|AGENTS.md|tests/AGENTS.md|docs/*.md) ;;
+                  *) scope=full; break ;;
+                esac
+              done < "$RUNNER_TEMP/paths"
+            fi
+            if [[ "$scope" == docs ]]; then
+              git diff --check "$BASE_SHA" HEAD --
+            fi
+          fi
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          echo "Selected scope: $scope"
+
   linux:
+    needs: plan
+    if: needs.plan.outputs.scope == 'full'
     name: ${{ matrix.name }} / Debug
     runs-on: ubuntu-24.04
     # Provides Clang 22, GCC 16 and MinGW-w64 GCC 16.
@@ -58,7 +100,7 @@ jobs:
           lfs: false
       - name: Fetch test assets
         if: matrix.testing == 'ON'
-        run: git -c safe.directory="$PWD" lfs pull --include="runtime/client/assets/fonts/LiberationSans-Regular.ttf,runtime/client/assets/fonts/SourceHanSansCN-Regular.otf,runtime/client/assets/models/characters/runtime/villager.*,runtime/client/assets/audio/village/*.wav" --exclude=""
+        run: git -c safe.directory="$PWD" lfs pull --include="$TEST_ASSETS" --exclude=""
       - name: Install MinGW toolchain
         if: matrix.profile == 'mingw64'
         run: dnf install -y mingw64-gcc-c++
@@ -110,9 +152,14 @@ jobs:
           if-no-files-found: ignore
 
   windows:
+    needs: plan
+    if: needs.plan.outputs.scope == 'full'
     name: Windows / MSVC ${{ matrix.msvc }} / Debug
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
     strategy:
       fail-fast: false
       matrix:
@@ -130,7 +177,7 @@ jobs:
         with:
           lfs: false
       - name: Fetch test assets
-        run: git lfs pull --include="runtime/client/assets/fonts/LiberationSans-Regular.ttf,runtime/client/assets/fonts/SourceHanSansCN-Regular.otf,runtime/client/assets/models/characters/runtime/villager.*,runtime/client/assets/audio/village/*.wav" --exclude=""
+        run: git lfs pull --include="$env:TEST_ASSETS" --exclude=""
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -188,3 +235,23 @@ jobs:
             build/windows-x86_64/Debug/test-results.xml
             build/windows-x86_64/Debug/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [plan, linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the selected build results
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SCOPE: ${{ needs.plan.outputs.scope }}
+          LINUX: ${{ needs.linux.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          echo "Plan $PLAN, scope $SCOPE, Linux and MinGW $LINUX, MSVC $WINDOWS"
+          case "$PLAN:$SCOPE:$LINUX:$WINDOWS" in
+            success:full:success:success|success:docs:skipped:skipped) ;;
+            *) echo "::error::Missing or unsuccessful checks for the selected scope"; exit 1 ;;
+          esac
