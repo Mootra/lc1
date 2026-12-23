@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -25,13 +26,13 @@ void first_person_test(lc1::Device const &device)
         check(std::chrono::steady_clock::now() < deadline, "first-person terrain did not settle");
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    auto const capacity = presentation.object_capacity();
     lc1::Renderer renderer{device, {vk::Format::eR8G8B8A8Unorm}, vk::SampleCountFlagBits::e4};
-    std::array frames{renderer.make_frame_resources(capacity),
-                      renderer.make_frame_resources(capacity)};
+    std::array<std::optional<lc1::FrameResources>, 2> frames;
     for (auto const &actor : state.characters) {
         state.players.at(lc1::PlayerId{1}).character_id = lc1::CharacterId{actor.keyid};
         presentation.update(0, {.map_focus = focus});
+        // Changing observers can stream characters in or out. Compare both views of this actor.
+        auto const capacity = presentation.object_capacity();
         auto const complete = presentation.scene().draws();
         presentation.update(0, {.first_person = true, .map_focus = focus});
         auto const concealed = presentation.scene().draws();
@@ -81,14 +82,16 @@ void first_person_test(lc1::Device const &device)
         auto const position = glm::vec3{eye[3]};
         camera.set_position(position);
         camera.look_at(position + glm::normalize(glm::vec3{eye * glm::vec4{0, 0, -1, 0}}));
-        auto const image =
-            capture(device, renderer, frames[actor.keyid % 2], camera, presentation.scene(),
-                    {.width = 800, .height = 600}, presentation.output());
+        auto &frame = frames[actor.keyid % frames.size()];
+        if (!frame || frame->objects.indices.size() < capacity)
+            frame.emplace(renderer.make_frame_resources(capacity));
+        auto const image = capture(device, renderer, *frame, camera, presentation.scene(),
+                                   {.width = 800, .height = 600}, presentation.output());
         save_capture(image, std::format("artifacts/first-person-{}.ppm", actor.keyid));
         presentation.update(0, {.map_focus = focus});
-        check(std::ranges::none_of(
-                  presentation.scene().draws(),
-                  [](auto const &draw) { return draw.view_index_count.has_value(); }),
+        auto const restored = presentation.scene().draws();
+        check(restored.size() == complete.size() && presentation.object_capacity() == capacity &&
+                  std::ranges::none_of(restored, masked),
               "third person restores all meshes including the observer's helmet and shield");
     }
     device.wait_idle();
