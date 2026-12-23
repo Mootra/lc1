@@ -53,6 +53,7 @@ class ResourceHeap {
     // The caller must wait for every GPU use of this slot before overwriting it.
     void write_image(HeapIndex index, GpuImage const &image,
                      vk::ImageLayout layout = vk::ImageLayout::eShaderReadOnlyOptimal);
+    HeapIndex allocate_buffer(GpuBuffer const &buffer);
     HeapIndex allocate_buffer(GpuBuffer const &buffer, vk::DeviceSize offset, vk::DeviceSize size);
     // Borrows a live address returned by getAccelerationStructureAddressKHR.
     HeapIndex allocate_acceleration_structure(vk::DeviceAddress address);
@@ -66,6 +67,8 @@ class ResourceHeap {
     vk::DeviceSize buffer_offset_;
     vk::DeviceSize buffer_stride_;
     std::size_t buffer_capacity_;
+    vk::DeviceSize uniform_alignment_;
+    vk::DeviceSize max_uniform_range_;
     vk::DeviceSize acceleration_stride_;
     vk::DeviceSize acceleration_offset_;
     vk::DeviceSize acceleration_capacity_;

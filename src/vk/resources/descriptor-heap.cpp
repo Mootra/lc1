@@ -117,6 +117,9 @@ ResourceHeap::ResourceHeap(Device const &device, vk::DeviceSize image_capacity,
           descriptor_heap_usage, mapped_heap, descriptor_heap_properties.resourceHeapAlignment),
       image_size_(0), buffer_size_(0)
 {
+    auto const limits = device.raii_physical().getProperties().limits;
+    uniform_alignment_ = limits.minUniformBufferOffsetAlignment;
+    max_uniform_range_ = limits.maxUniformBufferRange;
 }
 
 HeapIndex ResourceHeap::allocate_image(GpuImage const &image, vk::ImageLayout layout)
@@ -157,10 +160,16 @@ void ResourceHeap::write_image(HeapIndex index, GpuImage const &image, vk::Image
     buffer_.flush(offset, image_stride_);
 }
 
+HeapIndex ResourceHeap::allocate_buffer(GpuBuffer const &buffer)
+{
+    return allocate_buffer(buffer, 0, buffer.size());
+}
+
 HeapIndex ResourceHeap::allocate_buffer(GpuBuffer const &buffer, vk::DeviceSize offset,
                                         vk::DeviceSize size)
 {
-    if (size == 0 || offset > buffer.size() || size > buffer.size() - offset)
+    if (size == 0 || size > max_uniform_range_ || offset % uniform_alignment_ != 0 ||
+        offset > buffer.size() || size > buffer.size() - offset)
         fail("DescriptorHeap: invalid uniform buffer range");
     if (buffer_size_ == buffer_capacity_)
         fail("DescriptorHeap: buffer heap is full");
@@ -419,7 +428,7 @@ HeapIndex DescriptorHeap::allocate_image(GpuImage const &image, vk::ImageLayout 
 
 HeapIndex DescriptorHeap::allocate_buffer(GpuBuffer const &buffer)
 {
-    return allocate_buffer(buffer, 0, buffer.size());
+    return resource_heap_.allocate_buffer(buffer);
 }
 
 HeapIndex DescriptorHeap::allocate_buffer(GpuBuffer const &buffer, vk::DeviceSize offset,

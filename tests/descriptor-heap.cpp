@@ -139,6 +139,33 @@ void run(lc1::Device const &device)
     expect_full([&] { empty.allocate_image(textures[0].image()); });
     expect_full([&] { empty.allocate_sampler(); });
 
+    lc1::DescriptorHeap ranges{device, 0, 0, 2};
+    auto const alignment =
+        device.raii_physical().getProperties().limits.minUniformBufferOffsetAlignment;
+    auto const stride = (sizeof(Triangle) + alignment - 1) / alignment * alignment;
+    lc1::GpuBuffer table{device, 2 * stride,
+                         vk::BufferUsageFlagBits2::eUniformBuffer |
+                             vk::BufferUsageFlagBits2::eShaderDeviceAddress};
+    auto reject_range = [&](vk::DeviceSize offset, vk::DeviceSize size) {
+        try {
+            ranges.allocate_buffer(table, offset, size);
+        }
+        catch (lc1::Error const &) {
+            return;
+        }
+        lc1::fail("invalid uniform range was accepted");
+    };
+    reject_range(0, 0);
+    reject_range(stride, stride + 1);
+    reject_range(std::numeric_limits<vk::DeviceSize>::max(), 1);
+    if (alignment > 1)
+        reject_range(1, sizeof(Triangle));
+    auto const first = ranges.allocate_buffer(table, 0, sizeof(Triangle));
+    auto const second = ranges.allocate_buffer(table, stride, sizeof(Triangle));
+    if (first == second)
+        lc1::fail("aligned subranges of one uniform buffer must remain independent");
+    expect_full([&] { ranges.allocate_buffer(table, 0, sizeof(Triangle)); });
+
     lc1::GpuImage output{device,
                          format,
                          extent,
