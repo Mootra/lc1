@@ -3,8 +3,8 @@ import octahedral;
 // Four nested 16x8x16 volumes, at 4/16/64/256m spacing. Each octahedral tile has a 6x6 interior
 // and one mirrored border texel, allowing ordinary bilinear texture sampling.
 struct DdgiGeometry {
-    float *vertices; // Packed lc1::Vertex: 15 scalar floats, no std430 vec3 padding.
-    uint *indices; // uint16 pairs or uint32; 16-bit buffers are padded to 4 bytes.
+    float *vertices; // Packed lc1::Vertex, or xyz for unindexed flat triangles.
+    uint *auxiliary; // Index pairs/words, or a normal and color per flat face (stride 0).
     uint object_index;
     uint material_index;
     uint index_stride;

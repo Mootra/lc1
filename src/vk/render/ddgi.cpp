@@ -23,7 +23,7 @@ constexpr std::array batches{64U, 32U, 16U, 16U};
 
 struct DdgiGeometry {
     vk::DeviceAddress vertices;
-    vk::DeviceAddress indices;
+    vk::DeviceAddress auxiliary;
     HeapIndex object;
     HeapIndex material;
     std::uint32_t index_stride;
@@ -137,8 +137,9 @@ void Ddgi::record(CommandBuffer &cmd, FrameResources &resources, vk::Extent2D ex
     for (auto i : resources.ray_scene.draw_indices()) {
         auto const &draw = scene.draws[i];
         auto const &mesh = *draw.mesh;
-        geometry[i] = {mesh.vertex_address(), mesh.index_address(), resources.objects.indices[i],
-                       resources.material_indices[i], mesh.index_stride()};
+        geometry[i] = {mesh.vertex_address(), mesh.auxiliary_address(),
+                       resources.objects.indices[i], resources.material_indices[i],
+                       mesh.index_stride()};
         if (scene.diffuse_gi->emissive_lighting &&
             glm::any(glm::greaterThan(draw.material->parameters.emissive_factor, glm::vec3{0}))) {
             emitter_states.emplace_back(&mesh, draw.model_matrix);

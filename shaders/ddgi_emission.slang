@@ -5,12 +5,25 @@ import ray_shadows;
 
 uint ddgi_index_at(DdgiGeometry geometry, uint index)
 {
-    uint word = geometry.indices[(index * geometry.index_stride) / 4u];
+    if (geometry.index_stride == 0u)
+        return index;
+    uint word = geometry.auxiliary[(index * geometry.index_stride) / 4u];
     return geometry.index_stride == 2u ? (word >> ((index & 1u) * 16u)) & 65535u : word;
 }
 
 float3 ddgi_vertex3(DdgiGeometry geometry, uint vertex, uint offset)
 {
+    if (geometry.index_stride == 0u) {
+        if (offset == 0u) {
+            uint p = vertex * 3u;
+            return float3(geometry.vertices[p], geometry.vertices[p + 1u], geometry.vertices[p + 2u]);
+        }
+        if (offset >= 9u)
+            return 0;
+        uint face = (vertex / 3u) * 6u + offset - 3u;
+        return asfloat(uint3(geometry.auxiliary[face], geometry.auxiliary[face + 1u],
+                             geometry.auxiliary[face + 2u]));
+    }
     uint i = vertex * 15u + offset;
     return float3(geometry.vertices[i], geometry.vertices[i + 1u], geometry.vertices[i + 2u]);
 }

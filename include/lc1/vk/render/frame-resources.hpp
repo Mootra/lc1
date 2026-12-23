@@ -95,6 +95,7 @@ struct FrameResources {
         HeapIndex diffuse_gi_index;
         vk::DeviceAddress skin_groups;
         vk::DeviceAddress skin_transforms;
+        vk::DeviceAddress flat_faces;
     };
 
     using CameraBufferObject = CameraData;
@@ -193,7 +194,7 @@ struct FrameResources {
     std::vector<HeapIndex> material_samplers;
 };
 
-static_assert(sizeof(FrameResources::PushData) == 40);
+static_assert(sizeof(FrameResources::PushData) == 48);
 static_assert(sizeof(glm::mat4x3) == 12 * sizeof(float));
 static_assert(offsetof(FrameResources::MaterialBufferObject, emissive_factor) == 64);
 static_assert(sizeof(FrameResources::MaterialBufferObject) == 88);

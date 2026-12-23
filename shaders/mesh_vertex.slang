@@ -47,3 +47,16 @@ VSOutput mesh_vertex(VSInput input, uint camera_index, uint object_index)
                                   input.tangent.w * handedness);
     return output;
 }
+
+// Flat geometry is unindexed. Three consecutive positions share one face record.
+VSOutput flat_vertex(float3 position, uint vertex, float *faces, uint camera, uint object)
+{
+    uint base = (vertex / 3u) * 6u;
+    VSInput input;
+    input.position = position;
+    input.normal = float3(faces[base], faces[base + 1u], faces[base + 2u]);
+    input.color = float3(faces[base + 3u], faces[base + 4u], faces[base + 5u]);
+    input.uv = 0;
+    input.tangent = 0;
+    return mesh_vertex(input, camera, object);
+}

@@ -7,6 +7,7 @@
 #include "lc1/vk/render/frame-resources.hpp"
 #include "lc1/vk/render/render-graph.hpp"
 #include "lc1/vk/resources/command-buffer.hpp"
+#include "mesh-raster-state.hpp"
 
 #include <algorithm>
 #include <array>
@@ -23,9 +24,10 @@ struct VisibilityPushData {
     vk::DeviceAddress scene;
     std::uint32_t surface_id;
     std::uint32_t moving;
+    vk::DeviceAddress flat_faces;
 };
 
-static_assert(sizeof(VisibilityPushData) == 32 && offsetof(VisibilityPushData, scene) == 16 &&
+static_assert(sizeof(VisibilityPushData) == 40 && offsetof(VisibilityPushData, scene) == 16 &&
               offsetof(VisibilityPushData, surface_id) == 24);
 
 GraphicsShaders make_shadow_visibility_shaders(Device const &device)
@@ -37,7 +39,7 @@ GraphicsShaders make_shadow_visibility_shaders(Device const &device)
              .optimalTilingFeatures &
          required) != required)
         fail("RGBA32Uint shadow visibility attachments are unsupported");
-    return {device, "shaders/visibility.spv", "vertMain", "visibilityMain"};
+    return {device, "shaders/visibility.spv", "vertMain", "visibilityMain", "flatVert"};
 }
 
 GraphicsShaders make_shadow_temporal_shaders(Device const &device)
@@ -66,8 +68,8 @@ RayQueryShadows::RayQueryShadows(Device const &device, vk::Format depth_format)
                         ? vk::Format::eD32SfloatS8Uint
                         : depth_format},
       visibility_shaders_{make_shadow_visibility_shaders(device)},
-      depth_shaders_{device, "shaders/visibility.spv", "vertMain", ""},
-      surface_shaders_{device, "shaders/visibility.spv", "vertMain", "surfaceMain"},
+      depth_shaders_{device, "shaders/visibility.spv", "vertMain", "", "flatVert"},
+      surface_shaders_{device, "shaders/visibility.spv", "vertMain", "surfaceMain", "flatVert"},
       temporal_shaders_{make_shadow_temporal_shaders(device)},
       spatial_shaders_{device, "shaders/spatial-shadows.spv", "spatialVert", "spatialFrag"}
 {
@@ -246,10 +248,10 @@ void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &reso
     }
     for (unsigned phase = prepass ? 0U : 1U; phase < 2; ++phase) {
         bool const depth_only = phase == 0;
-        (depth_only ? depth_shaders_
-         : shadows  ? visibility_shaders_
-                    : surface_shaders_)
-            .bind_to_command_buffer(cmd);
+        auto const &shaders = depth_only ? depth_shaders_
+                              : shadows  ? visibility_shaders_
+                                         : surface_shaders_;
+        detail::MeshRasterState raster;
         commands.setDepthCompareOp(prepass && !depth_only ? vk::CompareOp::eEqual
                                                           : vk::CompareOp::eLess);
         commands.setDepthWriteEnable(depth_only || !prepass);
@@ -271,9 +273,7 @@ void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &reso
             auto const &item = draws[i];
             if (item.outside_view || item.view_index_count == 0)
                 continue;
-            commands.setFrontFace(glm::determinant(glm::mat3{item.model_matrix}) < 0.0F
-                                      ? vk::FrontFace::eClockwise
-                                      : vk::FrontFace::eCounterClockwise);
+            raster.apply(cmd, shaders, item);
             bool const moving = item.skinned_vertices || i >= previous_draws_.size() ||
                                 previous_draws_[i].geometry != item.geometry_identity() ||
                                 previous_draws_[i].model_matrix != item.model_matrix;
@@ -285,6 +285,7 @@ void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &reso
                 .scene = shadows ? resources.ray_scene.address() : 0,
                 .surface_id = static_cast<std::uint32_t>(i + 1),
                 .moving = moving ? 1U : 0U,
+                .flat_faces = item.mesh->flat_faces() ? item.mesh->auxiliary_address() : 0,
             };
             cmd.push_data(std::span{&pass, 1});
             item.mesh->draw(commands, item.view_index_count);

@@ -17,6 +17,7 @@
 #include <array>
 #include <format>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 namespace {
@@ -151,6 +152,40 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         material_draws[0].material = &material;
         check(render(device, material_renderer, frame, camera, lights, material_draws) == shared,
               "sharing a single material across placements changed their textures");
+
+        // One flat triangle must match the corresponding conventional winding from each side.
+        std::array const positions{vertices[0].position, vertices[1].position,
+                                   vertices[2].position};
+        std::array const faces{lc1::FlatFace{{0, 1, 0}, {0.2F, 0.7F, 0.1F}}};
+        std::optional<lc1::scene::GpuModel> flat;
+        std::vector<lc1::GpuBuffer> staging;
+        lc1::one_time_submit(device, [&](vk::raii::CommandBuffer const &commands) {
+            lc1::MeshUploadBatch batch{commands, staging};
+            flat.emplace(lc1::GpuMesh{device, positions, faces, batch});
+        });
+        std::array const sheet{lc1::scene::Model{.asset = &*flat, .material = &material}};
+        for (float side : {1.0F, -1.0F}) {
+            auto observer = camera;
+            observer.set_position({0, side * 4, 5});
+            observer.look_at({0, 0, 0});
+            std::array const lighting{lc1::scene::to_light(
+                lc1::scene::DirectionalLight{.base = {}, .direction = {0, -side, 0}})};
+            std::vector<lc1::Vertex> surface;
+            for (auto position : positions)
+                surface.push_back({position, side * faces[0].normal, faces[0].color, {0, 0}});
+            if (side < 0)
+                std::ranges::reverse(surface);
+            lc1::scene::GpuModel conventional{
+                device, lc1::scene::ModelDefinition::Source{std::move(surface),
+                                                            std::vector<std::uint32_t>{0, 1, 2}}};
+            std::array const reference{
+                lc1::scene::Model{.asset = &conventional, .material = &material}};
+            auto const pixels = render(device, material_renderer, frame, observer, lighting, sheet);
+            check(pixels ==
+                          render(device, material_renderer, frame, observer, lighting, reference) &&
+                      pixels != render(device, material_renderer, frame, observer, lighting, {}),
+                  "flat face color, winding and lighting must match the explicit side");
+        }
     }
 
     // Rebuild the frame with empty input spans, then restore them on both slots.

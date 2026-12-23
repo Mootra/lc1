@@ -55,7 +55,7 @@ struct Geometry {
             indices.push_back(first + offset);
     }
 
-    void triangle(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 color, bool two_sided = false)
+    void triangle(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 color)
     {
         auto const first = static_cast<std::uint32_t>(vertices.size());
         auto const normal = glm::normalize(glm::cross(b - a, c - a));
@@ -66,15 +66,6 @@ struct Geometry {
         vertices.push_back(
             {.position = c - origin, .normal = normal, .color = color, .uv = {0, 0}});
         indices.insert(indices.end(), {first, first + 1, first + 2});
-        if (two_sided) {
-            vertices.push_back(
-                {.position = c - origin, .normal = -normal, .color = color, .uv = {0, 0}});
-            vertices.push_back(
-                {.position = b - origin, .normal = -normal, .color = color, .uv = {0, 0}});
-            vertices.push_back(
-                {.position = a - origin, .normal = -normal, .color = color, .uv = {0, 0}});
-            indices.insert(indices.end(), {first + 3, first + 4, first + 5});
-        }
     }
 
     void box(glm::vec3 min, glm::vec3 max, glm::vec3 color)
@@ -356,7 +347,19 @@ void roadside_details(Geometry &geometry, Continent const &continent, GroundBoun
     }
 }
 
-void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, GroundBounds chunk)
+struct GrassGeometry {
+    std::vector<glm::vec3> positions;
+    std::vector<FlatFace> faces;
+
+    void triangle(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 color)
+    {
+        positions.insert(positions.end(), {a, b, c});
+        faces.push_back({glm::normalize(glm::cross(b - a, c - a)), color});
+    }
+};
+
+void ground_grass(std::array<GrassGeometry, 8> &grass, Continent const &continent,
+                  GroundBounds chunk)
 {
     // Use a broad grid across all natural ground and retain fine sampling by roads.
     // The full continent is resident, so fine sampling everywhere would be enormous.
@@ -384,10 +387,10 @@ void ground_grass(std::array<Geometry, 8> &grass, Continent const &continent, Gr
             auto const color = glm::mix(glm::vec3{0.09F, 0.19F, 0.03F},
                                         glm::vec3{0.29F, 0.35F, 0.075F}, variation);
             tuft.triangle(root - across * 0.025F, root + across * 0.025F, middle + across * 0.016F,
-                          color * 0.75F, true);
+                          color * 0.75F);
             tuft.triangle(root - across * 0.025F, middle + across * 0.016F,
-                          middle - across * 0.016F, color * 0.85F, true);
-            tuft.triangle(middle - across * 0.016F, middle + across * 0.016F, tip, color, true);
+                          middle - across * 0.016F, color * 0.85F);
+            tuft.triangle(middle - across * 0.016F, middle + across * 0.016F, tip, color);
         }
     };
 
@@ -516,30 +519,24 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
     struct PendingDraw {
         scene::ModelDefinition::Source model;
         glm::vec3 origin;
-        int grass_level;
         MaterialInfo const *material;
     };
 
     std::vector<PendingDraw> pending;
-    auto append_geometry = [&](Geometry &geometry, MaterialInfo const &material,
-                               int grass_level = 0) {
+    auto append_geometry = [&](Geometry &geometry, MaterialInfo const &material) {
         if (geometry.vertices.empty())
             return;
         scene::ModelDefinition::Source model{std::exchange(geometry.vertices, {}),
                                              std::exchange(geometry.indices, {})};
         if (material.normal.texture)
             model.generate_tangents();
-        pending.push_back({.model = std::move(model),
-                           .origin = geometry.origin,
-                           .grass_level = grass_level,
-                           .material = &material});
+        pending.push_back(
+            {.model = std::move(model), .origin = geometry.origin, .material = &material});
     };
     // Bound the lifetime of generated geometry and staging to one strip. Keep the eight
     // density levels spatially local so looking at one road doesn't draw the entire map.
     constexpr int chunks_per_batch = 4;
-    std::array<Geometry, 8> grass;
-    for (auto &batch : grass)
-        batch.origin = glm::vec3{0};
+    std::array<GrassGeometry, 8> grass;
     for (float z = bounds.min.y; z < bounds.max.y; z += chunk_size) {
         int chunks = 0;
         for (float x = bounds.min.x; x < bounds.max.x; x += chunk_size) {
@@ -628,25 +625,35 @@ ContinentView::ContinentView(Device const &device, GpuTexture const &texture,
             if (++chunks < chunks_per_batch && chunk.max.x < bounds.max.x)
                 continue;
             chunks = 0;
-            for (int group = 0; group < 8; ++group)
-                append_geometry(grass[group], material_, group + 1);
-            if (pending.empty())
+            if (pending.empty() &&
+                std::ranges::all_of(grass, [](auto const &group) { return group.faces.empty(); }))
                 continue;
             std::vector<GpuBuffer> staging;
-            staging.reserve(pending.size() * 2);
+            staging.reserve((pending.size() + grass.size()) * 2);
             one_time_submit(device, [&](vk::raii::CommandBuffer const &commands) {
                 MeshUploadBatch batch{commands, staging};
-                for (auto const &entry : pending) {
-                    models_.push_back(std::make_unique<scene::GpuModel>(
-                        GpuMesh{device, entry.model.vertices(), entry.model.indices(), &batch}));
-                    if (entry.grass_level != 0)
-                        grass_batches_.push_back(
-                            {.draw_index = draws_.size(), .level = entry.grass_level});
-                    draws_.push_back({.asset = models_.back().get(), .material = entry.material});
+                auto add = [&](GpuMesh mesh, MaterialInfo const *material, glm::vec3 origin,
+                               int level) {
+                    models_.push_back(std::make_unique<scene::GpuModel>(std::move(mesh)));
+                    if (level)
+                        grass_batches_.push_back({.draw_index = draws_.size(), .level = level});
+                    draws_.push_back({.asset = models_.back().get(), .material = material});
                     auto &state = draws_.back().state;
-                    state.world_transform = glm::translate(glm::mat4{1.0F}, entry.origin);
-                    state.visible = entry.grass_level <= 4;
+                    state.world_transform = glm::translate(glm::mat4{1.0F}, origin);
+                    state.visible = level <= 4;
                     state.local_bounds = models_.back()->meshes().front().bounds();
+                };
+                for (auto const &entry : pending)
+                    add(GpuMesh{device, entry.model.vertices(), entry.model.indices(), &batch},
+                        entry.material, entry.origin, 0);
+                for (std::size_t i = 0; i < grass.size(); ++i) {
+                    auto &group = grass[i];
+                    if (group.faces.empty())
+                        continue;
+                    add(GpuMesh{device, group.positions, group.faces, batch}, &material_,
+                        glm::vec3{0}, static_cast<int>(i + 1));
+                    group.positions.clear();
+                    group.faces.clear();
                 }
             });
             pending.clear();

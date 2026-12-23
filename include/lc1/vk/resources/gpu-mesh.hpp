@@ -31,6 +31,15 @@ struct MeshDeformation {
     bool has_tangents;
 };
 
+// Untextured, two-sided triangles. One flat normal and RGB per triangle, three
+// contiguous positions shared by vertex fetch and BLAS construction.
+struct FlatFace {
+    glm::vec3 normal;
+    glm::vec3 color;
+};
+
+static_assert(sizeof(FlatFace) == 24 && sizeof(glm::vec3) == 12);
+
 struct MeshUploadBatch {
     vk::raii::CommandBuffer const &commands;
     std::vector<GpuBuffer> &staging;
@@ -55,6 +64,9 @@ class GpuMesh {
     {
     }
 
+    GpuMesh(Device const &device, std::span<glm::vec3 const> positions,
+            std::span<FlatFace const> faces, MeshUploadBatch &batch);
+
     // Allocate per-slot deformable geometry without submitting or waiting on the queue.
     GpuMesh(Device const &device, std::size_t vertex_count, std::span<std::uint32_t const> indices);
 
@@ -78,10 +90,16 @@ class GpuMesh {
 
     vk::DeviceAddress acceleration_structure_address() const;
     vk::DeviceAddress vertex_address() const;
-    vk::DeviceAddress index_address() const;
+
+    bool flat_faces() const { return index_type_ == vk::IndexType::eNoneKHR; }
+
+    // For flat faces index_stride() is zero and the auxiliary buffer holds face attributes.
+    vk::DeviceAddress auxiliary_address() const;
     std::uint32_t index_stride() const;
 
   private:
+    void upload_static(Device const &device, std::span<std::byte const> vertices,
+                       std::span<std::byte const> auxiliary, MeshUploadBatch *batch);
     void update_bounds(std::span<Vertex const> vertices);
     std::array<glm::vec3, 2> bounds_{};
     vk::AccelerationStructureGeometryKHR acceleration_geometry() const;
@@ -90,7 +108,7 @@ class GpuMesh {
     std::optional<GpuBuffer> vertex_staging_;
     std::optional<GpuBuffer> index_staging_;
     std::uint32_t vertex_count_;
-    GpuBuffer indices_;
+    GpuBuffer auxiliary_;
     std::uint32_t index_count_;
     vk::IndexType index_type_;
     mutable std::optional<AccelerationStructure> acceleration_structure_;
@@ -107,78 +125,19 @@ inline GpuMesh::GpuMesh(Device const &device, std::span<Vertex const> vertices,
                     vk::BufferUsageFlagBits2::eShaderDeviceAddress |
                     vk::BufferUsageFlagBits2::eAccelerationStructureBuildInputReadOnlyKHR},
       vertex_count_{static_cast<std::uint32_t>(vertices.size())},
-      indices_{device, (indices.size_bytes() + 3) & ~std::size_t{3},
-               vk::BufferUsageFlagBits2::eIndexBuffer | vk::BufferUsageFlagBits2::eTransferDst |
-                   vk::BufferUsageFlagBits2::eShaderDeviceAddress |
-                   vk::BufferUsageFlagBits2::eAccelerationStructureBuildInputReadOnlyKHR},
+      auxiliary_{device, (indices.size_bytes() + 3) & ~std::size_t{3},
+                 vk::BufferUsageFlagBits2::eIndexBuffer | vk::BufferUsageFlagBits2::eTransferDst |
+                     vk::BufferUsageFlagBits2::eShaderDeviceAddress |
+                     vk::BufferUsageFlagBits2::eAccelerationStructureBuildInputReadOnlyKHR},
       index_count_(static_cast<std::uint32_t>(indices.size())),
       index_type_(vk::IndexTypeValue<T>::value),
       has_tangents_(!vertices.empty() && std::ranges::all_of(vertices, valid_tangent_frame))
 {
     update_bounds(vertices);
-    // Only needed until the copy has finished; one_time_submit waits for that,
-    // so it can die at the end of this constructor.
-    GpuBuffer staging_vertices{device, vertices.size_bytes(),
-                               vk::BufferUsageFlagBits2::eTransferSrc,
-                               vma::AllocationCreateFlagBits::eHostAccessSequentialWrite};
-    staging_vertices.upload(std::as_bytes(vertices));
-
-    GpuBuffer staging_indices{device, indices.size_bytes(), vk::BufferUsageFlagBits2::eTransferSrc,
-                              vma::AllocationCreateFlagBits::eHostAccessSequentialWrite};
-    staging_indices.upload(std::as_bytes(indices));
-
     if (vertex_count_ == 0 || index_count_ == 0 || index_count_ % 3 != 0 ||
         (index_type_ != vk::IndexType::eUint16 && index_type_ != vk::IndexType::eUint32))
         fail("ray query meshes require nonempty indexed triangles with uint16/uint32 indices");
-    auto const record = [&](vk::raii::CommandBuffer const &command_buffer) {
-        command_buffer.copyBuffer(*staging_vertices.raii(), *vertices_.raii(),
-                                  vk::BufferCopy{.size = vertices.size_bytes()});
-
-        // The fence wait in one_time_submit only tells the CPU the copy is
-        // done; it does not make the GPU's write visible to later GPU reads.
-        // This barrier does: its second scope covers every later command on
-        // the queue, including the vertex fetch in the frame loop's submits.
-        vk::BufferMemoryBarrier2 barrier{
-            .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-            .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eVertexAttributeInput |
-                            vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR |
-                            vk::PipelineStageFlagBits2::eFragmentShader,
-            .dstAccessMask =
-                vk::AccessFlagBits2::eVertexAttributeRead | vk::AccessFlagBits2::eShaderRead,
-            .buffer = *vertices_.raii(),
-            .offset = 0,
-            .size = vk::WholeSize,
-        };
-        vk::DependencyInfo dependency;
-        dependency.setBufferMemoryBarriers(barrier);
-        command_buffer.pipelineBarrier2(dependency);
-
-        command_buffer.copyBuffer(*staging_indices.raii(), *indices_.raii(),
-                                  vk::BufferCopy{.size = indices.size_bytes()});
-
-        vk::BufferMemoryBarrier2 barrier2{
-            .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
-            .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eIndexInput |
-                            vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR |
-                            vk::PipelineStageFlagBits2::eFragmentShader,
-            .dstAccessMask = vk::AccessFlagBits2::eIndexRead | vk::AccessFlagBits2::eShaderRead,
-            .buffer = *indices_.raii(),
-            .offset = 0,
-            .size = vk::WholeSize,
-        };
-        command_buffer.pipelineBarrier2(vk::DependencyInfo{}.setBufferMemoryBarriers(barrier2));
-    };
-    if (batch) {
-        record(batch->commands);
-        batch->staging.push_back(std::move(staging_vertices));
-        batch->staging.push_back(std::move(staging_indices));
-    }
-    else {
-        one_time_submit(device, record);
-    }
-
+    upload_static(device, std::as_bytes(vertices), std::as_bytes(indices), batch);
     spdlog::debug("[GpuMesh] loaded {} vertices, {} indices", vertex_count_, index_count_);
 }
 

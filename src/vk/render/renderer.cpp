@@ -3,6 +3,7 @@
 #include "frame-scene.hpp"
 #include "lc1/vk/render/graphics-state.hpp"
 #include "lc1/vk/render/render-graph.hpp"
+#include "mesh-raster-state.hpp"
 
 #include "lc1/vk/core/device.hpp"
 #include "lc1/vk/resources/command-buffer.hpp"
@@ -72,7 +73,8 @@ Renderer::Renderer(Device const &device, std::vector<vk::Format> const &color_at
       main_state_{.vertex_input = VertexInput::Mesh,
                   .samples = hdr_sample_count(device, depth_format_, samples),
                   .depth_test = true},
-      shaders_{device, "shaders/shader.spv"}, tone_map_shaders_{device, "shaders/tone-map.spv"},
+      shaders_{device, "shaders/shader.spv", "vertMain", "fragMain", "flatVert"},
+      tone_map_shaders_{device, "shaders/tone-map.spv"},
       particle_shaders_{device, "shaders/particles.spv"},
       particle_state_{
           .samples = main_state_.samples, .depth_test = true, .depth_write = false, .blend = true},
@@ -495,7 +497,6 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
 
     command_buffer.beginRendering(rendering);
 
-    shaders_.bind_to_command_buffer(cmd);
     set_graphics_state(command_buffer, main_state_);
     // Render area, viewport and scissor use the same caller-provided extent.
     // Negative height flips Y for glm, whose clip-space Y points up where
@@ -511,6 +512,8 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
     });
     command_buffer.setScissorWithCount(vk::Rect2D{.offset = {.x = 0, .y = 0}, .extent = extent});
 
+    detail::MeshRasterState raster;
+    bool depth_bias = false;
     auto transforms = resources.skin_transforms ? resources.skin_transforms->device_address() : 0;
     for (std::size_t i = 0; i < scene.draws.size(); ++i) {
         auto const &item = scene.draws[i];
@@ -532,21 +535,20 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
             .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
             .skin_groups = item.skin_groups,
             .skin_transforms = item.skin_transforms ? address : 0,
+            .flat_faces = item.mesh->flat_faces() ? item.mesh->auxiliary_address() : 0,
         };
         cmd.push_data(std::span{&push_data, 1});
 
         // Roads are separate decal draws. Negative constant/slope bias wins the depth
         // test against the terrain at distance, where a centimetre of geometric lift is
         // below the available depth resolution.
-        command_buffer.setDepthBiasEnable(item.depth_bias ? vk::True : vk::False);
-        if (item.depth_bias)
-            command_buffer.setDepthBias(-1.25F, 0.0F, -1.75F);
-        else
-            command_buffer.setDepthBias(0.0F, 0.0F, 0.0F);
-        // A reflected model reverses winding; callers never need to flip cull mode.
-        command_buffer.setFrontFace(glm::determinant(glm::mat3{item.model_matrix}) < 0.0F
-                                        ? vk::FrontFace::eClockwise
-                                        : vk::FrontFace::eCounterClockwise);
+        if (item.depth_bias != depth_bias) {
+            depth_bias = item.depth_bias;
+            command_buffer.setDepthBiasEnable(depth_bias);
+            if (depth_bias)
+                command_buffer.setDepthBias(-1.25F, 0.0F, -1.75F);
+        }
+        raster.apply(cmd, shaders_, item);
         item.mesh->draw(command_buffer, item.view_index_count);
     }
 

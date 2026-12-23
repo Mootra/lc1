@@ -16,6 +16,7 @@ struct PushData {
     uint diffuse_gi_index;
     uint *skin_groups;
     float *skin_transforms;
+    float *flat_faces;
 };
 
 [[vk::push_constant]]
@@ -48,9 +49,16 @@ VSOutput vertMain(VSInput input, uint vertex : SV_VertexID)
     return mesh_vertex(input, frame_buffer.camera_index, frame_buffer.object_data_index);
 }
 
+[shader("vertex")]
+VSOutput flatVert(float3 position, uint vertex : SV_VertexID)
+{
+    return flat_vertex(position, vertex, frame_buffer.flat_faces,
+                       frame_buffer.camera_index, frame_buffer.object_data_index);
+}
+
 [shader("fragment")]
 [earlydepthstencil]
-float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
+float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex, bool front: SV_IsFrontFace) : SV_TARGET
 {
     ConstantBuffer<CameraData> camera = ResourceDescriptorHeap[frame_buffer.camera_index];
     ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[frame_buffer.lights_index];
@@ -72,6 +80,8 @@ float4 fragMain(VSOutput input, uint sample_index: SV_SampleIndex) : SV_TARGET
     float roughness = saturate(material.roughtness_factor * mr.g);
     float3 surface_normal =
         input.world_normal * rsqrt(max(dot(input.world_normal, input.world_normal), 1e-8));
+    if (!front)
+        surface_normal = -surface_normal;
     float3 normal = surface_normal;
     // Missing maps and zero scale use the unperturbed mesh normal, with no sample.
     if ((material.flags & 1u) != 0 && material.normal_scale > 0.0)

@@ -55,12 +55,17 @@ float4 ddgiTrace(float4 pixel : SV_Position) : SV_Target
                                        object.normal_transform[1].xyz * face.y +
                                        object.normal_transform[2].xyz * face.z);
     float distance = query.CommittedRayT();
-    if (dot(geometric_normal, direction) > 0.0)
+    bool reverse = dot(geometric_normal, direction) > 0.0;
+    if (reverse && geometry.index_stride != 0u)
         return float4(0, 0, 0, -distance); // Backface: classify interior probes, do not emit.
     float3 n = ddgi_vertex3(geometry, a, 3) * weights.x +
                ddgi_vertex3(geometry, b, 3) * weights.y + ddgi_vertex3(geometry, c, 3) * weights.z;
     float3 normal = normalize(object.normal_transform[0].xyz * n.x +
                              object.normal_transform[1].xyz * n.y + object.normal_transform[2].xyz * n.z);
+    if (reverse) {
+        geometric_normal = -geometric_normal;
+        normal = -normal;
+    }
     float3 vertex_color = ddgi_vertex3(geometry, a, 6) * weights.x +
                           ddgi_vertex3(geometry, b, 6) * weights.y +
                           ddgi_vertex3(geometry, c, 6) * weights.z;

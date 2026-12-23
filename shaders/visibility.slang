@@ -16,6 +16,7 @@ struct VisibilityPushData {
     uint64_t scene;
     uint surface_id;
     uint moving;
+    float *flat_faces;
 };
 [[vk::push_constant]] ConstantBuffer<VisibilityPushData> pass_data;
 
@@ -25,17 +26,25 @@ VSOutput vertMain(VSInput input)
     return mesh_vertex(input, pass_data.camera, pass_data.object);
 }
 
+[shader("vertex")]
+VSOutput flatVert(float3 position, uint vertex : SV_VertexID)
+{
+    return flat_vertex(position, vertex, pass_data.flat_faces, pass_data.camera, pass_data.object);
+}
+
 // Single-sampled raster pass: cache visibility at pixel frequency, 8 bits per light.
 // The MSAA material pass reuses these values instead of tracing per sample.
 [shader("fragment")]
 [earlydepthstencil]
-ShadowOutput visibilityMain(VSOutput input)
+ShadowOutput visibilityMain(VSOutput input, bool front: SV_IsFrontFace)
 {
     ConstantBuffer<LightsData> lights = ResourceDescriptorHeap[pass_data.lights];
     ConstantBuffer<TemporalShadowData> temporal = ResourceDescriptorHeap[pass_data.temporal];
     RaytracingAccelerationStructure shadow_scene = RaytracingAccelerationStructure(pass_data.scene);
     float3 normal =
         input.world_normal * rsqrt(max(dot(input.world_normal, input.world_normal), 1e-8));
+    if (!front)
+        normal = -normal;
     uint4 visibility = uint4(0xffffffffu);
     for (uint i = 0; i < min(lights.count, 10u); ++i) {
         // Read fields before passing the light by value: nested arrays read
@@ -68,11 +77,13 @@ ShadowOutput visibilityMain(VSOutput input)
 
 [shader("fragment")]
 [earlydepthstencil]
-ShadowOutput surfaceMain(VSOutput input)
+ShadowOutput surfaceMain(VSOutput input, bool front: SV_IsFrontFace)
 {
     ShadowOutput output;
     output.visibility = uint4(0xffffffffu);
     float3 normal = input.world_normal * rsqrt(max(dot(input.world_normal, input.world_normal), 1e-8));
+    if (!front)
+        normal = -normal;
     output.surface = float4(input.world_position, pack_normal(normal));
     return output;
 }
