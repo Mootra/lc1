@@ -1,0 +1,43 @@
+greeting:
+  text: 要打点什么？我这儿能炼生铁，也能打铁盔。
+  choices:
+    ask: 能帮我打一顶铁盔吗？
+    goodbye: 再见。
+    process: 帮我炼些生铁。
+    salvage: 我想拆解装备。
+offer:
+  text: 这是铁盔的配方。备齐材料和工钱，包里也得留点地方。
+  choices:
+    forge: 材料和工钱都在这儿，开工吧。
+    cancel: 暂时不用了。
+forged:
+  text: 铁盔打好了，已经放进你的背包了。
+  choices:
+    thanks: 多谢。
+process_offer:
+  text: 我一次能炼一批。
+  choices:
+    process_confirm: 就炼这一批。
+    cancel: 返回。
+processed:
+  text: 炼好了，铁已经放进你的背包了。
+  choices:
+    again: 再炼一批。
+    back: 返回。
+salvage_select:
+  text: 要拆几顶铁盔？
+  choices:
+    review: 就拆这些。
+    more: 增加一顶。
+    less: 减少一顶。
+    back: 返回。
+salvage_confirm:
+  text: 装备拆了就没法还原了。
+  choices:
+    confirm: 确认拆解。
+    cancel: 取消。
+salvaged:
+  text: 拆完了。你收到了 {salvage_reward} 枚莫那塔。
+  choices:
+    again: 继续拆解装备。
+    back: 返回。

@@ -1,6 +1,10 @@
 #include "lc1/game/session/game-simulation.hpp"
 #include "lc1/error.hpp"
+#include "lc1/game/debug/world-setup.hpp"
+#include "lc1/game/physics/world-collision.hpp"
 #include "lc1/game/resources/catalog.hpp"
+#include "support/check.hpp"
+#include "support/save-slot.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -13,48 +17,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace {
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
-
-class TestSaveSlot {
-  public:
-    TestSaveSlot()
-        : directory(std::filesystem::temp_directory_path() /
-                    std::format("lc1-simulation-test-{:p}", static_cast<void const *>(this)))
-    {
-        auto data = lc1::Save{"saves/01"}.data();
-        std::ranges::sort(data.characters, {}, &lc1::SerializedCharacter::keyid);
-        for (std::size_t index = 0; index < data.characters.size(); ++index) {
-            auto &character = data.characters[index];
-            character.x = static_cast<float>(index) * 10.0F;
-            character.y = 0;
-            character.z = 64;
-            character.body_yaw = 0;
-            character.look_yaw = 0;
-            character.look_pitch = 0;
-            character.patrol = false;
-            character.bag.clear();
-        }
-        for (auto &state : data.characters)
-            if (state.keyid == 100025) {
-                state.x = 0;
-                state.z = 62;
-            }
-        for (auto &character : data.characters)
-            if (character.keyid == data.session.players.front().character)
-                character.main_hand = 1001;
-        lc1::Save::write(directory, data);
-    }
-
-    ~TestSaveSlot() { std::filesystem::remove_all(directory); }
-
-    std::filesystem::path directory;
-};
-
+namespace tests {
 template <typename Predicate>
 std::shared_ptr<lc1::WorldSnapshot const> wait_for(lc1::GameSimulation const &simulation,
                                                    Predicate predicate)
@@ -71,7 +34,7 @@ std::shared_ptr<lc1::WorldSnapshot const> wait_for(lc1::GameSimulation const &si
 
 void presentation_interpolation()
 {
-    lc1::GameWorld world{lc1::Save{"saves/01"}, "dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{fixtures / "saves/01"}, dialog_catalog, fixtures};
     auto previous = lc1::capture_world(world);
     for (auto &character : previous.characters) {
         character.pose.world_transform.position = {0, 0, 0};
@@ -80,6 +43,8 @@ void presentation_interpolation()
         character.pose.relative_look_pitch = -10;
     }
     auto current = previous;
+    previous.world_hours = 23.75;
+    current.world_hours = 24.25;
     current.tick = 2;
     current.players.at(lc1::PlayerId{1}).input_sequence = 7;
     for (auto &character : current.characters) {
@@ -92,6 +57,8 @@ void presentation_interpolation()
     // Multiple render frames between the same ticks must keep advancing smoothly.
     for (float alpha : {0.0F, 0.25F, 0.5F, 0.75F, 1.0F}) {
         auto const rendered = lc1::interpolate_world(previous, current, alpha);
+        check(rendered.time_of_day() == std::fmod(23.75 + alpha * .5, 24.),
+              "interpolated clock crosses midnight");
         check(rendered.tick == 2 && rendered.players.at(lc1::PlayerId{1}).input_sequence == 7,
               "presentation preserves latest simulation acknowledgements");
         for (auto const &character : rendered.characters) {
@@ -111,6 +78,21 @@ void presentation_interpolation()
               current.player(lc1::PlayerId{1}).pose.position() == glm::vec3{10, 2, -4},
           "render interpolation does not change authoritative snapshots");
 
+    auto &previous_attacker = previous.characters.front();
+    auto &current_attacker = current.characters.front();
+    previous_attacker.attack_sequence = current_attacker.attack_sequence;
+    previous_attacker.attack_progress = .25F;
+    current_attacker.attack_progress = .75F;
+    previous_attacker.attack_phase = 0;
+    current_attacker.attack_phase = 1;
+    previous_attacker.timed_animation =
+        lc1::TimedCharacterAnimation{lc1::CharacterAnimation::Attack, .5F, 2.F};
+    current_attacker.timed_animation =
+        lc1::TimedCharacterAnimation{lc1::CharacterAnimation::Attack, 1.5F, 2.F};
+    auto const mid = lc1::interpolate_world(previous, current, .5F).characters.front();
+    check(mid.attack_phase == .5F && mid.attack_progress == .5F &&
+              mid.timed_animation->sample_time(3.F) == 1.5F,
+          "body, weapon and procedural blade share one interpolated swing");
     auto removed = current.characters.front();
     current.characters.erase(current.characters.begin());
     auto added = removed;
@@ -129,17 +111,54 @@ void presentation_interpolation()
               "surviving characters still interpolate after the roster shifts");
 }
 
+void showcase_collision()
+{
+    lc1::Save const save{fixtures / "saves/01"};
+    auto const platform = lc1::demo::showcase_blocks(save.continent()).front();
+    lc1::GameSimulation simulation{save, dialog_catalog, fixtures};
+    auto const &continent = simulation.continent();
+    auto const feet = continent.spawn() + (platform.min + platform.max) * 0.5F;
+    check(lc1::WorldCollision{continent}.can_stand(feet, 0.3F, 1.8F),
+          "the game world has no invisible showcase platform");
+    auto const exhibit = lc1::demo::make_continent(save.continent());
+    check(!lc1::WorldCollision{exhibit}.can_stand(feet, 0.3F, 1.8F),
+          "the standalone exhibit keeps platform collision");
+}
+
+void configured_gravity()
+{
+    TestSaveSlot slot{lc1::game::sword.keyid};
+    lc1::SimulationSettings settings;
+    settings.physics.gravity = 2.F;
+    lc1::GameWorld world{lc1::Save{slot.directory()}, dialog_catalog, fixtures, {}, settings};
+    auto &player = world.player(lc1::PlayerId{1});
+    auto const y = player.position().y;
+    player.request_jump();
+    world.update(.125F, {});
+    check(std::abs(player.position().y - y -
+                   (std::sqrt(4.F * player.jump_height()) * .125F - .015625F)) < .0001F,
+          "world applies configured gravity while retaining the saved jump height");
+}
+
 void fixed_rate_and_messages()
 {
-    TestSaveSlot slot;
-    lc1::Save save{slot.directory};
-    lc1::GameSimulation simulation{save, "dialogs/catalog.yaml"};
+    TestSaveSlot slot{lc1::game::sword.keyid};
+    lc1::Save save{slot.directory()};
+    lc1::SimulationSettings settings;
+    settings.world.tick_rate = 48;
+    settings.world.initial_hour = 23.5;
+    settings.world.seconds_per_hour = .25;
+    lc1::GameSimulation simulation{save, dialog_catalog, fixtures, settings};
     auto connection = simulation.connect(lc1::PlayerId{1});
     auto const initial = simulation.snapshot();
     auto const initial_position = initial->player(lc1::PlayerId{1}).pose.position();
     lc1::PlayerControls input;
     input.view.keyboard_enabled = true;
     input.movement = {0, 1};
+    simulation.set_time_rate(0.01F);
+    check(simulation.presentation_snapshot().time_rate == 0.01F,
+          "presentation follows rate changes between ticks");
+    simulation.set_time_rate(4.F);
     auto const started = connection.submit(input);
     // No render update or further input is needed for simulation progress.
     auto const moving =
@@ -147,14 +166,14 @@ void fixed_rate_and_messages()
     check(moving->players.at(lc1::PlayerId{1}).input_sequence == started.sequence &&
               moving->players.at(lc1::PlayerId{1}).input_tick == started.tick,
           "published state acknowledges the input sequence and its simulation tick");
-    lc1::GameWorld reference{save, "dialogs/catalog.yaml"};
+    lc1::GameWorld reference{save, dialog_catalog, fixtures};
     lc1::PlayerControls controls;
     lc1::PlayerCharacterController player_controller{controls};
     reference.player(lc1::PlayerId{1}).set_controller(&player_controller);
     for (std::uint64_t tick = 1; tick <= moving->tick; ++tick) {
         if (tick == started.tick)
             controls = input;
-        reference.update(lc1::GameSimulation::step_seconds, {});
+        reference.update(1.F / settings.world.tick_rate, {});
     }
     check(glm::distance(reference.player(lc1::PlayerId{1}).position(),
                         moving->player(lc1::PlayerId{1}).pose.position()) < 0.0001F,
@@ -162,6 +181,37 @@ void fixed_rate_and_messages()
     check(initial->player(lc1::PlayerId{1}).pose.position() == initial_position,
           "previously acquired snapshots remain immutable while the worker advances");
 
+    check(moving->time_of_day() == std::fmod(23.5 + moving->simulation_seconds / .25, 24.) &&
+              moving->time_rate == 4,
+          "the headless simulation owns the clock and publishes its rate");
+    check(moving->simulation_seconds ==
+              static_cast<double>(moving->tick) / settings.world.tick_rate,
+          "accelerated time and physics use the same completed ticks");
+    simulation.set_time_rate(1.F);
+    // A tick still being computed cannot have contributed to presentation yet.
+    auto before_publish = std::chrono::steady_clock::now();
+    auto const baseline = simulation.snapshot()->tick;
+    wait_for(simulation, [&](auto const &) {
+        auto const before_read = std::chrono::steady_clock::now();
+        auto const state = simulation.snapshot();
+        if (state->tick == baseline) {
+            before_publish = before_read;
+            return false;
+        }
+        auto const frame = simulation.presentation_snapshot();
+        std::chrono::duration<double> const elapsed =
+            std::chrono::steady_clock::now() - before_publish;
+        check(frame.simulation_seconds <=
+                  double(frame.tick - 1) / settings.world.tick_rate + elapsed.count() + 1e-6,
+              "interpolation starts when the completed tick becomes available");
+        return true;
+    });
+    // Exercise the clock-to-alpha conversion, not just interpolate_world with a supplied alpha.
+    wait_for(simulation, [&](auto const &) {
+        auto const frame = simulation.presentation_snapshot();
+        auto const ticks = frame.simulation_seconds * settings.world.tick_rate;
+        return ticks > frame.tick - 0.9 && ticks < frame.tick - 0.1;
+    });
     auto const stopped = connection.submit({});
     auto const released = wait_for(simulation, [&](auto const &state) {
         return state.players.at(lc1::PlayerId{1}).input_sequence >= stopped.sequence;
@@ -184,8 +234,8 @@ void fixed_rate_and_messages()
 
 void one_shot_inputs()
 {
-    TestSaveSlot slot;
-    lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+    TestSaveSlot slot{lc1::game::sword.keyid};
+    lc1::GameSimulation simulation{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
     auto connection = simulation.connect(lc1::PlayerId{1});
     lc1::PlayerControls input;
     input.view.keyboard_enabled = true;
@@ -236,11 +286,11 @@ void one_shot_inputs()
 
 void independent_players()
 {
-    TestSaveSlot slot;
-    auto data = lc1::Save{slot.directory}.data();
+    TestSaveSlot slot{lc1::game::sword.keyid};
+    auto data = lc1::Save{slot.directory()}.data();
     data.session.players = {{17, 1}, {29, 100024}};
-    lc1::Save::write(slot.directory, data);
-    lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+    lc1::Save::write(slot.directory(), data);
+    lc1::GameSimulation simulation{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
     auto first = simulation.connect(lc1::PlayerId{17});
     auto second = simulation.connect(lc1::PlayerId{29});
     bool rejected = false;
@@ -292,8 +342,8 @@ void independent_players()
 
 void control_transfer_requests_are_consumed_once()
 {
-    TestSaveSlot checkpoint;
-    lc1::GameSimulation simulation{lc1::Save{checkpoint.directory}, "dialogs/catalog.yaml"};
+    TestSaveSlot checkpoint{lc1::game::sword.keyid};
+    lc1::GameSimulation simulation{lc1::Save{checkpoint.directory()}, dialog_catalog, fixtures};
     auto connection = simulation.connect(lc1::PlayerId{1});
     auto const original = simulation.snapshot()->players.at(lc1::PlayerId{1}).character_id;
     auto const second = lc1::CharacterId{2};
@@ -331,8 +381,8 @@ void control_transfer_requests_are_consumed_once()
 void equipment_and_tool_messages()
 {
     using namespace lc1;
-    TestSaveSlot slot;
-    auto data = Save{slot.directory}.data();
+    TestSaveSlot slot{lc1::game::sword.keyid};
+    auto data = Save{slot.directory()}.data();
     auto const id = data.session.players.front().character;
     for (auto &character : data.characters)
         if (character.keyid == id) {
@@ -341,9 +391,10 @@ void equipment_and_tool_messages()
         }
     for (auto &state : data.characters)
         if (state.keyid == id)
-            state.bag = {{game::flashlight.keyid, 1}, {game::iron_helmet.keyid, 1}};
-    Save::write(slot.directory, data);
-    GameSimulation simulation{Save{slot.directory}, "dialogs/catalog.yaml"};
+            state.bag = {
+                {game::flashlight.keyid, 1}, {game::iron_helmet.keyid, 1}, {game::wood.keyid, 3}};
+    Save::write(slot.directory(), data);
+    GameSimulation simulation{Save{slot.directory()}, dialog_catalog, fixtures};
     auto connection = simulation.connect(PlayerId{1});
     auto const before = simulation.snapshot();
     connection.submit({}, EquipmentRequest{CharacterId{id}, game::iron_helmet.keyid, true});
@@ -372,6 +423,17 @@ void equipment_and_tool_messages()
         wait_for(simulation, [&](auto const &state) { return state.tick >= lit->tick + 2; });
     check(lit->player(PlayerId{1}).flashlight_on && later->player(PlayerId{1}).flashlight_on,
           "left-click tool use survives release and is consumed once");
+    connection.submit({}, {}, DropRequest{CharacterId{id}, {game::wood.keyid, 1}});
+    connection.submit({}, {}, DropRequest{CharacterId{id}, {game::wood.keyid, 1}});
+    auto const after_drop = connection.submit({});
+    auto const dropped = wait_for(simulation, [&](auto const &state) {
+        return state.players.at(PlayerId{1}).input_sequence >= after_drop.sequence &&
+               state.tick >= after_drop.tick + 2;
+    });
+    check(dropped->dropped_items.size() == 2 &&
+              dropped->player(PlayerId{1}).bag.quantity_of(game::wood.keyid) == 1,
+          "queued discards survive an empty input frame and each applies once");
+
     auto const save_data = simulation.save_data().get();
     auto const saved_player =
         std::ranges::find(save_data.characters, id, &SerializedCharacter::keyid);
@@ -379,11 +441,47 @@ void equipment_and_tool_messages()
           "worker save includes flashlight switch state");
 }
 
+void prepared_attack_input()
+{
+    TestSaveSlot slot{lc1::game::sword.keyid};
+    lc1::GameSimulation simulation{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
+    auto connection = simulation.connect(lc1::PlayerId{1});
+    lc1::PlayerControls input;
+    input.view.mouse_enabled = true;
+    input.view.look_delta = {-20, 0};
+    input.swing_weapon = true;
+    input.hold_attack = true;
+    auto const pressed = connection.submit(input);
+    auto const prepared = wait_for(simulation, [&](auto const &state) {
+        return state.players.at(lc1::PlayerId{1}).input_sequence >= pressed.sequence &&
+               state.tick >= pressed.tick + 20;
+    });
+    auto const &actor = prepared->player(lc1::PlayerId{1});
+    check(actor.preparing_attack && actor.attack_direction == lc1::AttackDirection::Left &&
+              actor.attack_phase == 0,
+          "simulation holds the selected attack at the end of windup across ticks");
+    input.view.look_delta = {};
+    input.swing_weapon = false;
+    input.hold_attack = false;
+    input.release_attack = true;
+    connection.submit(input);
+    input.release_attack = false;
+    auto const released = connection.submit(input);
+    auto const completed = wait_for(simulation, [&](auto const &state) {
+        return state.players.at(lc1::PlayerId{1}).input_sequence >= released.sequence &&
+               state.tick >= released.tick + 65;
+    });
+    auto const &after = completed->player(lc1::PlayerId{1});
+    check(!after.preparing_attack && after.attack_progress == 1 &&
+              after.attack_sequence == actor.attack_sequence,
+          "release survives subsequent frames and completes the prepared attack once");
+}
+
 void failure_and_shutdown()
 {
-    TestSaveSlot slot;
+    TestSaveSlot slot{lc1::game::sword.keyid};
     {
-        lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+        lc1::GameSimulation simulation{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
         auto connection = simulation.connect(lc1::PlayerId{1});
         lc1::PlayerControls invalid;
         invalid.view.keyboard_enabled = true;
@@ -411,25 +509,7 @@ void failure_and_shutdown()
     }
     // Exercise cancellation both while sleeping and immediately after construction.
     for (int i = 0; i < 5; ++i) {
-        lc1::GameSimulation simulation{lc1::Save{slot.directory}, "dialogs/catalog.yaml"};
+        lc1::GameSimulation simulation{lc1::Save{slot.directory()}, dialog_catalog, fixtures};
     }
 }
-} // namespace
-
-int main()
-{
-    try {
-        presentation_interpolation();
-        control_transfer_requests_are_consumed_once();
-        fixed_rate_and_messages();
-        one_shot_inputs();
-        independent_players();
-        equipment_and_tool_messages();
-        failure_and_shutdown();
-        std::cout << "game simulation tests passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

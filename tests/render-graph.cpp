@@ -1,4 +1,5 @@
 #include "lc1/vk/render/render-graph.hpp"
+#include "support/check.hpp"
 
 #include "lc1/vk/resources/command-buffer.hpp"
 #include "lc1/vk/resources/gpu-image.hpp"
@@ -11,13 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 void execute(lc1::RenderGraph const &graph)
 {
@@ -323,25 +318,4 @@ void compilation_lifetime_and_recovery()
     check(recordings == 5, "a failed compile must discard a previously successful schedule");
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        empty_graph_and_command_reference();
-        dependency_order();
-        unread_attachments();
-        imported_resource_versions();
-        in_place_versions();
-        invalid_in_place_versions();
-        invalid_resource_dependencies();
-        invalid_pass_definitions();
-        compilation_lifetime_and_recovery();
-        std::cout << "Render graph ordering, imports, validation and compilation lifetime passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-    return EXIT_SUCCESS;
-}
+} // namespace tests

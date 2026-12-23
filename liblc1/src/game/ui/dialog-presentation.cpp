@@ -1,0 +1,258 @@
+#include "lc1/game/ui/dialog-presentation.hpp"
+#include "lc1/error.hpp"
+#include "lc1/game/dialog/dialog.hpp"
+#include "lc1/game/resources/catalog.hpp"
+#include "lc1/game/world/world-snapshot.hpp"
+#include "lc1/text/utf8.hpp"
+#include <algorithm>
+#include <format>
+#include <fstream>
+#include <rfl/yaml.hpp>
+
+namespace lc1 {
+namespace {
+template <class T> T read(std::filesystem::path const &path)
+{
+    std::ifstream stream{path};
+    if (!stream)
+        throw Error("cannot open {}", path.string());
+    auto data = rfl::yaml::read<T, rfl::NoOptionals, rfl::NoExtraFields>(stream);
+    if (!data)
+        throw Error("invalid {}: {}", path.string(), data.error().what());
+    return std::move(*data);
+}
+
+// Compile named fields to positional fields once. Values are never parsed as templates.
+void prepare(std::string &value, std::initializer_list<std::string_view> fields,
+             std::u32string &glyphs, std::filesystem::path const &path)
+{
+    if (value.empty())
+        throw Error("empty dialog text in {}", path.string());
+    glyphs.append(text::decode_utf8(value));
+    std::string_view rest = value;
+    std::string result;
+    while (!rest.empty()) {
+        auto const pos = rest.find_first_of("{}");
+        result += rest.substr(0, pos);
+        if (pos == rest.npos)
+            break;
+        rest.remove_prefix(pos);
+        auto const end = rest.find('}');
+        auto const field = std::ranges::find(fields, rest.substr(1, end - 1));
+        if (rest.front() != '{' || end == rest.npos || field == fields.end())
+            throw Error("invalid placeholder in {}: {}", path.string(), value);
+        result += std::format("{{{}}}", field - fields.begin());
+        rest.remove_prefix(end + 1);
+    }
+    value = std::move(result);
+}
+
+struct Resident {
+    std::uint32_t id;
+    std::string original, role;
+};
+
+struct ResidentCatalog {
+    std::vector<Resident> residents;
+};
+
+struct WorldNamesFile {
+    std::map<std::string, std::string> signs;
+    std::string resident;
+    std::map<std::string, std::string> roles, names;
+};
+} // namespace
+
+WorldNames::WorldNames(std::filesystem::path const &locale)
+{
+    auto const path = locale / "world.yaml";
+    auto data = read<WorldNamesFile>(path);
+    prepare(data.resident, {"role", "name"}, codepoints_, path);
+    signs_ = std::move(data.signs);
+    for (auto const &[id, text] : signs_) {
+        if (text.empty())
+            throw Error("empty sign {} in {}", id, path.string());
+        codepoints_ += text::decode_utf8(text);
+    }
+    auto const catalog = read<ResidentCatalog>(locale.parent_path() / "residents.yaml");
+    for (auto const &npc : catalog.residents) {
+        std::string display;
+        if (!npc.role.empty()) {
+            auto role = data.roles.find(npc.role);
+            if (role == data.roles.end() || role->second.empty())
+                throw Error("missing role {} in {}", npc.role, path.string());
+            display = role->second;
+        }
+        auto name = data.names.find(std::to_string(npc.id));
+        if (name != data.names.end()) {
+            display = display.empty() ? name->second
+                                      : std::vformat(data.resident,
+                                                     std::make_format_args(display, name->second));
+        }
+        if (display.empty() ||
+            !residents_.emplace(CharacterId{npc.id}, Entry{npc.original, display}).second)
+            throw Error("invalid resident {} in {}", npc.id, path.string());
+        codepoints_ += text::decode_utf8(display);
+    }
+}
+
+std::string const &WorldNames::character(CharacterId id, std::string const &original) const
+{
+    auto it = residents_.find(id);
+    // An edited save name takes precedence over the authored translation.
+    return it != residents_.end() && it->second.original == original ? it->second.display
+                                                                     : original;
+}
+
+std::string const &WorldNames::character(CharacterSnapshot const &person) const
+{
+    return character(CharacterId{person.keyid}, person.name);
+}
+
+std::string const &WorldNames::sign(std::string const &id) const
+{
+    auto it = signs_.find(id);
+    if (it == signs_.end())
+        throw Error("unknown landmark label {}", id);
+    return it->second;
+}
+
+std::string DialogPresentation::expand(std::string const &pattern, DialogLine const &line) const
+{
+    return std::vformat(pattern,
+                        std::make_format_args(names_.character(line.talker_id, line.talker_name),
+                                              names_.character(line.target_id, line.target_name),
+                                              line.salvage_reward));
+}
+
+DialogPresentation::DialogPresentation(DialogCatalog const &catalog,
+                                       std::filesystem::path const &locale)
+    : names_(locale), codepoints_(names_.codepoints())
+{
+    auto const label_path = locale / "dialog.yaml";
+    labels_ = read<Labels>(label_path);
+    auto &t = labels_;
+    for (auto *label : {&t.end_conversation, &t.mercenary, &t.volunteer, &t.poor, &t.empty,
+                        &t.no_room, &t.changed, &t.required, &t.receive, &t.full})
+        prepare(*label, {}, codepoints_, label_path);
+    prepare(t.talk, {"target_name"}, codepoints_, label_path);
+    prepare(t.wages, {"weekly", "arrears"}, codepoints_, label_path);
+    prepare(t.offer, {"role", "level", "bonus", "weekly"}, codepoints_, label_path);
+    prepare(t.attack, {"item", "attack"}, codepoints_, label_path);
+    prepare(t.renown, {"required", "current"}, codepoints_, label_path);
+    prepare(t.salvage, {"item", "selected", "held", "price", "reward"}, codepoints_, label_path);
+    prepare(t.input, {"item", "held", "quantity"}, codepoints_, label_path);
+    prepare(t.output, {"item", "quantity"}, codepoints_, label_path);
+    prepare(t.missing, {"item", "quantity"}, codepoints_, label_path);
+    auto const items = read<std::map<std::string, std::string>>(locale / "items.yaml");
+    for (auto const *item : game::resources) {
+        auto const it = items.find(std::to_string(item->keyid));
+        if (it == items.end() || it->second.empty())
+            throw Error("missing item {} in {}", item->keyid, locale.string());
+        items_.emplace(item->keyid, it->second);
+        codepoints_.append(text::decode_utf8(it->second));
+    }
+    for (auto const &[id, script] : catalog.scripts()) {
+        if (std::filesystem::path{id}.has_parent_path() || id.contains('\\'))
+            throw Error("invalid dialog filename {}", id);
+        auto const path = locale / "dialogs" / (id + ".yaml");
+        auto data = read<Script>(path);
+        for (auto const &node : script.nodes) {
+            auto it = data.find(node.id);
+            if (it == data.end())
+                throw Error("missing node {} in {}", node.id, path.string());
+            auto &entry = it->second;
+            auto const fields = {std::string_view{"talker_name"}, std::string_view{"target_name"},
+                                 std::string_view{"salvage_reward"}};
+            prepare(entry.text, fields, codepoints_, path);
+            for (auto const &choice : node.choices) {
+                auto answer = entry.choices.find(choice.id);
+                if (answer == entry.choices.end())
+                    throw Error("missing choice {}.{} in {}", node.id, choice.id, path.string());
+                prepare(answer->second, fields, codepoints_, path);
+            }
+        }
+        scripts_.emplace(id, std::move(data));
+    }
+}
+
+std::string DialogPresentation::talk(std::string_view target) const
+{
+    return std::vformat(labels_.talk, std::make_format_args(target));
+}
+
+std::string DialogPresentation::response(DialogLine const &line, std::string const &choice) const
+{
+    return expand(scripts_.at(line.dialog_id).at(line.node_id).choices.at(choice), line);
+}
+
+std::string DialogPresentation::speech(DialogLine const &line) const
+{
+    if (!line.choice_id.empty())
+        return response(line, line.choice_id);
+    auto result = expand(scripts_.at(line.dialog_id).at(line.node_id).text, line);
+    auto const &t = labels_;
+    auto append = [&](std::string_view pattern, auto const &...values) {
+        result += '\n';
+        result += std::vformat(pattern, std::make_format_args(values...));
+    };
+    for (auto const &detail : line.details) {
+        std::visit(
+            [&](auto const &d) {
+                using T = std::remove_cvref_t<decltype(d)>;
+                if constexpr (std::same_as<T, DialogWages>)
+                    append(t.wages, d.weekly, d.arrears);
+                else if constexpr (std::same_as<T, DialogRecruitment>) {
+                    auto const &terms = d.terms;
+                    append(t.offer,
+                           terms.type == ServiceType::Mercenary ? t.mercenary : t.volunteer,
+                           d.level, terms.signing_bonus, terms.weekly_wage);
+                    if (d.weapon)
+                        append(t.attack, items_.at(d.weapon->item), d.weapon->attack);
+                    if (d.renown < terms.minimum_renown)
+                        append(t.renown, terms.minimum_renown, d.renown);
+                    else if (!d.affordable)
+                        append(t.poor);
+                }
+                else if constexpr (std::same_as<T, DialogSalvage>) {
+                    if (!d.held)
+                        append(t.empty);
+                    else {
+                        append(t.salvage, items_.at(d.item), d.selected, d.held, d.price, d.reward);
+                        if (d.capacity_exceeded)
+                            append(t.no_room);
+                    }
+                    if (d.quantity_changed)
+                        append(t.changed);
+                }
+                else if constexpr (std::same_as<T, DialogCraft>) {
+                    append(t.required);
+                    bool missing = false;
+                    for (auto const &input : d.inputs) {
+                        result += std::vformat(t.input,
+                                               std::make_format_args(items_.at(input.item),
+                                                                     input.held, input.quantity)) +
+                                  "; ";
+                        missing |= input.held < input.quantity;
+                    }
+                    append(t.receive);
+                    for (auto const &output : d.outputs)
+                        result +=
+                            std::vformat(t.output, std::make_format_args(items_.at(output.item),
+                                                                         output.quantity)) +
+                            "; ";
+                    if (!d.can_craft) {
+                        for (auto const &input : d.inputs)
+                            if (input.held < input.quantity)
+                                append(t.missing, items_.at(input.item),
+                                       input.quantity - input.held);
+                        if (!missing)
+                            append(t.full);
+                    }
+                }
+            },
+            detail);
+    }
+    return result;
+}
+} // namespace lc1

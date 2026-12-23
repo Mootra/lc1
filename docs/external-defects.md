@@ -85,3 +85,12 @@ GPU 驱动与工具链的缺陷，以及为它们保留的写法。每条包含�
   [上游 #794](https://github.com/getml/reflect-cpp/pull/794) 的 `view_t.hpp` 修复。
   CMake 让 MSVC 19.5 及更新版本优先使用这份头文件，继续链接 Conan 提供的库。
 - 撤销条件：Conan 依赖升级到包含上游修复的版本后，删除补丁及对应构建逻辑，重跑 MSVC 19.5 的构建和 CPU 测试。
+
+## 5. reflect-cpp 0.25.0 写入 YAML 时丢失浮点精度
+
+[Writer.hpp](https://github.com/getml/reflect-cpp/blob/v0.25.0/include/rfl/yaml/Writer.hpp) 用 `std::to_string` 输出浮点数。
+在本项目的 C++23 环境中，它会将 `std::nextafter(2.7F, 3.F)` 写成 `2.700000`。
+巡逻角色站在相同高度的台阶上，读档时脚底低了一个 ULP，碰撞检查拒绝装配角色。
+
+`SaveWriter` 沿用 YAML 的对象和数组结构，仅用 `std::format` 写入浮点值。升级依赖后，可改回
+`rfl::yaml::write`，运行 `save_data.save_round_trip` 确认精确读回，再移除该适配。

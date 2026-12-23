@@ -37,13 +37,20 @@ float sample_cloud_density(float3 world_position, CloudData data, Texture3D<floa
         return 0.0;
 
     float3 mass_position = sample_position * data.wind_frequency.w * float3(1.0, 2.0, 1.0);
-    float mass = shape_noise.SampleLevel(shape_filter, mass_position, 0.0).r;
+    // A broad, oblique weather field groups billows into banks. Its period
+    // differs from the shape tile, so distant rows do not repeat in lockstep.
+    float2 q = mass_position.xz;
+    float2 weather_uv = float2(dot(q, float2(0.21, 0.13)), dot(q, float2(-0.17, 0.32)));
+    float weather = shape_noise.SampleLevel(shape_filter, float3(weather_uv, 0.37), 0).r - 0.5;
+    mass_position.xz = float2(0.68 * q.x + 0.26 * q.y, q.y - 0.18 * q.x)
+                     + weather * float2(0.32, -0.21);
+    float mass = shape_noise.SampleLevel(shape_filter, mass_position, 0.0).r + weather * 0.88;
     // Independently seeded Worley octaves supply rounded billows and smaller torn
     // edges. The mass field only decides where a cloud forms, never its fine texture.
     float3 detail_position = mass_position * data.detail.x + float3(0.31, 0.17, 0.73);
     // Low-frequency deformation prevents the independent cells reading as a
     // regular field of equal-sized puffs.
-    detail_position += (mass - 0.5) * float3(1.3, -0.9, 1.1);
+    detail_position += (mass - 0.5) * float3(0.7, -0.5, 0.6);
     float2 detail_fields = detail_noise.SampleLevel(shape_filter, detail_position, 0.0);
     float footprint = sample_length * data.wind_frequency.w * data.detail.x * 2.0;
     // Attenuate detail that this integration stratum cannot resolve. Without it,
@@ -52,13 +59,16 @@ float sample_cloud_density(float3 world_position, CloudData data, Texture3D<floa
     float detail_weight = 1.0 - smoothstep(0.25, 1.0, footprint * 8.0);
     float billow = lerp(0.5, smoothstep(0.2, 0.8, detail_fields.r), billow_weight);
     float detail = lerp(0.5, detail_fields.g, detail_weight);
-    mass = saturate(mass + (billow - 0.5) * 0.2);
+    mass = saturate(mass + (billow - 0.5) * 0.095 + (detail - 0.5) * 0.12);
 
     // Coverage remaps the mass field: with a low threshold more of it becomes cloud, so
     // coverage grows and the fraction below the threshold shrinks. A mild curve softens
     // the threshold instead of stamping out hard-edged blobs.
     float coverage = max(data.layer.z, 1e-3);
-    float shaped_mass = mass * height_profile(relative_height);
+    // Thin strands join the cores within a bank. Keep their vertical envelope
+    // below the tops so individual turrets still catch light.
+    float apron = smoothstep(-0.04, 0.14, weather) * (1 - smoothstep(0.36, 0.7, relative_height));
+    float shaped_mass = saturate(mass + 0.085 * apron) * height_profile(relative_height);
     float remapped = saturate((shaped_mass - (1.0 - coverage)) / coverage);
     // Subtract and remap rather than attenuating density: thin edges can now
     // disappear altogether while dense interiors retain their body.
@@ -66,7 +76,7 @@ float sample_cloud_density(float3 world_position, CloudData data, Texture3D<floa
     remapped = saturate((remapped - erosion) / (1.0 - erosion));
     // Reach a dense core before the noise reaches its rare maximum; otherwise
     // almost every surviving mass stays a translucent, blurred wisp.
-    float bodies = smoothstep(0.0, 0.45, remapped);
+    float bodies = smoothstep(0.0, 0.68, remapped);
     return bodies * data.layer.w;
 }
 
@@ -131,16 +141,13 @@ float3 scattered_sunlight(float optical_depth, float cosine, CloudData data)
 }
 
 // Entry and exit distances of the ray through the layer's two height planes.
-// Returns false when the ray never enters the layer, including the near-horizontal
-// case where the divisor degenerates: a ray parallel to the layer either lies inside
-// it, which this milestone does not observe from, or never meets it.
 bool intersect_layer(float3 origin, float3 direction, float bottom, float top, float max_distance,
                      out float enter, out float leave)
 {
     enter = 0.0;
-    leave = 0.0;
+    leave = max_distance;
     if (abs(direction.y) < 1e-6)
-        return false;
+        return origin.y > bottom && origin.y < top;
 
     float to_bottom = (bottom - origin.y) / direction.y;
     float to_top = (top - origin.y) / direction.y;
@@ -181,12 +188,11 @@ float4 fragMain(float4 position : SV_Position) : SV_Target
         depth = min(depth, scene_depth.Load(pixel, int(i)));
 
     float3 camera_position = data.camera_position_time.xyz;
-    float3 ray_direction =
-        normalize(clip_to_world(ndc, 1.0, data) - camera_position);
+    float3 ray_direction = world_ray(ndc, data);
     // An untouched depth buffer holds the cleared far value: there is no geometry, so
     // the layer is bounded by the trace distance instead of by a far plane.
     float scene_distance =
-        depth >= 1.0 ? data.march.x : length(clip_to_world(ndc, depth, data) - camera_position);
+        depth >= 1.0 ? data.march.x : length(camera_offset(ndc, depth, data));
 
 
     float enter, leave;
@@ -199,7 +205,13 @@ float4 fragMain(float4 position : SV_Position) : SV_Target
 
     uint debug = data.steps.z;
     uint view_steps = max(data.steps.x, 1u);
-    float step_length = (leave - enter) / float(view_steps);
+    // Concentrate samples near the eye on long in-cloud rays. Fade back to
+    // uniform spacing as the camera retreats from the layer or sees a short segment.
+    float span = leave - enter;
+    float thickness = data.layer.y - data.layer.x;
+    float bias = (1.0 - smoothstep(0.0, thickness, enter)) *
+                 smoothstep(0.0, thickness, span);
+    float start = enter;
     float cosine = dot(ray_direction, data.sun_direction_anisotropy.xyz);
     // A fixed screen-space offset decorrelates the strata between neighbouring
     // rays. Identical midpoints expose the 48 integration slices as contour bands
@@ -213,7 +225,11 @@ float4 fragMain(float4 position : SV_Position) : SV_Target
     float peak_sun = 0.0;
     for (uint i = 0; i < view_steps; ++i) {
         marched = i + 1;
-        float distance = enter + (float(i) + sample_offset) * step_length;
+        float u = float(i + 1) / float(view_steps);
+        float end = enter + span * lerp(u, u * u * u, bias);
+        float step_length = end - start;
+        float distance = start + lerp(0.5, sample_offset, smoothstep(2.0, 12.0, step_length)) * step_length;
+        start = end;
         float3 sample = camera_position + ray_direction * distance;
         // Fade towards the far cut instead of clipping the layer at a plane. The fade
         // starts at half the trace distance so the horizon dissolves into haze rather

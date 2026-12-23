@@ -1,0 +1,3 @@
+# C++ conventions
+
+Follows cppcoreguidelines.

@@ -1,0 +1,331 @@
+#include "character-input.hpp"
+#include "character-lookup.hpp"
+#include "character/fixture.hpp"
+#include "lc1/game/actions.hpp"
+#include "lc1/game/character/ai-character-controller.hpp"
+#include "lc1/game/character/idle-ai-character-controller.hpp"
+#include "lc1/game/character/patrol-ai-character-controller.hpp"
+#include "lc1/game/character/scripted-ai-character-controller.hpp"
+#include "lc1/game/debug/demo-ai-character-controller.hpp"
+#include "lc1/game/dialog/dialog.hpp"
+#include "lc1/game/party/party.hpp"
+#include "lc1/game/player/player-character-controller.hpp"
+#include "support/fixtures.hpp"
+#include <algorithm>
+#include <array>
+#include <limits>
+#include <utility>
+
+namespace tests {
+void player_controllers()
+{
+    auto const world = make_world();
+    lc1::Character character{world, {.position = world.spawn()}, {}};
+    float const distance = character.walk_speed() * 0.1F;
+    auto apply = [&](lc1::CharacterIntent const &intent) {
+        apply_character_intent(character, 0.1F, world, intent);
+    };
+    apply(lc1::PlayerCharacterController::first_person(character, {0, 1}, {1800, -1200}));
+    check(near(character.position(), world.spawn() + glm::vec3{distance, 0, 0}),
+          "first-person movement follows mouse yaw but stays horizontal at high pitch");
+    check(near(character.body_heading(), {1, 0, 0}) && near(character.look_pitch(), 60),
+          "mouse right turns right and mouse up looks up");
+    auto const facing = character.body_heading();
+    apply(lc1::PlayerCharacterController::first_person(character, {0, -1}, {}));
+    check(near(character.position(), world.spawn()) && near(character.body_heading(), facing),
+          "walking backward does not turn the character around");
+    apply(lc1::PlayerCharacterController::first_person(character, {1, 0}, {}));
+    check(near(character.position(), world.spawn() + glm::vec3{0, 0, distance}),
+          "first-person strafe uses the horizontal right vector");
+    auto const before = character.position();
+    apply(lc1::PlayerCharacterController::third_person({0, 1}, {0, -2, -4}));
+    check(near(character.position(), before + glm::vec3{0, 0, -distance}) &&
+              near(character.body_yaw(), -36.0F),
+          "third-person movement turns gradually while moving in the camera basis");
+    check(near(character.look_pitch(), 0), "third-person movement restores a level look target");
+    for (int i = 0; i < 3; ++i)
+        apply(lc1::PlayerCharacterController::third_person({0, 1}, {0, 0, -1}));
+    check(near(character.body_yaw(), 0), "turn reaches its target without overshoot");
+    character.set_body_yaw(179);
+    apply(lc1::PlayerCharacterController::third_person({0, 1}, {0.017452F, 0, 0.999848F}));
+    check(near(character.body_yaw(), -179), "turn crosses the yaw seam by the short arc");
+    character.set_body_yaw(0);
+    apply({.body_direction = glm::vec3{1, 0, 0}});
+    check(near(character.body_yaw(), -54), "AI facing requests use the same gradual turn");
+    apply_character_intent(character, 0, world, {.body_direction = glm::vec3{-1, 0, 0}});
+    check(near(character.body_yaw(), -54), "zero elapsed time does not turn the body");
+    auto const stopped = character.position();
+    apply(lc1::PlayerCharacterController::first_person(character, {}, {}));
+    apply(lc1::PlayerCharacterController::third_person({}, {0, 0, -1}));
+    check(near(character.position(), stopped),
+          "neutral input from the UI/focus gate does not move");
+}
+
+void bound_player_controller()
+{
+    auto const world = make_world();
+    lc1::InputState devices;
+    lc1::GameInputRouter input{lc1::default_game_bindings(), lc1::GameInputContext::Gameplay};
+    lc1::PlayerCharacterInput frame{.keyboard_enabled = true};
+    lc1::Character player{world, {.position = world.spawn()}, {}};
+    auto controls = lc1::PlayerCharacterController::read_input(input, frame);
+    lc1::PlayerCharacterController player_controller{controls};
+    player.set_controller(&player_controller);
+    auto *const controller = player.controller();
+
+    devices.on_key(lc1::Key::W, true);
+    input.update(devices);
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(near(player.position(), world.spawn() + glm::vec3{0, 0, -player.run_speed() * 0.1F}),
+          "the installed player controller reads bound actions through Character update");
+
+    auto const after_run = player.position();
+    devices.on_key(lc1::Key::LeftAlt, true);
+    input.update(devices);
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(near(player.position(), after_run + glm::vec3{0, 0, -player.walk_speed() * 0.1F}) &&
+              !player.running(),
+          "Alt walks while moving");
+
+    auto const after_walk = player.position();
+    devices.on_key(lc1::Key::LeftShift, true);
+    input.update(devices);
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(near(player.position(), after_walk + glm::vec3{0, 0, -player.sprint_speed() * 0.1F}) &&
+              near(player.horizontal_speed(), player.sprint_speed()) &&
+              player.sprint_speed() > player.run_speed() &&
+              player.run_speed() > player.walk_speed(),
+          "Shift takes precedence over Alt and sprints faster than the default run");
+    devices.on_key(lc1::Key::LeftShift, false);
+    devices.on_key(lc1::Key::LeftAlt, false);
+    input.update(devices);
+    auto const stopped = player.position();
+    frame.keyboard_enabled = false;
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(near(player.position(), stopped), "the bound input gate is read on each update");
+
+    frame.keyboard_enabled = true;
+    frame.view_heading = {1, 0, 0};
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(player.controller() == controller &&
+              near(player.position(), stopped + glm::vec3{player.run_speed() * 0.1F, 0, 0}),
+          "one binding follows later input frames and camera bases without replacing controllers");
+
+    devices.begin_frame();
+    devices.on_key(lc1::Key::W, false);
+    input.update(devices);
+    auto const before_release = player.position();
+    controls = lc1::PlayerCharacterController::read_input(input, frame);
+    player.update(0.1F, world);
+    check(near(player.position(), before_release), "bound action releases stop movement");
+
+    controls.movement = {0, -1};
+    player.set_controller(nullptr);
+    player.update(0.1F, world);
+    check(!player.controller() && near(player.position(), before_release),
+          "detaching a borrowed controller leaves the character without movement input");
+    player.set_controller(&player_controller);
+    player.update(0.1F, world);
+    check(player.controller() == controller && !near(player.position(), before_release),
+          "the caller-owned controller remains usable after detaching and rebinding");
+}
+
+void intent_rules()
+{
+    auto const world = make_world();
+    auto make_character = [&] { return lc1::Character{world, {.position = world.spawn()}, {}}; };
+
+    // Character, not the controller, chooses the speed that belongs to a sprint request.
+    auto sprinter = make_character();
+    apply_character_intent(sprinter, 0.1F, world, {.move = {0, -1}, .gait = lc1::Gait::Sprint});
+    check(
+        near(sprinter.position(), world.spawn() + glm::vec3{0, 0, -sprinter.sprint_speed() * 0.1F}),
+        "sprint intent uses the character's sprint speed");
+
+    // The same jump request is accepted only by the grounded state rule in Character.
+    auto jumper = make_character();
+    auto control = make_character();
+    apply_character_intent(jumper, 0.01F, world, {.jump = true});
+    apply_character_intent(control, 0.01F, world, {.jump = true});
+    check(!jumper.on_ground(), "grounded character accepts a jump intent");
+    apply_character_intent(jumper, 0.01F, world, {.jump = true});
+    apply_character_intent(control, 0.01F, world, {});
+    check(near(jumper.position(), control.position()) && !jumper.on_ground(),
+          "airborne character rejects a second jump intent");
+
+    // Ambient dialog requests are a character rule, so players and AI share it.
+    auto idle = make_character();
+    check(idle.accepts_ambient_requests(), "grounded idle character accepts ambient requests");
+    apply_character_intent(idle, 0, world, {.move = {0, 1}});
+    check(!idle.accepts_ambient_requests(), "moving character defers ambient requests");
+    apply_character_intent(idle, 0, world, {.gait = lc1::Gait::Sprint});
+    check(!idle.accepts_ambient_requests(), "sprinting character defers ambient requests");
+    apply_character_intent(idle, 0, world, {.jump = true});
+    check(!idle.accepts_ambient_requests(), "jumping character defers ambient requests");
+    apply_character_intent(idle, 0.01F, world, {.jump = true});
+    apply_character_intent(idle, 0, world, {});
+    check(!idle.accepts_ambient_requests(), "airborne character defers ambient requests");
+
+    auto intact = make_character();
+    auto const before = intact.position();
+    rejects(
+        [&] {
+            apply_character_intent(intact, 0.1F, world,
+                                   {.move = {std::numeric_limits<float>::quiet_NaN(), 0}});
+        },
+        "nonfinite intent is rejected");
+    check(intact.position() == before, "invalid intent is rejected before mutating the character");
+}
+
+void controller_intent_boundary()
+{
+    lc1::DialogSystem dialogs{dialog_catalog};
+    auto const world = make_world();
+    lc1::Character npc{world, {.position = world.spawn()}, {}};
+    lc1::Character player{world, {.position = world.spawn()}, {}};
+    lc1::DemoAiCharacterController controller{
+        dialogs, character_lookup({&player}), std::array{&player},
+        std::vector<lc1::Waypoint>{{.position = world.spawn()},
+                                   {.position = world.spawn() + glm::vec3{4, 0, 0}}},
+        0.5F};
+    player.move(world, {1, 0, 0});
+    auto const before = npc.position();
+    controller.possess(npc);
+    auto intent = controller.decide(0.1F);
+    check(npc.position() == before, "an AI decision does not mutate the character");
+    check(intent.swing_weapon, "the patrol can request a swing near its supplied player");
+    check(intent.move != glm::vec2{} && intent.face_movement,
+          "the patrol asks Character to move and turn toward its target");
+    intent.swing_weapon = false;
+    apply_character_intent(npc, 0.1F, world, intent);
+    check(npc.position().x > before.x, "Character applies the AI's movement intent");
+}
+
+void patrol_round_trip()
+{
+    auto const world = make_world();
+    lc1::DialogSystem dialogs{dialog_catalog};
+    auto const home = world.spawn();
+    auto const turn = home + glm::vec3{0, 0, -8};
+    lc1::Character npc{world, {.position = home}, {.keyid = 101}};
+    constexpr float arrival = 0.5F;
+    lc1::PatrolAiCharacterController patrol{
+        dialogs,
+        character_lookup({&npc}),
+        {{.position = home, .wait_seconds = 1}, {.position = turn, .wait_seconds = 1}},
+        arrival};
+    npc.set_controller(&patrol);
+    bool visited = false;
+    for (int tick = 0; tick < 60 * 20; ++tick) {
+        npc.update(1.0F / 60, world);
+        visited |= glm::distance(npc.position(), turn) <= arrival;
+        if (visited && glm::distance(npc.position(), home) <= arrival)
+            break;
+    }
+    npc.set_controller(nullptr);
+    check(visited, "patrol reaches the destination within its arrival radius");
+    check(glm::distance(npc.position(), home) <= arrival, "patrol returns to its first waypoint");
+}
+
+void patrol_swing_requests()
+{
+    lc1::DialogSystem dialogs{dialog_catalog};
+    auto const world = make_world();
+    lc1::Character npc{world, {.position = world.spawn()}, {}};
+    lc1::Character player{world, {.position = world.spawn()}, {}};
+    lc1::DemoAiCharacterController moving{
+        dialogs, character_lookup({&player}), std::array{&player},
+        std::vector<lc1::Waypoint>{{.position = world.spawn()},
+                                   {.position = world.spawn() + glm::vec3{4, 0, 0}}},
+        0.5F};
+    moving.possess(npc);
+    check(moving.decide(0.1F).swing_weapon, "a nearby player requests a swing");
+    check(moving.decide(0.1F).swing_weapon,
+          "remaining nearby continues requesting swings for Character to resolve");
+    player.move(world, {4, 0, 0});
+    check(!moving.decide(0.1F).swing_weapon, "leaving range does not request a swing");
+    player.move(world, {-4, 0, 0});
+    check(moving.decide(0.1F).swing_weapon, "reentering range requests a new swing");
+    lc1::DemoAiCharacterController stationary{
+        dialogs, character_lookup({&player}), std::array{&player},
+        std::vector<lc1::Waypoint>{{.position = world.spawn(), .wait_seconds = 2}}, 0.5F};
+    stationary.possess(npc);
+    check(stationary.decide(0.1F).swing_weapon, "single waypoint patrols can request a swing");
+    lc1::DemoAiCharacterController waiting{
+        dialogs, character_lookup({&player}), std::array{&player},
+        std::vector<lc1::Waypoint>{{.position = world.spawn()},
+                                   {.position = world.spawn(), .wait_seconds = 2}},
+        0.5F};
+    waiting.possess(npc);
+    check(waiting.decide(0.1F).swing_weapon, "arriving at a waypoint does not suppress a swing");
+    player.move(world, {4, 0, 0});
+    waiting.decide(0.1F);
+    player.move(world, {-4, 0, 0});
+    check(waiting.decide(0.1F).swing_weapon, "waiting at a waypoint does not suppress a swing");
+}
+
+void concrete_ai_behaviors()
+{
+    lc1::DialogSystem dialogs{dialog_catalog};
+    auto const world = make_world();
+    lc1::Party party{1, 1};
+    lc1::CharacterInit config{};
+    config.keyid = 1;
+    config.party = &party;
+    lc1::Character leader{world, {.position = world.spawn()}, config};
+    config.keyid = 2;
+    lc1::Character npc{world, {.position = world.spawn() + glm::vec3{1, 0, 0}}, config};
+    party.restore_roster(&leader, {&npc}, {});
+    auto const lookup = character_lookup({&leader, &npc});
+    lc1::IdleAiCharacterController idle{dialogs, lookup};
+    npc.set_controller(&idle);
+    auto intent = idle.decide(0.1F);
+    check(intent.move == glm::vec2{} && !intent.swing_weapon && !idle.patrolling(),
+          "ordinary NPCs do not attack a nearby leader");
+    party.command(leader, npc, lc1::CompanionOrder::Follow);
+    check(!idle.decide(0.1F).swing_weapon, "following does not implicitly attack the leader");
+
+    auto const path = std::vector<lc1::Waypoint>{{.position = npc.position()},
+                                                 {.position = npc.position() + glm::vec3{4, 0, 0}}};
+    lc1::PatrolAiCharacterController patrol{dialogs, lookup, path, 0.5F};
+    npc.set_controller(&patrol);
+    intent = patrol.decide(0.1F);
+    check(intent.move != glm::vec2{} && !intent.swing_weapon && patrol.patrolling(),
+          "ordinary patrols move without demo attacks");
+    party.command(leader, npc, lc1::CompanionOrder::Wait);
+    check(!patrol.patrolling() && patrol.decide(0.1F).move == glm::vec2{},
+          "party orders stop the autonomous patrol");
+    patrol.set_order(lc1::CompanionOrder::None);
+    check(!patrol.companion_order() && !patrol.patrolling() &&
+              patrol.decide(0.1F).move == glm::vec2{},
+          "clearing an order stays idle rather than restoring a discarded patrol");
+
+    lc1::DemoAiCharacterController demo{dialogs, lookup, std::array{&leader}, path, 0.5F};
+    npc.set_controller(&demo);
+    check(demo.decide(0.1F).swing_weapon, "demo attacks use explicit targets");
+    demo.forget_action_target(leader);
+    check(!demo.decide(0.1F).swing_weapon,
+          "removing the last demo target does not fall back to attacking the leader");
+    lc1::DemoAiCharacterController recruited{dialogs, lookup, std::array{&leader}, path, 0.5F};
+    npc.set_controller(&recruited);
+    party.command(leader, npc, lc1::CompanionOrder::Follow);
+    check(!recruited.decide(0.1F).swing_weapon && !recruited.patrolling(),
+          "a recruited demo NPC follows without attacking its leader");
+
+    bool unimplemented = false;
+    try {
+        lc1::ScriptedAiCharacterController scripted{dialogs, lookup};
+    }
+    catch (lc1::Error const &error) {
+        unimplemented =
+            std::string_view{error.what()} == "ScriptedAiCharacterController: Unimplemented";
+    }
+    check(unimplemented, "scripted AI fails explicitly at construction before it can be installed");
+    npc.set_controller(nullptr);
+}
+} // namespace tests

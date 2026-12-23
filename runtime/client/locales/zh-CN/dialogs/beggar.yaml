@@ -1,0 +1,9 @@
+greeting:
+  text: 牛逼
+  choices:
+    repeat: 再说一遍。
+    goodbye: 再见。
+repeat:
+  text: 牛逼
+  choices:
+    goodbye: 再见。

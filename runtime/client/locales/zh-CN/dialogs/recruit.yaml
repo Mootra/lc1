@@ -1,0 +1,15 @@
+greeting:
+  text: 你好，我是{target_name}！
+  choices:
+    invite: 加入我的队伍吧。
+    goodbye: 再见。
+offer:
+  text: '{talker_name}，你想让我加入你的队伍吗？'
+  choices:
+    recruit: 是的，加入我们吧。
+    back: 让我再想想。
+    goodbye: 再见。
+joined:
+  text: 以后我就是你们的一员了。
+  choices:
+    goodbye: 欢迎加入。

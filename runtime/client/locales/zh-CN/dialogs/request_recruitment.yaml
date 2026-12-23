@@ -1,0 +1,9 @@
+request:
+  text: '{target_name}，我能加入你的队伍吗？'
+  choices:
+    accept: 好，加入我们吧。
+    decline: 暂时不行。
+joined:
+  text: 谢谢。以后我就是你们的一员了。
+  choices:
+    goodbye: 欢迎加入。

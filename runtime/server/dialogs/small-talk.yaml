@@ -1,0 +1,29 @@
+version: 3
+entry: request
+nodes:
+  - id: request
+    speaker: Talker
+    respondent: Target
+    choices:
+      - id: accept
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 10
+        next: reply
+      - id: decline
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end
+  - id: reply
+    speaker: Talker
+    respondent: Target
+    choices:
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end

@@ -19,6 +19,7 @@ struct MaterialData {
     uint emissive_texture_index;
     uint emissive_texture_sampler_index;
     uint flags;
+    float triplanar_scale;
 };
 
 struct Material {
@@ -39,6 +40,7 @@ struct Material {
     Texture2D<float4> emissive_texture;
     SamplerState emissive_texture_sampler;
     uint flags;
+    float triplanar_scale;
 };
 
 Material resolve_material(MaterialData data)
@@ -61,6 +63,7 @@ Material resolve_material(MaterialData data)
     result.emissive_texture = ResourceDescriptorHeap[data.emissive_texture_index];
     result.emissive_texture_sampler = SamplerDescriptorHeap[data.emissive_texture_sampler_index];
     result.flags = data.flags;
+    result.triplanar_scale = data.triplanar_scale;
     return result;
 }
 

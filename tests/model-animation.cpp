@@ -1,6 +1,8 @@
 #include "lc1/game/character/character-model.hpp"
 #include "lc1/game/character/character.hpp"
 #include "lc1/scene/model-state.hpp"
+#include "support/check.hpp"
+#include "support/fixtures.hpp"
 
 #include <fstream>
 #include <rfl/yaml.hpp>
@@ -11,14 +13,8 @@
 #include <limits>
 #include <stdexcept>
 
-namespace {
+namespace tests {
 using namespace lc1::scene;
-
-void check(bool condition, char const *message)
-{
-    if (!condition)
-        throw std::runtime_error(message);
-}
 
 bool near(glm::vec3 a, glm::vec3 b)
 {
@@ -69,7 +65,7 @@ void linear_and_independent_playback()
     ModelState first{model.definition()};
     ModelState second{model.definition()};
     first.play_animation(0, false);
-    second.play_animation(0);
+    second.play_animation(0, true);
     first.update_animation(1);
     check(near(first.local_transforms()[0].translation, {0, 0, 0}),
           "hold the first key before its time");
@@ -91,6 +87,14 @@ void linear_and_independent_playback()
           "nonlooping playback holds the final pose");
     second.update_animation(6.5F);
     check(second.playback()->time == 0.5, "loop across multiple periods");
+    second.set_playback_rate(2);
+    second.update_animation(0.5F);
+    second.set_playback_rate(0.5F);
+    second.update_animation(1);
+    check(second.playback()->time == 2, "rate changes preserve playback phase");
+    second.play_animation(0, true);
+    second.update_animation(1);
+    check(second.playback()->time == 1, "new clips start at normal speed");
     second.update_animation(std::numeric_limits<float>::max());
     check(std::isfinite(second.playback()->time) && second.playback()->time < 3,
           "large finite deltas wrap without overflow");
@@ -110,7 +114,7 @@ void steps_and_rotations()
     channel.values = std::vector<glm::vec3>{{0, 0, 0}, {2, 0, 0}, {4, 0, 0}};
     ModelDefinition::Source const model = animated_model({.channels = {channel}});
     ModelState instance{model.definition()};
-    instance.play_animation(0);
+    instance.play_animation(0, true);
     instance.update_animation(0.5F);
     check(near(instance.local_transforms()[0].translation, {0, 0, 0}),
           "step interpolation holds the left key");
@@ -128,7 +132,7 @@ void steps_and_rotations()
                        .times = {0, 1},
                        .values = std::vector<glm::quat>{rotation * 2.0F, -rotation * 3.0F}}}});
     ModelState turn{antipodal.definition()};
-    turn.play_animation(0);
+    turn.play_animation(0, true);
     turn.update_animation(0.5F);
     check(near(turn.local_transforms()[0].rotation * glm::vec3{0, 0, -1},
                rotation * glm::vec3{0, 0, -1}),
@@ -139,7 +143,7 @@ void steps_and_rotations()
     ModelDefinition::Source const single =
         animated_model({.channels = {{.times = {0}, .values = std::vector<glm::vec3>{{1, 2, 3}}}}});
     ModelState hold{single.definition()};
-    hold.play_animation(0);
+    hold.play_animation(0, true);
     hold.update_animation(100);
     check(hold.playback()->time == 0 && near(hold.local_transforms()[0].translation, {1, 2, 3}),
           "zero-duration clips hold a single key");
@@ -195,9 +199,9 @@ void invalid_data_and_atomic_updates()
 
     ModelDefinition::Source const model = animated_model({.channels = {translation()}});
     ModelState instance{model.definition()};
-    instance.play_animation(0);
+    instance.play_animation(0, true);
     instance.update_animation(0.5F);
-    rejects([&] { instance.play_animation(1); });
+    rejects([&] { instance.play_animation(1, true); });
     rejects([&] { instance.update_animation(-1); });
     rejects([&] { instance.update_animation(std::numeric_limits<float>::quiet_NaN()); });
     check(instance.playback()->time == 0.5 &&
@@ -209,7 +213,7 @@ void invalid_data_and_atomic_updates()
     channel.values = std::vector<glm::vec3>{{1, 1, 1}, {-1, 1, 1}};
     ModelDefinition::Source const crossing = animated_model({.channels = {channel}});
     ModelState scale{crossing.definition()};
-    scale.play_animation(0);
+    scale.play_animation(0, true);
     rejects([&] { scale.update_animation(0.5F); });
     check(scale.playback()->time == 0 && near(scale.local_transforms()[0].scale, {1, 1, 1}),
           "an interpolated singular scale cannot partially commit the pose or time");
@@ -223,7 +227,7 @@ void definition_outlives_geometry()
     }();
     ModelState first{definition};
     ModelState second{definition};
-    first.play_animation(0);
+    first.play_animation(0, true);
     first.update_animation(1);
     check(first.mesh_placements().size() == 2,
           "runtime definition expands meshes after the CPU model has been destroyed");
@@ -245,7 +249,7 @@ void mesh_expansion_and_character_content()
          {.parent_index = 0, .transform = {.translation = {0, 0, 3}}, .mesh_index = 1}},
         {{.channels = {translation()}}}};
     ModelState instance{model.definition()};
-    instance.play_animation(0);
+    instance.play_animation(0, true);
     instance.update_animation(1);
     instance.world_transform = glm::translate(glm::mat4{1}, glm::vec3{10, 0, 0});
     auto const meshes = instance.mesh_placements();
@@ -283,7 +287,7 @@ void mesh_expansion_and_character_content()
         }
     check(std::abs(bottom) < 1e-5F && std::abs(top - body.height) < 1e-5F,
           "articulated default pose retains the collision body's dimensions and foot origin");
-    character_instance.play_animation(0);
+    character_instance.play_animation(0, true);
     character_instance.update_animation(1);
     check(
         !near(character_instance.local_transforms()[1].rotation * glm::vec3{0, 0, -1}, {0, 0, -1}),
@@ -295,14 +299,14 @@ void flashlight_content()
     lc1::ModelConfig config;
     config.path = "builtin:flashlight";
     auto const model = lc1::load_configured_model(config, "/nonexistent", lc1::CharacterBody{});
-    check(!model.vertices().empty(), "flashlight geometry needs no external asset");
-    for (auto const &vertex : model.vertices())
+    check(!model.vertices(0).empty(), "flashlight geometry needs no external asset");
+    for (auto const &vertex : model.vertices(0))
         check(std::isfinite(vertex.position.x) && std::isfinite(vertex.position.y) &&
                   std::isfinite(vertex.position.z) &&
                   std::abs(glm::length(vertex.normal) - 1.0F) < 0.001F,
               "flashlight vertices have finite positions and unit normals");
-    auto const vertices = model.vertices();
-    auto const indices = model.indices();
+    auto const vertices = model.vertices(0);
+    auto const indices = model.indices(0);
     for (std::size_t i = 0; i < indices.size(); i += 3) {
         auto const &a = vertices[indices[i]];
         auto const &b = vertices[indices[i + 1]];
@@ -311,6 +315,50 @@ void flashlight_content()
                        a.normal + b.normal + c.normal) > 0,
               "flashlight triangles face outward");
     }
+}
+
+void boxing_pose()
+{
+    using lc1::AttackDirection;
+    ModelDefinition::Source const rig{
+        std::vector<Mesh>{},
+        {{.name = "Spine1"},
+         {.name = "R_Shoulder", .parent_index = 0, .transform = {.translation = {.2F, 1, 0}}},
+         {.name = "R_Elbow", .parent_index = 1, .transform = {.translation = {0, -.3F, 0}}},
+         {.name = "R_Hand", .parent_index = 2, .transform = {.translation = {0, -.3F, 0}}},
+         {.name = "L_Shoulder", .parent_index = 0, .transform = {.translation = {-.2F, 1, 0}}},
+         {.name = "L_Elbow", .parent_index = 4, .transform = {.translation = {0, -.3F, 0}}},
+         {.name = "L_Hand", .parent_index = 5, .transform = {.translation = {0, -.3F, 0}}}}};
+    ModelState pose{rig.definition()};
+    auto sample = [&](AttackDirection direction, float phase) {
+        std::vector<std::pair<std::size_t, NodeTransform>> saved;
+        lc1::apply_punch(pose, direction, phase, saved);
+        auto matrices = pose.model_matrices();
+        for (auto const &[joint, local] : saved)
+            pose.set_local_transform(joint, local);
+        return std::pair{glm::vec3{matrices[3][3]}, glm::vec3{matrices[6][3]}};
+    };
+    auto const guard = sample(AttackDirection::Thrust, 0);
+    auto const jab = sample(AttackDirection::Thrust, 1);
+    check(jab.first.z < guard.first.z && jab.second.y > .8F,
+          "a straight punch extends the striking arm while guarding with the other");
+    auto const left = sample(AttackDirection::Left, .5F);
+    auto const right = sample(AttackDirection::Right, .5F);
+    check(left.second.z < left.first.z && right.first.z < right.second.z,
+          "hooks lead with the requested arm");
+    check(sample(AttackDirection::Overhead, .3F).first.y >
+              sample(AttackDirection::Overhead, .75F).first.y,
+          "overhand strike descends through the hit window");
+    check(near(sample(AttackDirection::Thrust, 2).first, {.2F, .4F, 0}),
+          "recovery leaves the sampled base pose intact");
+    auto const resident = lc1::make_resident_model("porter");
+    ModelState simple{resident.definition()};
+    auto const grip = *resident.definition().find_node("RightHandGrip");
+    float const rest = simple.model_matrices()[grip][3].z;
+    std::vector<std::pair<std::size_t, NodeTransform>> saved;
+    lc1::apply_punch(simple, AttackDirection::Thrust, 1, saved);
+    check(simple.model_matrices()[grip][3].z < rest,
+          "a single-joint resident arm also punches forward");
 }
 
 void player_nod_clip()
@@ -353,7 +401,7 @@ void player_nod_clip()
 
 void imported_player_and_weapon()
 {
-    auto const root = std::filesystem::path{__FILE__}.parent_path() / "fixtures";
+    auto const root = fixtures;
     auto const read = [&](char const *name) {
         std::ifstream stream{root / name};
         auto result = rfl::yaml::read<lc1::ModelConfig, rfl::NoOptionals>(stream);
@@ -414,7 +462,7 @@ void imported_player_and_weapon()
     textured_config.material.value().normal_texture = std::string{"normal.png"};
     auto const textured = lc1::load_configured_model(textured_config, root, body);
     check(std::ranges::all_of(
-              textured.vertices(),
+              textured.vertices(0),
               [](auto const &vertex) { return glm::length(glm::vec3{vertex.tangent}) > 0.9F; }),
           "configured normal texture generates tangents before GPU upload");
 
@@ -448,33 +496,20 @@ void first_person_visibility_mask()
                                  {.name = "Head", .parent_index = 0},
                                  {.name = "Hair", .parent_index = 1},
                                  {.name = "Hand", .parent_index = 0}};
-    auto const mask = lc1::first_person_hidden_nodes(config, nodes);
+    config.first_person_hidden_nodes = std::vector<std::string>{"Head"};
+    auto const with_head_mask = config.asset();
+    config.motion_profile = lc1::MotionProfile::Remiel;
+    check(config.asset() == with_head_mask, "motion profiles share the same GPU asset");
+    auto const mask =
+        lc1::first_person_hidden_nodes(config.first_person_hidden_nodes.value(), nodes);
     check(!mask[0] && mask[1] && mask[2] && !mask[3],
           "head visibility includes descendants but retains torso and hands");
     config.first_person_hidden_nodes = std::vector<std::string>{};
-    auto const all_visible = lc1::first_person_hidden_nodes(config, nodes);
+    check(config.asset() != with_head_mask, "first-person triangle masks distinguish GPU assets");
+    auto const all_visible =
+        lc1::first_person_hidden_nodes(config.first_person_hidden_nodes.value(), nodes);
     check(std::ranges::none_of(all_visible, [](bool hidden) { return hidden; }),
           "empty first-person mask retains all nodes");
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        linear_and_independent_playback();
-        steps_and_rotations();
-        invalid_data_and_atomic_updates();
-        mesh_expansion_and_character_content();
-        definition_outlives_geometry();
-        flashlight_content();
-        player_nod_clip();
-        imported_player_and_weapon();
-        first_person_visibility_mask();
-        std::cout << "Model animation tests passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return 1;
-    }
-}
+} // namespace tests

@@ -6,8 +6,8 @@
 
 ## 先找到一帧的入口
 
-[Application](../app/application.cpp) 更新游戏与持久 Scene，准备相机和文字，然后调用
-[FrameLoop::draw_frame](../include/lc1/vk/presentation/frame_loop.hpp)。帧循环负责交换链与提交，
+[Application](../lc1/application.cpp) 更新游戏与持久 Scene，准备相机和文字，然后调用
+[FrameLoop::draw_frame](../liblc1/include/lc1/vk/presentation/frame_loop.hpp)。帧循环负责交换链与提交，
 通过同步回调把已开始录制的命令缓冲、当前帧资源和输出目标交给应用。
 
 ```text
@@ -21,7 +21,7 @@
 ## 设备与队列：谁选择，谁使用
 
 Application 根据具体 surface 检查呈现支持，选择满足图形、计算和呈现要求的队列族与 GPU。
-[Device](../include/lc1/vk/core/device.hpp) 接收选择结果与 `DeviceRequirements`，创建设备、分配器和队列；
+[Device](../liblc1/include/lc1/vk/core/device.hpp) 接收选择结果与 `DeviceRequirements`，创建设备、分配器和队列；
 它不接收或保留 surface。离屏测试通过自己的辅助函数选择设备。
 
 当前使用 Device 拥有的一条队列。录制只是生成命令，提交后 GPU 才执行；函数返回不代表 GPU 已完成。
@@ -71,7 +71,7 @@ HDR、深度、阴影和历史图片有各自的转换与访问依赖，不是�
 
 ## Shader 与资源绑定：当前项目的做法
 
-[ShaderObject](../include/lc1/vk/resources/shader-object.hpp) 持有可执行 shader，渲染层的
+[ShaderObject](../liblc1/include/lc1/vk/resources/shader-object.hpp) 持有可执行 shader，渲染层的
 `GraphicsShaders` 绑定所需阶段并清空未使用阶段。`set_graphics_state` 为各 pass 设置固定功能的动态状态。
 完整约定见 [shader object](shader-objects.md)。
 
@@ -98,3 +98,69 @@ FrameLoop 负责 swapchain 同步，各 pass 负责其余 GPU 访问。具体范
 
 修改 CPU 数据可先运行相关 CPU 测试；修改渲染、资源绑定或同步还需运行相关 GPU 目标并检查 validation
 与 synchronization validation。命令见[构建指南](../BUILD.zh-cn.md)，CPU 测试成功不能替代 GPU 验证。
+
+## Fence 等待诊断
+
+frame-slot fence 最多等待 5 秒；acquire 的 1 秒上限保持不变。等待超时只说明 fence 未在上限内完成，不直接判定 deadlock 或 GPU hang。
+失败诊断包含 Vulkan result、slot、实际等待毫秒数、timeout、该 slot 成功返回的 submit 次数、最后的 image index 和距 submit 返回的时间。首次 submit 前 image 无意义、age 为 -1；submit 返回不等于 GPU 完成。
+成功但耗时至少 100 ms 的 fence wait 写 warning。debug 日志分别记录 reset/submit 开始与 submit 返回，包括 slot、submission、image，开始记录还包含 extent；配合 validation 与 driver 日志排查。不会为日志增加 GPU 等待或改变同步顺序。
+
+### Frame timing diagnostics
+
+Performance diagnostics are opt-in through `logging.performance` (default false).
+With diagnostics disabled, no timestamp query pool is created and no timestamp
+commands or result reads are issued. Set `logging.level: debug` to see diagnostics;
+the level filters output independently and does not enable collection.
+
+When enabled, each `FrameLoop` command buffer owns a timestamp query pool. Recording starts with
+an in-command-buffer query reset and a whole-frame region. `RenderGraph::execute`
+records a region around each pass, including its attachment transitions. The
+application labels regions `main/` or `preview/`. Region CPU time measures command
+recording; GPU time uses `timestampPeriod` and the queue's `timestampValidBits`.
+Queues without timestamp support keep rendering without GPU timing.
+
+`[gpu]` reports refer to the **completed** submission, identified by the same
+`slot` and `submission` count as the fence diagnostic. Results are read only after
+that slot's fence succeeds, without `WAIT_BIT` or an extra GPU wait. Reports are
+emitted once per second, and immediately for fence waits of at least 500 ms.
+There are at most 128 regions per recording; `truncated=true` explicitly reports
+when further regions were omitted. Query storage is reused only after the fence.
+
+Both endpoints use `ALL_COMMANDS` timestamps. These measure elapsed GPU timeline
+intervals, not isolated shader execution costs: overlap, semaphore waits and other
+GPU workloads can affect them. Nested frame/pass intervals must not be added
+together. Timestamp instrumentation has overhead. A long fence wait with a short
+GPU frame interval warrants investigating queue backlog and scheduling; it does
+not establish a particular driver fault.
+
+`[gpu]`, frame `PROBE`, `[graphics]` and `[preview]` diagnostics use Debug.
+Frame `PROBE` summaries share the performance switch and the configured sinks;
+they no longer write directly to stderr. Slow fence warnings remain Warn.
+
+`[graphics]` logs effective settings at startup and Apply, with separate CPU times
+for `wait_idle` and resource rebuild. `[preview]` logs open/close transitions;
+existing `[camera]` logs identify camera changes. Preserve these event lines and
+the `[gpu]` lines before and after a hitch when collecting a reproduction.
+
+#### Automated GPU samples on Linux
+
+With a Release build and Python 3 with PyYAML, run from the checkout root:
+
+```sh
+python3 scripts/profile-gpu.py --headless 1920 1080 --seconds 45
+python3 scripts/profile-gpu.py --log path/to/gpu.log --warmup 5
+```
+
+Use `--graphics PATH` to compare a separate graphics-settings.yaml file.
+Headless capture uses Weston with the headless backend, GL renderer, kiosk shell and
+`--fake-seat`. Omit `--headless WIDTH HEIGHT` to move the camera in a visible
+session. Close other GPU workloads before comparing runs. The script loads the
+build's Conan environment, copies the default runtime settings and saves into a
+temporary directory, and links the assets and shaders. It enables debug logging
+and performance queries in that copy. The timeout includes startup.
+
+The log and adjacent `.passes.csv` retain the sampled GPU intervals and summary.
+The default warmup skips five GPU reports. P50 and nearest-rank P95 describe
+the remaining reports, sampled about once per second. Submission rate uses
+the per-frame submit log timestamps. Keep resolution and settings fixed during
+a run as the summary combines all included reports.

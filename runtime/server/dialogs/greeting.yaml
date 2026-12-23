@@ -1,0 +1,29 @@
+version: 3
+entry: greeting
+nodes:
+  - id: greeting
+    speaker: Target
+    respondent: Talker
+    choices:
+      - id: chat
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 10
+        next: news
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end
+  - id: news
+    speaker: Target
+    respondent: Talker
+    choices:
+      - id: goodbye
+        condition: Always
+        action: None
+        recruiter: Talker
+        npc_priority: 0
+        next: end

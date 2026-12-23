@@ -1,0 +1,16 @@
+#pragma once
+
+// Generated from the same case list as the CTest entries.
+#include "support/runner.hpp"
+#include <filesystem>
+
+namespace tests {
+@declarations@
+struct Case {
+    std::string_view name;
+    void (*run)(@parameter@);
+};
+
+inline constexpr Case cases[]{
+@entries@};
+} // namespace tests

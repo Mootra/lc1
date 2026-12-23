@@ -1,0 +1,243 @@
+southfield: {merchant: 1201, host: 1202, traveller: 1203, farmer: 1204, hour: 9, guest: 0, checkout: 0}
+relations:
+  diplomacy: []
+  grudges: []
+  crimes: []
+  duels: []
+  guards: [416, 424, 434, 440, 443, 457, 465, 474, 494, 501, 505, 525, 527]
+  raids: []
+players:
+- keyid: 1
+  character: 1
+example: 2
+trees:
+- keyid: 1
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 6
+    - 0
+    - 26
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 2
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -18
+    - 0
+    - 24
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 3
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -26
+    - 0
+    - 40
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 4
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -18
+    - 0
+    - 56
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 5
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 18
+    - 0
+    - 60
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 6
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 76
+    - 0
+    - 88
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 7
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - 84
+    - 0
+    - 152
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 8
+  definition:
+    trunk_radius: 0.35
+    cuts_required: 4
+  instance:
+    position:
+    - -80
+    - 0.980503
+    - 152
+    cuts: 0
+    fall_time: 0
+    log_offset:
+    - 0
+    - 0
+    - 0
+- keyid: 9
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-28, 0, -20], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 10
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [29, 0, -12], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 11
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-26, 0, -32], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 12
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [22, 0, -32], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 13
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-14, 0, -78], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 14
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [14, 0, -74], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 15
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-12, 0, -110], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 16
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [27, 0, -110], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 17
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-34, 0, -146], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 18
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [23, 0, -144], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 19
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-26, 0, -178], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 20
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [26, 0, -178], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 21
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-26, 0, -205], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 22
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [26, 0, -205], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 23
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-11, 0, 11], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 24
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [13, 0, 15], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 25
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-23, 0, 18], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 26
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-18, 0, 45], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 27
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-29, 0, 52], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 28
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-14, 0, 68], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 29
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-9, 0, 69], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 30
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [17, 0, 79], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 31
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [23, 0, 83], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 32
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-25, 0, 87], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 33
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [29, 0, 100], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 34
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [8, 0, 118], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 35
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-14, 0, 135], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 36
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [13, 0, 151], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 37
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-31, 0, 156], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 38
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [21, 0, 168], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 39
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-12, 0, 180], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 40
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [-18, 0, 185], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+- keyid: 41
+  definition: {trunk_radius: 0.35, cuts_required: 4}
+  instance: {position: [10, 0, 201], cuts: 0, fall_time: 0, log_offset: [0, 0, 0]}
+
+ore_nodes:
+- keyid: 1
+  definition: {radius: 0.6, height: 2.0, respawn_seconds: 60.0}
+  instance:
+    position: [5.0, 0.0, 36.0]
+    remaining: 3
+    produced: 0
+    drops: [false, false, false]
+    recovery: 0.0
+    round: 0

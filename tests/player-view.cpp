@@ -1,6 +1,7 @@
 #include "lc1/game/player/player-view.hpp"
 #include "character-input.hpp"
 #include "player-input.hpp"
+#include "support/check.hpp"
 
 #include "lc1/game/camera/oblique-camera-controller.hpp"
 #include "lc1/game/character/character-model.hpp"
@@ -8,6 +9,7 @@
 #include "lc1/game/character/model-config.hpp"
 #include "lc1/game/continent/continent.hpp"
 #include "lc1/game/physics/world-collision.hpp"
+#include "lc1/game/session/save.hpp"
 #include "lc1/scene/model-state.hpp"
 
 #include <algorithm>
@@ -18,13 +20,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 bool near(float left, float right)
 {
@@ -48,7 +44,6 @@ lc1::Continent make_world(std::vector<lc1::ContinentBlock> blocks = {})
         .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain}},
         .locations = {},
         .roads = {},
-        .height_samples = {},
     }};
 }
 
@@ -80,6 +75,7 @@ void shared_position_and_remembered_look()
     lc1::Character player{world, {.position = world.spawn()}, {}};
     lc1::PlayerView view{world, player.position()};
     check(view.oblique(), "a session starts in the oblique view");
+    check(!view.map_focus(), "a locked camera streams around the controlled character");
     check(view.camera().position().y > player.eye_position().y,
           "oblique camera is above the player");
 
@@ -219,13 +215,13 @@ void independent_capture_gates()
     input.update(devices);
     view.update_view_mode({}, player);
     auto const mouse_only = resolve_player_input(view, player, input, {200, -100}, false, true);
-    check(mouse_only.move == glm::vec2{} && !mouse_only.sprint && !mouse_only.jump &&
-              mouse_only.body_yaw && near(*mouse_only.body_yaw, -10),
+    check(mouse_only.move == glm::vec2{} && mouse_only.gait == lc1::Gait::Walk &&
+              !mouse_only.jump && mouse_only.body_yaw && near(*mouse_only.body_yaw, -10),
           "keyboard capture blocks actions while allowing mouse look");
     view.update_view_mode({.recenter_held = true}, player);
     auto const keyboard_only = resolve_player_input(view, player, input, {200, -100}, true, false);
-    check(keyboard_only.move != glm::vec2{} && keyboard_only.sprint && keyboard_only.jump &&
-              keyboard_only.body_yaw && near(*keyboard_only.body_yaw, 0),
+    check(keyboard_only.move != glm::vec2{} && keyboard_only.gait == lc1::Gait::Sprint &&
+              keyboard_only.jump && keyboard_only.body_yaw && near(*keyboard_only.body_yaw, 0),
           "mouse capture blocks look while allowing keyboard actions");
 }
 
@@ -244,6 +240,9 @@ void pointer_pan_and_recenter_priority()
     view.update_pointer(0.1F, devices, {1000, 700}, true);
     view.update_camera(0.1F, player);
     auto const panned = view.camera().position();
+    auto const focus = view.map_focus();
+    check(focus && near(focus->x, (panned - initial).x) && near(focus->z, (panned - initial).z),
+          "unlocked terrain streaming follows the panned map, not the player");
     check(glm::dot(panned - initial, view.camera().right()) < -1,
           "logical left edge pans left in the view basis");
     for (auto cursor : {glm::vec2{-1, 350}, glm::vec2{1000, 350}, glm::vec2{500, 350}}) {
@@ -263,6 +262,10 @@ void pointer_pan_and_recenter_priority()
     view.update_pointer(0.1F, devices, {1000, 700}, true);
     view.update_camera(0.1F, player);
     check(near(view.camera().position(), recentered), "held recenter takes priority over edge pan");
+    auto const centered = view.map_focus();
+    check(centered && near(centered->x, player.position().x) &&
+              near(centered->z, player.position().z),
+          "recentering returns the terrain focus to the player");
     update_view(0.1F, view, world, player, {});
     view.update_pointer(0.1F, devices, {1000, 700}, true);
     view.update_camera(0.1F, player);
@@ -307,6 +310,33 @@ void first_person_pitch_axes()
           "mount pitch plus mouse pitch clamps before crossing the pole and flipping yaw");
 }
 
+void villager_eye_forward()
+{
+    auto const world = make_world();
+    auto const save = lc1::Save{"runtime/server/saves/01"};
+    auto const &config = save.characters().at(12).model.value();
+    auto const model =
+        lc1::load_configured_model(config, "runtime/client/assets", lc1::CharacterBody{});
+    lc1::scene::ModelState pose{model.definition()};
+    auto const eyes = *model.definition().find_node(config.eyes.value());
+    lc1::Character player{world, {.position = world.spawn()}, {}};
+    lc1::FirstPersonCameraController controller;
+    lc1::scene::FpsCamera camera;
+    for (float yaw : {0.F, 90.F, -90.F, 180.F}) {
+        player.set_body_yaw(yaw);
+        pose.world_transform = player.transform().model_matrix();
+        for (auto clip : {"Idle", "Walk", "Slash"}) {
+            pose.play_animation(*model.definition().find_animation(clip), false);
+            pose.update_animation(.2F);
+            auto const eye =
+                pose.node_world_matrix(eyes) * config.eyes_offset.value().transform().matrix();
+            controller.update(camera, player, eye);
+            check(glm::dot(camera.forward(), player.body_heading()) > .85F,
+                  "villager camera faces the same direction as W movement and melee attacks");
+        }
+    }
+}
+
 void animated_eye_mount()
 {
     auto const world = make_world();
@@ -332,7 +362,7 @@ void animated_eye_mount()
     auto const clips = model.definition().animations();
     auto const nod = std::ranges::find(clips, "Nod", &lc1::scene::AnimationClip::name);
     check(nod != clips.end(), "character has the nod animation");
-    instance.play_animation(static_cast<std::size_t>(nod - clips.begin()));
+    instance.play_animation(static_cast<std::size_t>(nod - clips.begin()), true);
     instance.update_animation(0.3F);
     auto const animated_eye = eye_position();
     check(animated_eye.y < player.eye_position().y && animated_eye.z < player.eye_position().z,
@@ -463,6 +493,51 @@ void third_person_collision()
           "nearest solid obstacle wins over decoration and the far endpoint");
 }
 
+void directional_mouse_input()
+{
+    auto const world = make_world();
+    lc1::Character player{world, {.position = world.spawn()}, {}};
+    lc1::PlayerControls controls;
+    controls.view.mouse_enabled = true;
+    lc1::PlayerCharacterController controller{controls};
+    controller.possess(player);
+    controls.swing_weapon = true;
+    controls.view.mode = lc1::ViewMode::Oblique;
+    check(!controller.decide(0).body_direction, "stationary oblique attacks preserve facing");
+    controls.movement = {1, 0};
+    auto const moving = controller.decide(0);
+    check(moving.face_movement && moving.move == glm::vec2{1, 0},
+          "oblique attacks keep movement steering");
+    controls.movement = {};
+    controls.view.mode = lc1::ViewMode::ThirdPerson;
+    check(controller.decide(0).body_direction == controls.view.view_heading,
+          "third-person attacks face the camera heading");
+    controls.view.mode = lc1::ViewMode::Oblique;
+    controls.swing_weapon = false;
+
+    using lc1::AttackDirection;
+    for (auto const &[delta, direction] : {std::pair{glm::vec2{-10, 1}, AttackDirection::Left},
+                                           std::pair{glm::vec2{10, 1}, AttackDirection::Right},
+                                           std::pair{glm::vec2{1, -10}, AttackDirection::Overhead},
+                                           std::pair{glm::vec2{1, 10}, AttackDirection::Thrust}}) {
+        controls.view.look_delta = delta;
+        controls.hold_attack = true;
+        auto intent = controller.decide(0);
+        check(intent.hold_attack && intent.attack_direction == direction,
+              "dominant mouse axis selects the four attack directions");
+        controls.view.look_delta = {0.1F, -0.1F};
+        controls.hold_attack = false;
+        controls.release_attack = true;
+        intent = controller.decide(0);
+        check(intent.release_attack && !intent.attack_direction,
+              "mouse jitter does not propose another attack direction");
+        controls.release_attack = false;
+    }
+    controls.view.mouse_enabled = false;
+    controls.release_attack = true;
+    check(!controller.decide(0).release_attack, "mouse gating suppresses release attacks");
+}
+
 void weapon_mouse_binding()
 {
     auto const world = make_world();
@@ -481,35 +556,20 @@ void weapon_mouse_binding()
     router.update(devices);
     check(!resolve_player_input(view, player, router, {}, true, true).swing_weapon,
           "holding the mouse produces no repeated swing intent");
+    check(resolve_player_input(view, player, router, {}, true, true).hold_attack,
+          "holding left mouse prepares an attack");
     check(!router.pressed(lc1::GameAction::SwingWeapon),
           "holding the mouse does not repeat swings");
     devices.on_key(lc1::Key::MouseLeft, false);
+    router.update(devices);
+    check(resolve_player_input(view, player, router, {}, true, true).release_attack,
+          "releasing left mouse requests the prepared attack");
+    check(!resolve_player_input(view, player, router, {}, true, false).release_attack,
+          "mouse capture cancels the release request");
     devices.begin_frame();
     devices.on_key(lc1::Key::MouseLeft, true);
     router.update(devices);
     check(router.pressed(lc1::GameAction::SwingWeapon), "a fresh click requests another swing");
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        shared_position_and_remembered_look();
-        zoom_and_unlock_survive_switching();
-        disabled_input_preserves_pose();
-        independent_capture_gates();
-        pointer_pan_and_recenter_priority();
-        first_person_pitch_axes();
-        animated_eye_mount();
-        long_frame_camera_pan();
-        weapon_mouse_binding();
-        third_person_follow();
-        third_person_collision();
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-    return EXIT_SUCCESS;
-}
+} // namespace tests

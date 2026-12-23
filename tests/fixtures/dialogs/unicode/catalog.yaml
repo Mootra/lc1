@@ -1,0 +1,11 @@
+version: 1
+settings:
+  start_distance: 4.0
+  end_distance: 5.0
+  line_seconds: 1.5
+  cooldown_seconds: 30.0
+  initial_delay: 8.0
+  max_duration: 90.0
+scripts:
+  - {id: greeting, file: greeting.yaml}
+rules: []

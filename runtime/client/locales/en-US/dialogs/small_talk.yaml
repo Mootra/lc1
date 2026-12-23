@@ -1,0 +1,9 @@
+request:
+  text: Hello, {target_name}. Do you have a moment?
+  choices:
+    accept: Of course. How are you?
+    decline: Not now.
+reply:
+  text: I am well. It is good to see you.
+  choices:
+    goodbye: You too. Take care.

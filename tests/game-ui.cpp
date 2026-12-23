@@ -1,15 +1,95 @@
 #include "lc1/game/ui/game-ui.hpp"
 #include "lc1/game/actions.hpp"
+#include "support/check.hpp"
 
+#include <chrono>
 #include <cstdlib>
+#include <format>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
-namespace {
-void check(bool condition, char const *message)
+namespace tests {
+void language_settings()
 {
-    if (!condition)
-        throw std::runtime_error(message);
+    using namespace lc1;
+    auto const file =
+        std::filesystem::temp_directory_path() /
+        std::format("lc1-ui-{}.yaml", std::chrono::steady_clock::now().time_since_epoch().count());
+    std::ofstream{file} << "ui_scale: 1.75\n";
+    GameUi ui{file};
+    check(ui.language() == Language::English, "legacy settings use English");
+    auto const menu = ui.text().menu.start;
+    auto const graphics = ui.text().graphics.apply;
+    auto const inventory = ui.text().inventory.title;
+    auto const character = ui.text().character.title;
+    auto const recovery = format_text(ui.text().hud.recovery, 37.0);
+    auto const location = ui.text().hud.wilderness;
+    ui.set_save_status(GameUi::SaveStatus::Saved, "村庄");
+    auto const status = ui.save_status();
+    ui.set_language(Language::SimplifiedChinese);
+    check(ui.text().menu.start != menu && ui.text().graphics.apply != graphics,
+          "switch menu and graphics together");
+    auto const &t = ui.text();
+    check(inventory != t.inventory.title && character != t.character.title &&
+              location != t.hud.wilderness,
+          "inventory, character and HUD switch together");
+    auto const countdown = format_text(t.hud.recovery, 37.0);
+    check(countdown != recovery && countdown.contains("37"),
+          "localized ore countdown preserves remaining seconds");
+    check(format_text(t.character.age, 35, 17).contains("17") &&
+              format_text(t.inventory.stack, 2.25).contains("2.25"),
+          "localized details preserve level and weight");
+    check(t.character.faction_name("Custom faction") == "Custom faction",
+          "unknown factions keep their names");
+    check(ui.save_status() != status && ui.save_status().contains("村庄"),
+          "retranslate feedback and preserve slot name");
+    for (auto failure : {GameUi::SaveStatus::SaveFailed, GameUi::SaveStatus::LoadFailed}) {
+        ui.set_save_status(failure, "slot {1}");
+        auto const chinese = ui.save_status();
+        ui.set_language(Language::English);
+        check(chinese.contains("slot {1}") && ui.save_status().contains("slot {1}") &&
+                  ui.save_status() != chinese,
+              "localize failure messages without interpreting diagnostic text");
+        ui.set_language(Language::SimplifiedChinese);
+    }
+    GameUi restored{file};
+    check(restored.language() == Language::SimplifiedChinese, "restore language on restart");
+    auto stream = std::ifstream{file};
+    auto const contents = std::string{std::istreambuf_iterator<char>{stream}, {}};
+    check(contents.contains("1.75"), "language change must preserve legacy scale");
+    stream.close();
+    restored.set_language(Language::English);
+    check(GameUi{file}.language() == Language::English, "persist switch back to English");
+    std::ofstream{file} << "ui_scale: 1.25\nlanguage: unknown\n";
+    check(GameUi{file}.language() == Language::English,
+          "unsupported language falls back to English");
+    std::filesystem::remove(file);
+}
+
+void language_fallback()
+{
+    using namespace lc1;
+    auto const root =
+        std::filesystem::temp_directory_path() /
+        std::format("lc1-locales-{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    auto const locales = std::filesystem::path{"runtime/client/locales"};
+    std::filesystem::create_directories(root / locales / "en-US");
+    std::filesystem::create_directories(root / locales / "zh-CN");
+    std::filesystem::copy_file(locales / "en-US/ui.yaml", root / locales / "en-US/ui.yaml");
+    auto const previous = std::filesystem::current_path();
+    std::filesystem::current_path(root);
+    GameUi ui{{}};
+    auto const title = ui.text().menu.title;
+    ui.set_language(Language::SimplifiedChinese);
+    check(ui.language() == Language::English && ui.text().menu.title == title,
+          "missing locale falls back to English");
+    std::ofstream{locales / "zh-CN/ui.yaml"} << "menu: {}\n";
+    ui.set_language(Language::SimplifiedChinese);
+    check(ui.language() == Language::English && ui.text().menu.title == title,
+          "incomplete locale falls back to English");
+    std::filesystem::current_path(previous);
+    std::filesystem::remove_all(root);
 }
 
 void panel_input_gate()
@@ -66,18 +146,4 @@ void panel_binding()
     check(!router.pressed(lc1::GameAction::TogglePlayerInfo),
           "UI context suppresses gameplay bindings");
 }
-} // namespace
-
-int main()
-{
-    try {
-        panel_input_gate();
-        menu_overlay();
-        panel_binding();
-    }
-    catch (std::exception const &error) {
-        std::cerr << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-    return EXIT_SUCCESS;
-}
+} // namespace tests

@@ -1,0 +1,9 @@
+request:
+  text: 你好，{target_name}。有空聊聊吗？
+  choices:
+    accept: 当然。你过得怎么样？
+    decline: 现在没空。
+reply:
+  text: 我过得很好。见到你真高兴。
+  choices:
+    goodbye: 我也是，保重。

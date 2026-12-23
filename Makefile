@@ -120,8 +120,10 @@ run-gdb: build
 		echo "run-gdb: cannot debug PLATFORM=$(PLATFORM); only linux-x86_64 runs natively"; exit 1 ;; \
 	esac
 
-# Compatibility alias: the showcase now lives in the main game scene.
-run-pbr: run
+run-pbr: $(BUILD_DIR)/CMakeCache.txt
+	cmake --preset $(PRESET) -DBUILD_TESTING=ON
+	cmake --build --preset $(PRESET) -j $(JOBS) --target lc1_pbr_tests
+	cd $(BUILD_DIR) && . ./generators/conanrun.sh && ./lc1_pbr_tests --showcase
 
 clean:
 	rm -rf build/

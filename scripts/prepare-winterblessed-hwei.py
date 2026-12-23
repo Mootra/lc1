@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 
-ROOT = Path(__file__).resolve().parents[1] / "runtime/assets"
+ROOT = Path(__file__).resolve().parents[1] / "runtime/client/assets"
 SOURCE = ROOT / "models/winterblessed-hwei/source.glb"
 MODEL = ROOT / "models/winterblessed-hwei/北极星使者_彗.glb"
 TEXTURE = ROOT / "textures/winterblessed-hwei/base-color.png"

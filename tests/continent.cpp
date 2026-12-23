@@ -2,27 +2,27 @@
 #include "character-input.hpp"
 #include "lc1/game/camera/oblique-camera-controller.hpp"
 #include "lc1/game/character/character.hpp"
+#include "lc1/game/continent/landscape.hpp"
+#include "lc1/game/continent/terrain-lod.hpp"
 #include "lc1/game/debug/world-setup.hpp"
 #include "lc1/game/physics/world-collision.hpp"
 #include "lc1/scene/camera.hpp"
+#include "support/check.hpp"
+#include "support/valley.hpp"
+#include <format>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <random>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
 
-namespace {
-
-void check(bool condition, std::string_view message)
-{
-    if (!condition)
-        throw std::runtime_error(std::string{message});
-}
+namespace tests {
 
 bool near(float a, float b)
 {
@@ -31,17 +31,18 @@ bool near(float a, float b)
 
 lc1::ContinentData flat_world()
 {
-    return {.origin = {-32.0F, -32.0F},
-            .tile_size = 16.0F,
-            .tiles = std::vector(4, std::vector<lc1::TileData>(4)),
-            .spawn = {0.0F, 0.0F, 0.0F},
-            .patches = {},
-            .blocks = {},
-            .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain},
-                        {lc1::RegionId{2}, "Sea", lc1::RegionType::Sea}},
-            .locations = {},
-            .roads = {},
-            .height_samples = {}};
+    return {
+        .origin = {-32.0F, -32.0F},
+        .tile_size = 16.0F,
+        .tiles = std::vector(4, std::vector<lc1::TileData>(4)),
+        .spawn = {0.0F, 0.0F, 0.0F},
+        .patches = {},
+        .blocks = {},
+        .regions = {{lc1::RegionId{1}, "Plain", lc1::RegionType::Plain},
+                    {lc1::RegionId{2}, "Sea", lc1::RegionType::Sea}},
+        .locations = {},
+        .roads = {},
+    };
 }
 
 void grid_and_terrain()
@@ -86,6 +87,14 @@ void collision_and_sliding()
     check(near(away.x, 2.7F), "contact must allow movement away from the wall");
     auto const tangent = lc1::WorldCollision{world}.move(hit, {0, 8}, 0.3F, 1.8F);
     check(near(tangent.z, 8.0F), "contact must allow tangential movement");
+
+    lc1::WorldCollision const collision{world};
+    lc1::CharacterBody const body;
+    glm::vec3 feet{5.05F, 5, 0};
+    lc1::CharacterMotion motion{collision, body, feet};
+    motion.update(1.F, collision, body, feet, {0, 0, 1});
+    check(motion.on_ground() && near(feet.y, 4.F) && feet.z > 0.F,
+          "landing and moving along a solid box needs no explicit top flag");
 
     data = flat_world();
     data.blocks.push_back({{5, 0, -20}, {6, 4, 20}});
@@ -158,25 +167,25 @@ void player_and_city()
     lc1::Continent const flat{flat_world()};
     lc1::Character straight{flat, {.position = flat.spawn()}, {}};
     lc1::Character diagonal{flat, {.position = flat.spawn()}, {}};
-    straight.walk(0.1F, flat, {1, 0, 0}, false);
-    diagonal.walk(0.1F, flat, {1, 0, 1}, false);
+    straight.walk(0.1F, flat, {1, 0, 0}, false, true);
+    diagonal.walk(0.1F, flat, {1, 0, 1}, false, true);
     check(near(glm::length(straight.position()), glm::length(diagonal.position())),
           "diagonal movement must not be faster");
     check(near(straight.position().y, 0) && near(straight.eye_position().y, 1.65F),
           "feet and camera remain at ground level");
     lc1::Character resumed{flat, {.position = flat.spawn()}, {}};
-    resumed.walk(1.0F, flat, {1, 0, 0}, false);
+    resumed.walk(1.0F, flat, {1, 0, 0}, false, true);
     check(near(resumed.position().x, resumed.walk_speed()),
           "walking consumes the full elapsed time");
 
-    lc1::Continent const city = lc1::Continent::make_prototype();
-    lc1::Character player{city, {.position = city.spawn()}, {}};
+    lc1::Continent const city = lc1::Continent::make_present();
+    lc1::Character player{city, {.position = city.spawn()}, {.base_walk_speed = 4.6F}};
     for (int frame = 0; frame < 600; ++frame)
-        player.walk(1.0F / 60.0F, city, {0, 0, -1}, false);
+        player.walk(1.0F / 60.0F, city, {0, 0, -1}, false, true);
     check(player.position().z < -10.0F, "WASD walk crosses the actual city gate");
     check(near(player.eye_position().y, 1.65F), "entering city does not change camera height");
     for (int frame = 0; frame < 600; ++frame)
-        player.walk(1.0F / 60.0F, city, {0, 0, 1}, false);
+        player.walk(1.0F / 60.0F, city, {0, 0, 1}, false, true);
     check(near(player.position().z, city.spawn().z), "the gate also allows exiting the city");
     auto const wall = lc1::WorldCollision{city}.move({40, 0, 32}, {0, -100}, 0.3F, 1.8F);
     check(near(wall.z, 0.3F), "city wall blocks movement beside the gate");
@@ -184,22 +193,229 @@ void player_and_city()
     std::mt19937 random{29};
     std::uniform_real_distribution<float> direction{-1.0F, 1.0F};
     for (int step = 0; step < 4000; ++step) {
-        player.walk(0.1F, city, {direction(random), 0, direction(random)}, true);
+        player.walk(0.1F, city, {direction(random), 0, direction(random)}, true, true);
         check(lc1::WorldCollision{city}.can_stand(player.position(), player.half_width(),
                                                   player.height()),
               "movement must preserve the nonpenetration invariant");
     }
 }
 
+void terrain_coverage()
+{
+    using namespace lc1;
+    // A partial last row and column, both edges of a 32 km square and a small map.
+    for (glm::ivec2 const metres :
+         {glm::ivec2{36000, 24000}, glm::ivec2{32000, 32000}, glm::ivec2{768, 512}}) {
+        auto const extent = (metres + 255) / 256;
+        for (auto focus : {glm::ivec2{0}, extent / 2, extent - 1, glm::ivec2{extent.x - 1, 0}}) {
+            auto nodes = terrain_lod(extent, focus);
+            std::vector<int> cover(extent.x * extent.y);
+            // Each interior edge segment must have an exact opposite at the neighbouring LOD.
+            using Edge = std::array<int, 4>;
+            std::map<Edge, int> seams;
+            for (auto node : nodes) {
+                auto const side = std::max(1, node.span);
+                auto const start = glm::ivec2(node.x, node.z);
+                auto const stop = glm::min(start + side, extent);
+                for (int z = start.y; z < stop.y; ++z)
+                    for (int x = start.x; x < stop.x; ++x) {
+                        ++cover[z * extent.x + x];
+                        if (glm::ivec2{x, z} == focus)
+                            check(!node.span, "the observation point stays editable");
+                    }
+                glm::ivec2 const low = start * 256, high = glm::min(stop * 256, metres);
+                auto edge = [&](glm::ivec2 a, glm::ivec2 b) {
+                    if ((a.x == b.x && (a.x == 0 || a.x == metres.x)) ||
+                        (a.y == b.y && (a.y == 0 || a.y == metres.y)))
+                        return;
+                    if (a.x > b.x || a.y > b.y)
+                        --seams[{b.x, b.y, a.x, a.y}];
+                    else
+                        ++seams[{a.x, a.y, b.x, b.y}];
+                };
+                if (!node.span) {
+                    // Editable terrain shares one metre samples with distant slopes.
+                    for (int x = low.x; x < high.x; ++x) {
+                        edge({x, high.y}, {x + 1, high.y});
+                        edge({x + 1, low.y}, {x, low.y});
+                    }
+                    for (int z = low.y; z < high.y; ++z) {
+                        edge({low.x, z}, {low.x, z + 1});
+                        edge({high.x, z + 1}, {high.x, z});
+                    }
+                    continue;
+                }
+                auto grid = terrain_grid(node, {low, high}, 256);
+                double area = 0;
+                for (std::size_t i = 0; i < grid.indices.size(); i += 3) {
+                    auto const a = grid.points.at(grid.indices.at(i));
+                    auto const b = grid.points.at(grid.indices.at(i + 1));
+                    auto const c = grid.points.at(grid.indices.at(i + 2));
+                    float const twice = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y);
+                    check(twice > 0, "all transition triangles face upwards");
+                    area += twice / 2;
+                    for (int j = 0; j < 3; ++j) {
+                        auto const p = grid.points[grid.indices[i + j]],
+                                   q = grid.points[grid.indices[i + (j + 1) % 3]];
+                        if ((p.x == q.x && (p.x == low.x || p.x == high.x)) ||
+                            (p.y == q.y && (p.y == low.y || p.y == high.y)))
+                            edge(glm::ivec2(p), glm::ivec2(q));
+                    }
+                }
+                check(area == (high.x - low.x) * (high.y - low.y),
+                      "triangles cover the clipped node");
+            }
+            check(std::ranges::all_of(cover, [](int n) { return n == 1; }),
+                  "cover every map chunk exactly once");
+            check(std::ranges::all_of(seams, [](auto const &p) { return p.second == 0; }),
+                  "no open edges between LODs");
+        }
+    }
+}
+
+void relief_across_chunks()
+{
+    using namespace lc1;
+    auto data = flat_world();
+    data.origin = {-512, -512};
+    data.tiles.assign(64, std::vector<TileData>(64));
+    data.spawn = {-500, 0, -500};
+    data.hills = {{{-200, 0}, 96, 40, glm::vec2{330, 0}, 16}};
+    data.rivers = {{{-100, 0}, {200, 0}, 4, 2, 0, {30, 30}}};
+    Continent world{std::move(data)};
+    for (float x : {-1.F, 0.F, 1.F, 199.F}) {
+        check(world.exterior({x, 0})->height < 29, "a river crosses chunk boundaries on a ridge");
+        check(near(world.exterior({x, -13})->height, 40.F),
+              "both sides preserve the uncut plateau");
+    }
+    check(near(world.exterior({300, 0})->height, 40.F), "long hill reaches its final chunk");
+}
+
+void bell_ascent()
+{
+    using namespace lc1;
+    auto const land = valley_fixture();
+    auto const &route = land.pilgrim_path();
+    check(!route.empty(), "a marked route connects the mill with the mountain shrine");
+    WorldCollision collision{land};
+    CharacterBody body;
+    auto p = route.front();
+    CharacterMotion motion{collision, body, p};
+    for (int direction : {1, -1}) {
+        for (std::size_t i = 1; i < route.size(); ++i) {
+            auto const goal = route[direction > 0 ? i : route.size() - 1 - i];
+            glm::vec3 delta{goal.x - p.x, 0, goal.z - p.z};
+            int const steps = int(std::ceil(glm::length(delta) * 6));
+            for (int k = 0; k < steps; ++k)
+                motion.update(1.F / 60, collision, body, p, delta * (60.F / steps));
+            check(glm::distance(p, goal) < .3F,
+                  std::format("bell trail blocked near ({}, {}, {}), reached ({}, {}, {})", goal.x,
+                              goal.y, goal.z, p.x, p.y, p.z));
+        }
+    }
+}
+
+void mill_walk()
+{
+    using namespace lc1;
+    auto const land = valley_fixture();
+    WorldCollision collision{land};
+    CharacterBody body;
+    for (int direction : {1, -1}) {
+        glm::vec3 p = direction == 1 ? glm::vec3(0, 0, 0) : glm::vec3(0, 0, 112);
+        CharacterMotion motion{collision, body, p};
+        for (int i = 0; i < 3; ++i) {
+            auto const *path =
+                land.road(RoadId{static_cast<std::uint32_t>(direction == 1 ? 40 + i : 42 - i)});
+            check(path != nullptr, "the falls walk connects the gate, pavilion, mill and village");
+            for (std::size_t j = 1; j < path->points.size(); ++j) {
+                auto goal = path->points[direction == 1 ? j : path->points.size() - 1 - j];
+                glm::vec2 delta = goal - glm::vec2{p.x, p.z};
+                int steps = static_cast<int>(std::ceil(glm::length(delta) * 10));
+                auto v = glm::vec3{delta.x, 0, delta.y} * (60.F / steps);
+                for (int k = 0; k < steps; k++) {
+                    motion.update(1.F / 60, collision, body, p, v);
+                    check(motion.on_ground() && p.y >= -.01F,
+                          "the bridge and approaches support the walker above the channel");
+                }
+                check(glm::distance(goal, glm::vec2{p.x, p.z}) < .01F,
+                      "both directions of the riverside route are unobstructed");
+            }
+        }
+    }
+}
+
+void forest_trunks()
+{
+    using namespace lc1;
+    auto data = flat_world();
+    data.regions.front().type = RegionType::Forest;
+    Continent const land{std::move(data)};
+    WorldCollision collision{land};
+    // Sample the visual grid, then query physics at the same root without a renderer.
+    bool const found = visit_landscape(
+        land, land.bounds(), land.bounds(), 1, false, [&](LandscapeSite const &tree, float) {
+            auto const p = tree.base;
+            auto const left = p - glm::vec3{2, 0, 0};
+            auto const right = p + glm::vec3{2, 0, 0};
+            if (!collision.can_stand(left, .3F, 1.8F) || !collision.can_stand(right, .3F, 1.8F))
+                return false;
+            check(!collision.can_stand(p, .3F, 1.8F), "the trunk occupies the rendered tree root");
+            auto const end = collision.move(left, {4, 0}, .3F, 1.8F);
+            check(end.x > left.x && end.x <= p.x - tree.radius() - .3F + .001F &&
+                      collision.can_stand(end, .3F, 1.8F),
+                  "a fast sweep stops at the trunk");
+            auto const up = glm::vec3{0, 1.5F, 0};
+            check(collision.segment_blocked(left + up, right + up, 0) &&
+                      collision.camera_fraction(right + up, left + up, .2F) < 1,
+                  "trunks block weapon and camera traces");
+            check(!collision.segment_blocked(left + up * 10.F, right + up * 10.F, 0),
+                  "a ray passes above the trunk");
+            return true;
+        });
+    check(found, "forest fixture has an approachable tree");
+}
+
 void present_relief()
 {
     lc1::Continent const world = lc1::Continent::make_present();
-    auto const hill = world.terrain_sample({96.0F, 32.0F});
+    using enum lc1::RegionType;
+    check(world.region_at({0, 32})->type == Plain &&
+              world.region_at({5271, -5267})->type == Forest &&
+              world.region_at({-11428, -5209})->type == Wasteland &&
+              world.region_at({-2932, -11127})->type == Highlands &&
+              world.region_at({-5768, -12416})->type == Taiga &&
+              world.region_at({-2, -12885})->type == Tundra &&
+              world.region_at({13123, -4037})->type == Archipelago,
+          "present map includes the regional biomes and eastern islands");
+    check(world.region_at({-2932, -11127})->walkable() &&
+              world.exterior({-2932, -11127})->height > 180,
+          "the northern range has a physical summit rather than a blocked tile");
+    check(world.hills().empty() && world.tunnels().empty() && world.pilgrim_path().empty() &&
+              world.rivers().empty() && !world.anchors().contains("MillWheel") &&
+              !world.location(lc1::LocationId{41}) && !world.road(lc1::RoadId{40}),
+          "the live continent has no demonstration mountain or mill loop");
+    check(world.ground_height({30, 34}) == 0.F && world.ground_height({29, 65}) == 0.F &&
+              lc1::WorldCollision{world}.can_stand({30, 0, 34}, .3F, 1.8F) &&
+              lc1::WorldCollision{world}.can_stand({31, 0, 62}, .3F, 1.8F),
+          "the former patrol house and stair tower leave open ground");
+}
+
+void valley_relief()
+{
+    auto const world = valley_fixture();
+    auto const plateau = world.exterior({-340, 204});
+    auto const valley = world.exterior({-340, 117});
+    auto const ridge = world.exterior({-340, 10});
+    check(plateau && valley && ridge && plateau->height > valley->height &&
+              ridge->height > valley->height && near(plateau->normal.y, 1.F),
+          "a flat western shelf and the opposite ridge enclose a lower valley");
+    auto const hill = world.exterior({96.0F, 32.0F});
     check(hill && hill->height > 9.5F, "present scene contains a substantial terrain hill");
     check(hill->normal.y < 0.999F, "terrain hill has a non-flat surface normal");
     auto const spawn_height = world.ground_height({world.spawn().x, world.spawn().z});
     check(spawn_height && near(*spawn_height, 0.0F), "spawn remains on flat traversable ground");
-    auto const showcase_edge = world.terrain_sample({22.0F, 32.0F});
+    auto const showcase_edge = world.exterior({22.0F, 32.0F});
     check(showcase_edge && near(showcase_edge->height, 0.0F),
           "terrain relief does not intrude into the PBR showcase footprint");
 
@@ -207,11 +423,11 @@ void present_relief()
     check(approach.has_value(), "hill approach is walkable");
     lc1::Character walker{world, {.position = {70.0F, *approach, 32.0F}}, {}};
     for (int frame = 0; frame < 500; ++frame) {
-        walker.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false);
+        walker.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false, true);
         apply_character_intent(walker, 1.0F / 60.0F, world, {});
     }
     check(walker.on_ground() && walker.position().y > 2.0F,
-          "character climbs the present scene relief instead of staying at Y=0");
+          "character climbs the fixture relief instead of staying at Y=0");
     auto const ground = world.ground_height({walker.position().x, walker.position().z});
     check(ground && std::abs(walker.position().y - *ground) < 0.01F,
           "character feet follow the sampled terrain height");
@@ -232,7 +448,7 @@ void present_relief()
         slope_jumper.request_jump();
         for (int frame = 0; frame < 600; ++frame) {
             apply_character_intent(slope_jumper, 1.0F / 60.0F, world, {});
-            slope_jumper.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, running);
+            slope_jumper.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, running, true);
         }
         apply_character_intent(slope_jumper, 1.0F / 60.0F, world, {});
         auto const landed_ground =
@@ -243,17 +459,58 @@ void present_relief()
     }
 }
 
+void continental_watersheds()
+{
+    using namespace lc1;
+    auto const world = Continent::make_present();
+    auto const map_point = [&](float x, float y) {
+        return world.bounds().min + glm::vec2{x, y} * 15.F;
+    };
+    auto const height = [&](float x, float y) {
+        return world.exterior(map_point(x, y)).value().height;
+    };
+    auto const summit = height(960, 1190);
+    auto const shoulder = height(985, 1265);
+    auto const coast = height(1080, 1350);
+    check(summit > 180 && summit > shoulder && shoulder > 50 && coast < 25 &&
+              world.ground_height(map_point(1080, 1350)).has_value(),
+          "the southwest spine descends through foothills to a walkable coastal plain");
+    for (auto p : {map_point(1420, 232), map_point(1716, 776), map_point(1036, 862)}) {
+        check(world.geography(p).y > 0 && world.ground_height(p).has_value(),
+              "both lakes and the main confluence are inland water");
+    }
+    auto const p = map_point(1080, 1350);
+    auto const ground = WorldCollision{world}.support_below({p.x, coast + 1, p.y}, 2);
+    check(coast > 0 && ground && std::abs(ground->height - coast) < .05F,
+          "terrain collision follows the atlas away from authored ridges");
+    for (float west : {650.F, 1250.F}) {
+        bool outlet = false;
+        for (float y = 125; y < 290 && !outlet; ++y)
+            for (float x = west; x < west + 350 && !outlet; ++x)
+                if (world.tile_at(map_point(x, y))->water_depth > 0)
+                    for (auto delta : {glm::vec2{16, 0}, glm::vec2{-16, 0}, glm::vec2{0, -16}})
+                        outlet |= world.region_at(map_point(x, y) + delta)->type == RegionType::Sea;
+        check(outlet, "each side of the north bay has streams reaching the sea");
+    }
+}
+
 void showcase_platform_jump()
 {
-    auto const continent = lc1::demo::make_continent({"present", 1});
+    auto const continent = lc1::demo::make_continent({"present", lc1::present_continent_version});
     check(lc1::WorldCollision{continent}.can_stand(continent.spawn(), 0.3F, 1.8F),
           "relocated showcase leaves the spawn clear");
-    auto const exhibit_origin = continent.spawn() + glm::vec3{-120, 0, 0};
+    auto const exhibit_origin =
+        continent.spawn() + lc1::demo::showcase_offset(continent.identity());
     check(!lc1::WorldCollision{continent}.can_stand(exhibit_origin + glm::vec3{13.5F, 0, 16}, 0.3F,
                                                     1.8F),
           "showcase collision moves with the exhibit");
     auto const blocks = lc1::demo::showcase_blocks();
-    lc1::Continent const world = lc1::Continent::make_present(blocks);
+    // The unshifted plinths overlap the riverside path on the present map.
+    // Exercise the two ledge heights on the same flat ground.
+    auto floor = flat_world();
+    floor.origin.y = 0;
+    floor.spawn.z = 32;
+    lc1::Continent const world{floor, blocks};
 
     // The east front plinth is x in [6, 21], z in [14, 18], top at y=0.8.
     lc1::Character character{world, {.position = {13.5F, 0.0F, 18.8F}}, {}};
@@ -266,7 +523,7 @@ void showcase_platform_jump()
             break;
         }
         if (character.position().z > 17.0F)
-            character.walk(1.0F / 60.0F, world, {0.0F, 0.0F, -1.0F}, false);
+            character.walk(1.0F / 60.0F, world, {0.0F, 0.0F, -1.0F}, false, true);
     }
     check(!reached_plinth && character.on_ground() && std::abs(character.position().y) < 0.01F &&
               character.position().z > 18.0F,
@@ -278,7 +535,7 @@ void showcase_platform_jump()
         if (block.min.x == 6.0F && block.min.z == -18.0F && block.max.y == 0.8F)
             block.max.y = 0.4F;
     }
-    lc1::Continent const low_world = lc1::Continent::make_present(low_blocks);
+    lc1::Continent const low_world{floor, low_blocks};
     lc1::Character low_jumper{low_world, {.position = {13.5F, 0.0F, 18.8F}}, {}};
     low_jumper.request_jump();
     bool reached_low_plinth = false;
@@ -289,7 +546,7 @@ void showcase_platform_jump()
             break;
         }
         if (low_jumper.position().z > 17.0F)
-            low_jumper.walk(1.0F / 60.0F, low_world, {0.0F, 0.0F, -1.0F}, true);
+            low_jumper.walk(1.0F / 60.0F, low_world, {0.0F, 0.0F, -1.0F}, true, true);
     }
     check(reached_low_plinth, "a half-meter jump lands on a reachable walkable ledge");
 
@@ -300,7 +557,7 @@ void showcase_platform_jump()
           "showcase plinth landing stays within the platform footprint");
 
     // Moving on the plinth must not treat the solid block underneath as an invalid start.
-    descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false);
+    descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, false, true);
     apply_character_intent(descending, 1.0F / 60.0F, world, {});
     check(descending.on_ground() && descending.position().y > 0.7F,
           "walking on a showcase plinth remains valid");
@@ -312,7 +569,7 @@ void showcase_platform_jump()
     bool reached_ground = false;
     for (int frame = 0; frame < 300; ++frame) {
         apply_character_intent(descending, 1.0F / 60.0F, world, {});
-        descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, true);
+        descending.walk(1.0F / 60.0F, world, {1.0F, 0.0F, 0.0F}, true, true);
         if (descending.on_ground() && descending.position().y < 0.1F) {
             reached_ground = true;
             break;
@@ -331,8 +588,9 @@ void scenario_blocks()
                                   .solid = false,
                                   .shape = BlockShape::CylinderY};
     std::array const blocks{platform, ornament};
-    for (auto const *map : {"prototype", "present"}) {
-        auto const continent = Continent::load({map, 1}, blocks);
+    for (auto const &map : {ContinentIdentity{"prototype", 1},
+                            ContinentIdentity{"present", present_continent_version}}) {
+        auto const continent = Continent::load(map, blocks);
         auto const &placed = continent.blocks().back();
         check(placed.min == continent.spawn() + ornament.min &&
                   placed.max == continent.spawn() + ornament.max && !placed.solid &&
@@ -347,7 +605,7 @@ void scenario_blocks()
 
 void switchback_stairs()
 {
-    lc1::Continent const world = lc1::Continent::make_present();
+    lc1::Continent const world = lc1::Continent::make_prototype();
 
     // The southwest corner has open ground plus both stacked landings at one XZ.
     auto const ground_level = lc1::WorldCollision{world}.support_below({29.0F, 0.5F, 65.0F}, 0.6F);
@@ -372,7 +630,7 @@ void switchback_stairs()
     auto step_towards = [&](glm::vec3 direction, auto stop) {
         for (int frame = 0; frame < 1600; ++frame) {
             apply_character_intent(character, 1.0F / 60.0F, world, {});
-            character.walk(1.0F / 60.0F, world, direction, false);
+            character.walk(1.0F / 60.0F, world, direction, false, true);
             if (stop(character.position()))
                 break;
         }
@@ -550,27 +808,4 @@ void camera_lock_and_edge_pan()
           "free camera center stays within the continent");
 }
 
-} // namespace
-
-int main()
-{
-    try {
-        grid_and_terrain();
-        collision_and_sliding();
-        terrain_collision_candidates();
-        player_and_city();
-        present_relief();
-        scenario_blocks();
-        showcase_platform_jump();
-        switchback_stairs();
-        camera_projection();
-        perspective_camera_zoom();
-        camera_lock_and_edge_pan();
-        std::cout
-            << "continent: terrain, continuous collision, sliding and city traversal passed\n";
-    }
-    catch (std::exception const &error) {
-        std::cerr << "continent test failed: " << error.what() << '\n';
-        return EXIT_FAILURE;
-    }
-}
+} // namespace tests

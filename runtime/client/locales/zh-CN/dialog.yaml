@@ -1,0 +1,19 @@
+talk: 按 F 与{target_name}交谈
+end_conversation: F：结束对话
+wages: 周薪 {weekly} 枚莫那塔，欠薪 {arrears} 枚
+mercenary: 雇佣兵
+volunteer: 志愿兵
+offer: '{role} · 等级 {level} · 签约金 {bonus} 枚莫那塔，周薪 {weekly} 枚'
+attack: '{item} · 攻击力 {attack}'
+renown: 需要声望 {required}（当前 {current}）
+poor: 莫那塔不足。
+empty: 背包里没有可拆解的装备。
+salvage: '{item}，已选 {selected}/{held}，每件 {price} 枚莫那塔，共得 {reward} 枚。'
+no_room: 背包放不下拆解所得的莫那塔。
+changed: 背包里的数量已变化，请重新确认。
+required: 需要：
+receive: 获得：
+input: '{item} {held}/{quantity}'
+output: '{item} ×{quantity}'
+missing: 还缺{item} ×{quantity}。
+full: 背包容量不足。

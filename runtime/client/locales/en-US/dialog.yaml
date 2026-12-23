@@ -1,0 +1,19 @@
+talk: Press F to talk to {target_name}
+end_conversation: 'F: End conversation'
+wages: '{weekly} Moneta/week • Owed {arrears}'
+mercenary: Mercenary
+volunteer: Volunteer
+offer: '{role} • Lv. {level} • {bonus} Moneta upfront, {weekly}/week'
+attack: '{item} • Attack {attack}'
+renown: 'Renown required: {required} (you have {current})'
+poor: Not enough Moneta.
+empty: No salvageable equipment in your bag.
+salvage: '{item} {selected}/{held} at {price} Moneta each. Receive {reward} Moneta.'
+no_room: Not enough room for the Moneta after salvage.
+changed: Bag quantity changed. Review the updated selection.
+required: 'Required: '
+receive: 'Receive: '
+input: '{item} {held}/{quantity}'
+output: '{item} x{quantity}'
+missing: Missing {item} x{quantity}.
+full: Bag capacity exceeded.

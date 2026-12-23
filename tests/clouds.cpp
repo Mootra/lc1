@@ -205,7 +205,8 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
 
     // A ground plane below the horizon: rays that hit it must never march the layer.
     lc1::GpuTexture texture{
-        device, lc1::Image::load_from_file("runtime/assets/textures/prototype-white.png")};
+        device, lc1::Image::load_from_file("runtime/client/assets/textures/prototype-white.png"),
+        lc1::TextureColorSpace::Srgb};
     auto material =
         lc1::MaterialInfo{.parameters = {.metallic_factor = 0.0F, .roughness_factor = 0.8F},
                           .base_color = {.texture = &texture}};
@@ -219,7 +220,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     lc1::scene::GpuModel ground{lc1::GpuMesh{device, std::span<lc1::Vertex const>{vertices},
                                              std::span<std::uint32_t const>{indices}}};
     lc1::scene::Scene scene;
-    scene.add_model(lc1::scene::Model{.asset = &ground, .material = &material});
+    auto *plane = scene.add_model(lc1::scene::Model{.asset = &ground, .material = &material});
     // Sun in front of the camera and well above the horizon: the layer must show
     // directional lighting, forward scattering and self shadowing.
     scene.add_light(lc1::scene::to_light(
@@ -241,7 +242,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     clouds.enabled = true;
     // The behavioural checks need several cloud masses in frame whichever way the
     // shipped default scale is tuned, so they pin their own.
-    clouds.noise_scale = 8000.0F;
+    clouds.noise_scale = 560.0F;
     auto const first = capture(device, renderer, frame, camera, scene);
     check(first.ldr != clear_sky.ldr, "tone mapping must sample the composited HDR image");
     check(frame.hdr_cloud_image.has_value(), "cloud rendering must produce a composited HDR image");
@@ -361,7 +362,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     // A longer sun column must account for the cloud above the local surface.
     auto const lighting_wind = clouds.wind_velocity;
     clouds.wind_velocity = glm::vec3{0};
-    clouds.light_march_distance = 100.0F;
+    clouds.light_march_distance = (clouds.top - clouds.bottom) * 0.05F;
     auto const short_column = capture(device, renderer, frame, camera, scene);
     clouds.light_march_distance = lc1::CloudSettings{}.light_march_distance;
     auto const full_column = capture(device, renderer, frame, camera, scene);
@@ -397,21 +398,96 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         clouds = lc1::CloudSettings{};
         clouds.enabled = true;
         clouds.wind_velocity = glm::vec3{0};
+        // Moving the far plane must not move the clouds when looking down from
+        // an overview at large world coordinates, with wind and scene depth absent.
+        auto overview = camera;
+        overview.set_position({13200, 1200, -9300});
+        overview.add_pitch(-52.F);
+        clouds.debug = lc1::CloudSettings::Debug::Density;
+        overview.set_zfar(4000);
+        auto const nearby = capture(device, renderer, frame, overview, unlit, true, {160, 90});
+        overview.set_zfar(128000);
+        auto const distant = capture(device, renderer, frame, overview, unlit, true, {160, 90});
+        double change = 0, total = 0;
+        for (std::size_t i = 0; i < nearby.hdr.size(); ++i) {
+            change += std::abs(nearby.hdr[i].r - distant.hdr[i].r);
+            total += nearby.hdr[i].r;
+        }
+        check(total > 0 && change < total * .001, "far plane must not displace clouds");
+        std::cout << "overview density change " << change / total << std::endl;
+        // Track the same air mass across consecutive frames at map scale.
+        auto const origin = overview.position();
+        clouds.wind_velocity = {5, 0, 2};
+        for (int step = 1; step <= 8; ++step) {
+            float const time = step / 60.F;
+            overview.set_position(origin + clouds.wind_velocity * time);
+            unlit.set_sky(lc1::scene::Sky{.color = {}, .elapsed_seconds = time});
+            auto const tracked = capture(device, renderer, frame, overview, unlit, true, {160, 90});
+            change = 0;
+            for (std::size_t i = 0; i < tracked.hdr.size(); ++i)
+                change += std::abs(tracked.hdr[i].r - distant.hdr[i].r);
+            check(change < total * .001, "tracking the wind must keep cloud silhouettes stable");
+        }
+        clouds.wind_velocity = glm::vec3{0};
+        clouds.debug = lc1::CloudSettings::Debug::Off;
         auto underside_camera = camera;
-        underside_camera.set_position({5500.0F, 40.0F, 4000.0F});
+        underside_camera.set_position({385.0F, 2.8F, 280.0F});
         underside_camera.add_pitch(20.0F);
         lc1::OutputSettings const display_output{.exposure = 2.0F,
                                                  .encoding = lc1::OutputEncoding::Srgb};
         save(capture(device, renderer, frame, underside_camera, scene, true, {960, 540}, nullptr,
                      {}, display_output),
              "artifacts/clouds-ground.ppm");
-        underside_camera.set_position({5500.0F, 700.0F, 1500.0F});
+        underside_camera.set_position({385.0F, 49.0F, 105.0F});
         underside_camera.add_pitch(35.0F);
         save(capture(device, renderer, frame, underside_camera, scene, true, {960, 540}, nullptr,
                      {}, display_output),
              "artifacts/clouds-underside.ppm");
+        auto interior = camera;
+        interior.set_position({385, 164.5F, 280});
+        clouds.view_steps = 16;
+        clouds.light_steps = 2;
+        save(capture(device, renderer, frame, interior, scene, true, {960, 540}, nullptr, {},
+                     display_output),
+             "artifacts/clouds-inside.ppm");
+        auto edge = interior;
+        edge.set_position({420, 166.6F, 490});
+        save(capture(device, renderer, frame, edge, scene, true, {960, 540}, nullptr, {},
+                     display_output),
+             "artifacts/clouds-edge.ppm");
+        auto above = interior;
+        above.set_position({385, 273, 280});
+        above.add_pitch(-28.F);
+        save(capture(device, renderer, frame, above, scene, true, {960, 540}, nullptr, {},
+                     display_output),
+             "artifacts/clouds-above.ppm");
+        clouds.debug = lc1::CloudSettings::Debug::ViewTransmittance;
+        clouds.coverage = 1.F;
+        constexpr vk::Extent2D odd{65, 65};
+        auto opacity = [&](lc1::scene::FpsCamera &view) {
+            return capture(device, renderer, frame, view, scene, true, odd).hdr[32 * 65 + 32].r;
+        };
+        check(opacity(interior) > 0.1F, "horizontal ray sees cloud inside the layer");
+        for (float pitch : {-35.F, 35.F}) {
+            auto tilted = interior;
+            tilted.add_pitch(pitch);
+            check(opacity(tilted) > 0.01F, "in-cloud rays march toward both layer boundaries");
+        }
+        auto down = interior;
+        down.add_pitch(-60.F);
+        auto const open = opacity(down);
+        auto const original_transform = plane->state.world_transform;
+        plane->state.world_transform[3] = glm::vec4{interior.position() - glm::vec3{0, 1, 0}, 1};
+        auto const occluded = opacity(down);
+        plane->state.world_transform = original_transform;
+        check(occluded > 0 && occluded < 1.F - std::exp(-clouds.extinction * 1.2F) &&
+                  occluded < open,
+              "only the metre of cloud before the foreground plane contributes");
+        clouds = lc1::CloudSettings{};
+        clouds.enabled = true;
+        clouds.wind_velocity = glm::vec3{0};
         auto sunlit_camera = camera;
-        sunlit_camera.set_position({5500.0F, 40.0F, -4000.0F});
+        sunlit_camera.set_position({385.0F, 2.8F, -280.0F});
         sunlit_camera.add_yaw(180.0F);
         sunlit_camera.add_pitch(20.0F);
         save(capture(device, renderer, frame, sunlit_camera, scene, true, {960, 540}, nullptr, {},
@@ -458,16 +534,17 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         constexpr vk::Extent2D artifact_extent{480, 270};
         double clear_ms = 0.0;
         double cloud_ms = 0.0;
-        // From below the layer but well off the ground: a view into the deck rather
+        // From above the layer: a view into the deck rather
         // than along it, where the layer's thickness and structure are visible.
         auto showcase_camera = camera;
-        showcase_camera.set_position({0.0F, 5000.0F, 0.0F});
-        showcase_camera.add_pitch(glm::radians(-89.0F));
+        showcase_camera.set_position({0.0F, 350.0F, 0.0F});
+        showcase_camera.add_pitch(-65.F);
         clouds.enabled = true;
         // A character-name style world label over the layer: the outline has to keep it
         // readable over sky, cloud and terrain alike.
         lc1::GpuFont const font{
-            device, lc1::text::GlyphAtlas{"runtime/assets/fonts/SourceHanSansCN-Regular.otf", {}}};
+            device,
+            lc1::text::GlyphAtlas{"runtime/client/assets/fonts/SourceHanSansCN-Regular.otf", {}}};
         // Inside the camera's far plane: a label beyond it is clipped, not dimmed.
         auto const label_center =
             showcase_camera.position() + showcase_camera.forward() * 260.0F + glm::vec3{0, 45, 0};
@@ -491,7 +568,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         std::array<double, 15> clear_times{};
         std::array<double, 15> cloud_times{};
         auto performance_camera = camera;
-        performance_camera.set_position({5500.0F, 40.0F, 4000.0F});
+        performance_camera.set_position({385.0F, 2.8F, 280.0F});
         performance_camera.add_pitch(20.0F);
         auto const performance_wind = clouds.wind_velocity;
         clouds.wind_velocity = glm::vec3{0};
@@ -640,7 +717,7 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     clouds.top = clouds.bottom;
     rejects([&] { renderer.add_passes(graph, frame, target, scene, camera); },
             "a layer with no thickness must be rejected");
-    clouds.top = 3500.0F;
+    clouds.top = lc1::CloudSettings{}.top;
     clouds.view_steps = 0;
     rejects([&] { renderer.add_passes(graph, frame, target, scene, camera); },
             "a ray march without view steps must be rejected");

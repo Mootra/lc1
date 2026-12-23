@@ -1,0 +1,12 @@
+greeting:
+  text: Good to see you, {talker_name}.
+  choices:
+    chat: Let's discuss your service.
+    follow: Follow me.
+    wait: Wait here.
+    goodbye: See you later.
+reply:
+  text: I am glad we are in the same party.
+  choices:
+    dismiss: You are released from service.
+    goodbye: Take care.

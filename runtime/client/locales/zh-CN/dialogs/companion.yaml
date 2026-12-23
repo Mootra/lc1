@@ -1,0 +1,12 @@
+greeting:
+  text: 很高兴见到你，{talker_name}。
+  choices:
+    chat: 谈谈你在队里的差事吧。
+    follow: 跟我来。
+    wait: 在这里等我。
+    goodbye: 回头见。
+reply:
+  text: 能和你在同一个队里，我很高兴。
+  choices:
+    dismiss: 你可以离队了。
+    goodbye: 保重。

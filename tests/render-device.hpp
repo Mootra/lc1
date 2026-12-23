@@ -29,6 +29,8 @@ inline Device make_render_device(Instance const &instance, vk::SurfaceKHR surfac
         .features =
             {
                 &vk::PhysicalDeviceFeatures::sampleRateShading,
+                &vk::PhysicalDeviceFeatures::shaderStorageImageReadWithoutFormat,
+                &vk::PhysicalDeviceFeatures::shaderStorageImageWriteWithoutFormat,
                 &vk::PhysicalDeviceFeatures::samplerAnisotropy,
                 // Slang loads heap acceleration-structure addresses as 64-bit integers.
                 &vk::PhysicalDeviceFeatures::shaderInt64,
@@ -75,9 +77,9 @@ inline Device make_render_device(Instance const &instance, vk::SurfaceKHR surfac
     }
     if (selected == nullptr) {
         if (filtered)
-            fail("LC1_DEVICE=\"{}\" matched no usable rendering test device", requested);
-        fail("rendering tests require a non-CPU Vulkan 1.4 device with the requested "
-             "features and a graphics+compute+present queue");
+            throw Error("LC1_DEVICE=\"{}\" matched no usable rendering test device", requested);
+        throw Error("rendering tests require a non-CPU Vulkan 1.4 device with the requested "
+                    "features and a graphics+compute+present queue");
     }
     for (auto const &extension : selected->enumerateDeviceExtensionProperties()) {
         if (std::strcmp(extension.extensionName.data(), "VK_KHR_portability_subset") == 0)

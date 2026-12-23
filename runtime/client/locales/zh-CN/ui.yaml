@@ -1,0 +1,295 @@
+menu:
+  title: "lc1 主菜单"
+  start: "开始游戏"
+  load: "读取存档"
+  settings: "设置"
+  quit: "退出"
+  close: "关闭 (Esc)"
+settings:
+  title: "lc1 设置"
+  language: "语言"
+  volume: "音量"
+  scale: "界面缩放"
+  reset: "重置缩放"
+  back: "返回主菜单"
+save:
+  title: "保存游戏"
+  open: "保存游戏 (F6)"
+  name: "存档名称"
+  warning: "保存将覆盖此存档。"
+  overwrite: "覆盖存档"
+  save: "保存"
+  cancel: "取消"
+  load_title: "读取存档"
+  refresh: "刷新"
+  empty: "没有找到存档。"
+  load: "读取"
+  replace: "读档将丢失当前未保存的进度。"
+  hint: "F6 保存游戏 / F9 读取存档"
+  list_failed: "无法列出存档，请尝试刷新。"
+  saved: "已保存：{0}"
+  save_failed: "保存失败：{0}"
+  load_failed: "读取失败：{0}"
+graphics:
+  title: "画面设置"
+  custom: "自定义"
+  preset: "画质预设"
+  scale: "渲染比例"
+  off: "关闭"
+  active: "当前 MSAA"
+  vsync: "垂直同步"
+  limit: "帧率上限"
+  unlimited: "不限"
+  shadows: "光线查询阴影"
+  cap: "阴影射线数上限"
+  filter: "阴影空间滤波"
+  rays: "每个探针的射线数"
+  budget: "探针更新比例"
+  water: "水体"
+  interfaces: "水体界面数"
+  samples: "散射采样数"
+  absorption: "吸收"
+  scattering: "散射"
+  ripples: "涟漪"
+  foam: "泡沫"
+  caustics: "焦散"
+  mist: "水雾"
+  banks: "潮湿岸边"
+  clouds: "云层"
+  view_steps: "云层视线步数"
+  light_steps: "云层光照步数"
+  bloom: "辉光"
+  apply: "应用并保存"
+  revert: "撤销更改"
+  presets:
+    Low: 低
+    Medium: 中
+    Native Performance: 原生分辨率（性能）
+    High: 高
+    Ultra: 极高
+character:
+  title: "角色与背包"
+  control: "控制角色"
+  party: "队伍"
+  party_id: "队伍 {0}"
+  none: "未加入队伍"
+  me: "（我）"
+  captive: "（俘虏）"
+  contract: "周薪 {0} · {1:.1f} 天后发薪 · 欠薪 {2}"
+  empty: "暂无队员。"
+  details: "角色"
+  age: "年龄：{0}   等级：{1}"
+  faction: "势力：{0}"
+  membership: "队伍：{0}"
+  background: "背景"
+  no_background: "暂无背景介绍。"
+  attributes: "属性"
+  health: "生命值：{0:.0f} / {1:.0f}{2}"
+  dead: "（已死亡）"
+  armor: "护甲：{0:.1f}"
+  stats: "力量：--    敏捷：--"
+  order: "指令：{0}"
+  follow: "跟随"
+  wait: "等待"
+  idle: "无"
+  unavailable: "-- 表示暂未开放"
+  factions: {"Empire": "帝国", "North Tribe": "北方部族", "Merchants Guild": "商人公会", "Mystic Order": "秘法教团", "Woodland Clans": "森林氏族", "Western Caravans": "西部商队", "Island Freeports": "群岛自由港"}
+inventory:
+  title: "背包"
+  capacity: "背包容量。暂不支持更换背包。"
+  all: "全部"
+  equipment: "装备"
+  items: "物品"
+  search: "搜索物品…"
+  details: "详情"
+  discard: "丢弃"
+  empty: "没有符合条件的物品。"
+  transfer: "转移"
+  no_transfer: "暂不支持转移物品。"
+  discard_title: "丢弃物品"
+  quantity: "数量"
+  count: "数量：{0}"
+  each: "单重：{0:.2f} kg"
+  stack: "总重：{0:.2f} kg"
+  character: "角色"
+  item: "物品"
+  reset: "重置视角"
+  rotate: "拖动旋转"
+  gear: "装备"
+  slots: "部位"
+  head: "头部"
+  body: "躯干"
+  feet: "足部"
+  hand: "主手"
+  current: "已装备 / {0}"
+  extinguished: "已熄灭"
+  burning: "燃烧中"
+  light_on: "照明：开"
+  light_off: "照明：关"
+  attack: "攻击力：{0:.1f}"
+  range: "攻击距离：{0:.1f} m"
+  selected: "选中物品"
+  wood: "用于锻造和制作的木材。"
+  pig_iron: "供铁匠冶炼的生铁。"
+  moneta: "购买物品和服务的货币。"
+  slot: "装备部位：{0}"
+  dig: "左键挖掘，右键填土"
+  toggle: "左键开关照明"
+  torch: "手持时燃烧，照亮周围。"
+  equip: "装备"
+  unequip: "卸下"
+  no_room: "背包装不下替换下来的装备。"
+  full: "背包容量不足。"
+  save: "保存预设"
+  apply: "应用预设"
+  no_presets: "暂不支持装备预设。"
+hud:
+  runtime: "窗口尺寸：{0}×{1}\n帧率：{2:.1f}\n光照：{3}\n曝光：{4:.2f}\nX {5:.2f}  Y {6:.2f}  Z {7:.2f}"
+  window: "lc1 · {0} · {1} · 光照：{2} · 曝光：{3:.2f}"
+  party: "队伍：{0} 名同伴  |  G 指挥"
+  owed: "拖欠{0} {1} 枚莫那塔{2}"
+  leaving: "（下次发薪日将离队）"
+  flight: "飞行 · 空格上升 · Ctrl 下降 · P 退出"
+  market: "南田集市  {0:02} 时  |  余粮 {1} 袋  |  持有 {2} 袋 · {3} 莫那塔\n[1] 买一袋 {4}  [2] 卖一袋 {5}"
+  counter: "南田酒馆  {0:02} 时  |  便当 {1} 份  |  {2} 莫那塔\n[1] 买便当 {3}  [2] 住店 {4} · 次晨 08 时退房  [3] 退房  |  {5}"
+  bed: "楼上客床  |  {0}  |  [1] 睡到早上 08 时  [2] 退房"
+  closed: "南田集市已收摊 · 营业时间 08–18 时"
+  sleeping: "正在休息  {0:02} 时  |  移动或按 F 起身"
+  occupancy: ["空床", "客满", "已为你留床"]
+  service_result: ["已完成", "库存、余额、容量或床位不足", "现在无法接待"]
+  pickup: "按 F 拾取{0}"
+  full: "背包已满，无法拾取{0}"
+  prune: "按 F 修剪树枝"
+  pruning: "正在修剪树枝"
+  mine: "铁矿脉，需要使用镐"
+  collect: "拾取剩余的生铁"
+  recovery: "铁矿脉将在 {0:.0f} 秒后恢复"
+  wilderness: "荒野"
+  lighting: ["全部", "平行光", "点光源", "聚光灯", "球形光源", "仅自发光"]
+  places: {
+    "present.region.1": "帝国低地",
+    "present.region.2": "林地",
+    "present.region.3": "群山",
+    "present.region.4": "西部荒原",
+    "present.region.5": "外海",
+    "present.region.6": "北方冻原",
+    "present.region.7": "北方针叶林",
+    "present.region.8": "东部群岛",
+    "present.location.1": "长风城",
+    "present.location.2": "南田村",
+    "present.location.7": "南湾海岸",
+    "present.location.20": "麦渡",
+    "present.location.21": "东粮仓",
+    "present.location.22": "北路集",
+    "present.location.23": "雪松谷",
+    "present.location.24": "西林驿",
+    "present.location.25": "湾林村",
+    "present.location.26": "赭泉",
+    "present.location.27": "红岩台",
+    "present.location.28": "铁关",
+    "present.location.29": "雪原营地",
+    "present.location.30": "松哨村",
+    "present.location.31": "潮水港",
+    "present.location.32": "东锚港",
+    "present.road.1": "城南大道",
+    "present.road.6": "南湾小径"
+  }
+debug:
+  title: "lc1 调试信息"
+  time: "时间：{0:02}:{1:02}"
+  speed: "游戏速度"
+  flight: "飞行速度"
+  terrain: "地形"
+  weather: "天气：{0}   水深：{1:.2f} m"
+  snow: "雪"
+  rain: "雨"
+  clear: "晴"
+  collapsed: "倒塌建筑：{0}"
+  ahead: "前方距离"
+  height: "高度"
+  radius: "半径"
+  power: "强度"
+  dig: "挖掘"
+  fill: "填土"
+  grass: "草地密度"
+  fog: "雾"
+  start: "起雾距离（米）"
+  end: "浓雾距离（米）"
+  clouds: "体积云"
+  enabled: "启用"
+  coverage: "覆盖率"
+  density: "密度"
+  brightness: "亮度"
+  bottom: "云底高度"
+  top: "云顶高度"
+  shape: "形状尺度"
+  detail: "细节"
+  extinction: "消光系数"
+  anisotropy: "各向异性"
+  wind: "风速（米/秒）"
+  off: "关闭"
+  sun: "阳光透射率"
+  view: "视线透射率"
+  steps: "步数"
+  mode: "调试视图"
+  target: "交互目标：{0}"
+  missing: "无"
+  relations: "关系"
+  crimes: "{0} · 袭击 {1} 次 · 杀人 {2} 次"
+  detained: "拘留剩余 {0:.1f} 秒"
+  wanted: "通缉 · 罚金 {0} 枚莫那塔"
+  pay: "缴纳罚金"
+  dueling: "正在与{0}决斗"
+  yield: "认输"
+  war: "交战"
+  alliance: "结盟"
+  truce: "停战"
+  peace: "和平"
+  declare: "宣战"
+  improve: "改善关系"
+  insult: "侮辱"
+  stop: "停止劫掠"
+  raid: "劫掠"
+  enemy: "仇敌：{0}"
+  nearby: "附近角色"
+  duel: "决斗"
+  forgive: "原谅"
+  grudge: "结仇"
+  trade: "购买木材（1 枚莫那塔）"
+music:
+  heading: 音乐
+  now: "正在播放：{0}"
+  none: "（无）"
+  choose: "选择音乐…"
+  stop: "停止"
+  error: "音乐错误：{0}"
+  title: "选择音乐"
+  up: "上级目录"
+  home: "主目录"
+  refresh: "刷新"
+  empty: "（未选择目录）"
+  directory: "[目录] {0}"
+
+formation:
+  title: 军队指挥
+  all: 全军
+  assign: 编入选定队伍
+  disband: 恢复自由跟随
+  selected: '已选 {} 人'
+  commander: 任命指挥官
+  release: 解除任命
+  leader_only: 只有队长可以下令
+  drag: '左键框选队员，右键移动，向右拖出阵线。右键点击敌人冲锋。'
+  empty: '先选择 1–9 队，勾选成员并编入队伍。'
+  stats: '{} 队 · {} 人  |  士气 {:.0f}%  训练 {:.0f}%'
+  route: 溃退中
+  columns: 每排人数（0 自动）
+  interval: 间距
+  fire: 自由射击
+  kneel: 前排蹲下
+  roster: 队员
+  close: '结束指挥 [G]'
+  tabs: ['行军 F1','阵型 F3','战斗 F5','射击 F7','间距 F8']
+  shapes: [纵队,横队,散兵阵,楔形阵,盾墙,方阵,圆阵]
+  orders: [跟随,移动,驻守,推进,冲锋,接敌,撤退,集结,训练]
+  face: 面向镜头前方
