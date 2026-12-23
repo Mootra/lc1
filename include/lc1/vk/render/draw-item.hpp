@@ -34,10 +34,12 @@ struct DrawItem {
     std::array<glm::vec3, 2> skinned_bounds{};
     bool skinned_has_tangents = false;
     std::span<std::uint32_t const> skin_indices{};
-    // Raster path: the index buffer is borrowed from the asset, transforms belong to this pose.
+    // GPU skinning: asset group indices are borrowed, transforms belong to this pose.
     std::uint64_t skin_groups = 0;
     std::shared_ptr<std::vector<glm::mat4x3> const> skin_transforms{};
+    std::size_t transform_offset = 0;
     GpuMesh const *source_mesh = nullptr;
+    bool deformation_changed = false;
     // Slot in the full scene, independent of which other meshes the camera culled.
     std::size_t geometry_slot = 0;
     bool outside_view = false;

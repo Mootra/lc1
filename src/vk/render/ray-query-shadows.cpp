@@ -274,7 +274,7 @@ void RayQueryShadows::record_visibility(CommandBuffer &cmd, FrameResources &reso
             if (item.outside_view || item.view_index_count == 0)
                 continue;
             raster.apply(cmd, shaders, item);
-            bool const moving = item.skinned_vertices || i >= previous_draws_.size() ||
+            bool const moving = item.source_mesh || i >= previous_draws_.size() ||
                                 previous_draws_[i].geometry != item.geometry_identity() ||
                                 previous_draws_[i].model_matrix != item.model_matrix;
             VisibilityPushData const pass{

@@ -360,7 +360,13 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
     };
     batch_model->state.set_local_transform(4, {.translation = {8, 0, 0}});
     batch_model->state.set_local_transform(5, {.translation = {8, 0, 0}});
-    check(raster().empty() && batch_scene.draws(glm::mat4{1}).size() == 4,
+    auto const casters = batch_scene.draws(glm::mat4{1}, lc1::scene::DrawScope::RayQueries);
+    check(raster().empty() && casters.size() == 4 &&
+              std::ranges::all_of(casters,
+                                  [](auto const &draw) {
+                                      return draw.outside_view && draw.skin_transforms &&
+                                             !draw.skinned_vertices;
+                                  }),
           "offscreen animated geometry must still be available to ray queries");
     batch_model->state.set_local_transform(5, {.translation = {-8, 0, 0}});
     auto const straddling = raster();
@@ -484,6 +490,14 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
         check(pixels != low_pixels &&
                   pixels == render(device, renderer, low_frame, camera, lights, reference),
               "raster-only skinning must match CPU-deformed geometry across poses");
+        renderer.apply_settings(high);
+        renderer.reset_history();
+        auto const traced = render(device, renderer, skin_frame, camera, lights, visible);
+        renderer.reset_history();
+        auto baked_frame = renderer.make_frame_resources(3);
+        check(traced == render(device, renderer, baked_frame, camera, lights, reference),
+              "compute-skinned surfaces and ray shadows must match CPU-deformed geometry");
+        renderer.apply_settings(quality);
     }
     check(!std::ranges::equal(low_pixels, high_pixels),
           "shadow switch must change shadowed pixels");

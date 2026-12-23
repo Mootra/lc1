@@ -226,7 +226,7 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, Dra
     struct SkinWork {
         ModelEntry *entry;
         std::size_t index;
-        bool raster_skin;
+        bool gpu_skin;
         std::size_t count;
     };
 
@@ -288,10 +288,14 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, Dra
                 count = skins[*skin].view_index_count;
             if (raster && count == 0)
                 continue;
-            if (raster && view_projection && !state.local_bounds) {
-                auto const bounds =
+            bool culled = outside;
+            std::array<glm::vec3, 2> bounds{};
+            if (scope != DrawScope::Full) {
+                bounds =
                     skin ? model.asset->skin_bounds(*skin, entry->skin_matrices) : mesh.bounds();
-                if (outside_frustum(*view_projection * placement.model_matrix, bounds))
+                if (view_projection && !state.local_bounds)
+                    culled = outside_frustum(*view_projection * placement.model_matrix, bounds);
+                if (raster && culled)
                     continue;
             }
             auto &draw = result.emplace_back(DrawItem{
@@ -303,19 +307,23 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, Dra
                 .depth_bias = state.depth_bias,
                 .view_index_count = count,
                 .geometry_slot = slot,
-                .outside_view = outside});
+                .outside_view = culled});
             if (skin) {
                 auto const &cached = entry->skinned_vertices[*skin];
                 auto const &groups = model.asset->skin_groups(*skin);
-                bool const raster_skin = raster && groups.indices != 0;
-                if (raster_skin ? !cached.transforms : !cached.vertices) {
+                bool const gpu_skin = scope != DrawScope::Full;
+                if (gpu_skin ? !cached.transforms : !cached.vertices) {
                     auto const size =
-                        raster_skin ? groups.representatives.size() : skins[*skin].vertices.size();
-                    work.push_back({entry.get(), *skin, raster_skin, size});
+                        gpu_skin ? groups.representatives.size() : skins[*skin].vertices.size();
+                    work.push_back({entry.get(), *skin, gpu_skin, size});
                     vertex_count += size;
                 }
-                if (raster_skin)
+                if (gpu_skin) {
+                    if (groups.alternate_mesh)
+                        draw.mesh = groups.alternate_mesh.get();
                     draw.skin_groups = groups.indices;
+                    draw.skinned_bounds = bounds;
+                }
                 draw.skin_indices = skins[*skin].indices;
                 snapshots.push_back({&cached, result.size() - 1});
             }
@@ -329,7 +337,7 @@ std::vector<DrawItem> Scene::draws(std::optional<glm::mat4> view_projection, Dra
              i = next.fetch_add(1, std::memory_order_relaxed)) {
             auto &item = work[i];
             auto const &model = item.entry->model;
-            if (item.raster_skin) {
+            if (item.gpu_skin) {
                 auto const &groups = model.asset->skin_groups(item.index);
                 item.entry->skinned_vertices[item.index].transforms =
                     std::make_shared<std::vector<glm::mat4x3> const>(model.state.skin_transforms(

@@ -65,7 +65,8 @@ GpuModel::GpuModel(Device const &device, ModelDefinition::Source model,
         auto const source_mesh = *definition_.nodes()[mesh.node].mesh_index;
         if (!std::ranges::equal(model.vertices(source_mesh), mesh.vertices) ||
             !std::ranges::equal(model.indices(source_mesh), mesh.indices))
-            continue;
+            skin_groups_[i].alternate_mesh = std::make_unique<GpuMesh>(
+                device, std::span<Vertex const>{mesh.vertices}, mesh.indices);
         auto &groups = skin_groups_[i];
         groups.indices = indices.size() * sizeof(std::uint32_t);
         std::unordered_map<VertexInfluences, std::uint32_t, InfluenceHash> seen;

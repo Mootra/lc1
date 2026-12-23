@@ -44,10 +44,11 @@ struct FrameResources {
     struct SkinnedGeometry {
         GpuMesh const *source = nullptr;
         std::unique_ptr<GpuMesh> mesh;
+        std::weak_ptr<std::vector<glm::mat4x3> const> pose;
     };
 
     std::vector<SkinnedGeometry> skinned_geometry;
-    // Per-slot compact transforms for raster draws. Rewritten only after this slot's fence.
+    // Compact transforms for vertex and compute shaders, rewritten after this slot's fence.
     std::optional<GpuBuffer> skin_transforms;
     RayQueryScene ray_scene;
     ShadowAttachments shadow;

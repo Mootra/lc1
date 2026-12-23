@@ -74,6 +74,8 @@ Renderer::Renderer(Device const &device, std::vector<vk::Format> const &color_at
                   .samples = hdr_sample_count(device, depth_format_, samples),
                   .depth_test = true},
       shaders_{device, "shaders/shader.spv", "vertMain", "fragMain", "flatVert"},
+      skin_shader_(ShaderObject::load_from_file(device, "shaders/skin.spv", "skinMain",
+                                                vk::ShaderStageFlagBits::eCompute)),
       tone_map_shaders_{device, "shaders/tone-map.spv"},
       particle_shaders_{device, "shaders/particles.spv"},
       particle_state_{
@@ -209,21 +211,31 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         light.shadow_sample_count = std::min(light.shadow_sample_count, settings_.shadow_samples);
     bool const ray_queries =
         settings_.shadows || (settings_.ddgi && input.diffuse_gi().has_value());
-    auto draws = input.draws(camera.view_projection_matrix(),
-                             ray_queries ? scene::DrawScope::Full : scene::DrawScope::RasterOnly);
+    auto draws =
+        input.draws(camera.view_projection_matrix(),
+                    ray_queries ? scene::DrawScope::RayQueries : scene::DrawScope::RasterOnly);
     validate_draws(resources, target.extent, draws);
-    resources.skinned_geometry.resize(input.draw_count());
+    resources.skinned_geometry.resize(ray_queries ? input.draw_count() : 0);
+    std::size_t transform_bytes = 0;
     for (auto &draw : draws) {
-        if (!draw.skinned_vertices)
+        if (!draw.skin_transforms)
             continue;
-        auto &geometry = resources.skinned_geometry[draw.geometry_slot];
-        if (geometry.source != draw.mesh) {
-            geometry.mesh = std::make_unique<GpuMesh>(*device_, draw.skinned_vertices->size(),
-                                                      draw.skin_indices);
-            geometry.source = draw.mesh;
+        if (ray_queries) {
+            auto &geometry = resources.skinned_geometry[draw.geometry_slot];
+            if (geometry.source != draw.mesh) {
+                geometry.mesh = std::make_unique<GpuMesh>(*device_, *draw.mesh);
+                geometry.source = draw.mesh;
+                geometry.pose.reset();
+            }
+            draw.source_mesh = draw.mesh;
+            draw.mesh = geometry.mesh.get();
+            // A pose is immutable. An expired weak reference cannot match a recycled address.
+            draw.deformation_changed = geometry.pose.lock() != draw.skin_transforms;
+            if (!draw.deformation_changed)
+                continue;
         }
-        draw.source_mesh = draw.mesh;
-        draw.mesh = geometry.mesh.get();
+        draw.transform_offset = transform_bytes;
+        transform_bytes += draw.skin_transforms->size() * sizeof(glm::mat4x3);
     }
     if (lights.size() > max_num_lights)
         fail("light count exceeds supported capacity {}", max_num_lights);
@@ -253,35 +265,36 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
                    [&resources, scene](CommandBuffer &) { resources.upload_uniforms(*scene); });
     graph.add_pass(
         "Skinned geometry", {"frame.inputs"}, {"geometry.ready"},
-        [this, &resources, scene, ray_queries](CommandBuffer &cmd) {
-            std::size_t bytes = 0;
-            for (auto const &draw : scene->draws)
-                if (draw.skin_transforms)
-                    bytes += draw.skin_transforms->size() * sizeof(glm::mat4x3);
-            if (bytes) {
-                auto &buffer = resources.skin_transforms;
-                if (!buffer || buffer->size() < bytes)
-                    buffer.emplace(*device_, bytes + bytes / 4,
-                                   vk::BufferUsageFlagBits2::eShaderDeviceAddress,
-                                   vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
-                                       vma::AllocationCreateFlagBits::eMapped);
-                auto *dst = static_cast<std::byte *>(buffer->mapped_address());
-                for (auto const &draw : scene->draws) {
-                    if (!draw.skin_transforms)
-                        continue;
-                    auto const src = std::as_bytes(std::span{*draw.skin_transforms});
-                    std::memcpy(dst, src.data(), src.size());
-                    dst += src.size();
-                }
-                buffer->flush(0, bytes);
-            }
+        [this, &resources, scene, ray_queries, bytes = transform_bytes](CommandBuffer &cmd) {
+            if (!bytes)
+                return;
+            auto &buffer = resources.skin_transforms;
+            if (!buffer || buffer->size() < bytes)
+                buffer.emplace(*device_, bytes + bytes / 4,
+                               vk::BufferUsageFlagBits2::eShaderDeviceAddress,
+                               vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
+                                   vma::AllocationCreateFlagBits::eMapped);
+            auto *dst = static_cast<std::byte *>(buffer->mapped_address());
             std::vector<MeshDeformation> updates;
-            for (auto const &draw : scene->draws)
-                if (draw.skinned_vertices)
+            for (auto const &draw : scene->draws) {
+                if (!draw.skin_transforms || (ray_queries && !draw.deformation_changed))
+                    continue;
+                auto const src = std::as_bytes(std::span{*draw.skin_transforms});
+                std::memcpy(dst + draw.transform_offset, src.data(), src.size());
+                if (ray_queries)
                     updates.push_back({resources.skinned_geometry[draw.geometry_slot].mesh.get(),
-                                       *draw.skinned_vertices, draw.skinned_bounds,
-                                       draw.skinned_has_tangents});
-            GpuMesh::update_vertices(*device_, cmd.raii(), updates, ray_queries);
+                                       draw.skin_groups,
+                                       buffer->device_address() + draw.transform_offset,
+                                       draw.skinned_bounds});
+            }
+            buffer->flush(0, bytes);
+            if (ray_queries) {
+                cmd.bind_descriptor_heap(*resources.descriptor_heap);
+                GpuMesh::update_vertices(*device_, cmd, skin_shader_, updates);
+                for (auto const &draw : scene->draws)
+                    if (draw.deformation_changed)
+                        resources.skinned_geometry[draw.geometry_slot].pose = draw.skin_transforms;
+            }
         });
     if (ray_queries)
         graph.add_pass("Ray-query scene", {"frame.inputs", "geometry.ready"}, {"ray.scene"},
@@ -514,12 +527,10 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
 
     detail::MeshRasterState raster;
     bool depth_bias = false;
-    auto transforms = resources.skin_transforms ? resources.skin_transforms->device_address() : 0;
+    auto const transforms =
+        resources.skin_transforms ? resources.skin_transforms->device_address() : 0;
     for (std::size_t i = 0; i < scene.draws.size(); ++i) {
         auto const &item = scene.draws[i];
-        auto const address = transforms;
-        if (item.skin_transforms)
-            transforms += item.skin_transforms->size() * sizeof(glm::mat4x3);
         if (scene.draws[i].outside_view || scene.draws[i].view_index_count == 0)
             continue;
         FrameResources::PushData const push_data{
@@ -533,8 +544,9 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
                                                     : *resources.resolved_visibility_index)
                     : 0xffffffffU,
             .diffuse_gi_index = scene.diffuse_gi ? *resources.ddgi_index : 0xffffffffU,
-            .skin_groups = item.skin_groups,
-            .skin_transforms = item.skin_transforms ? address : 0,
+            .skin_groups = item.source_mesh ? 0 : item.skin_groups,
+            .skin_transforms =
+                item.skin_transforms && !item.source_mesh ? transforms + item.transform_offset : 0,
             .flat_faces = item.mesh->flat_faces() ? item.mesh->auxiliary_address() : 0,
         };
         cmd.push_data(std::span{&push_data, 1});

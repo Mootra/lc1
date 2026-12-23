@@ -36,6 +36,8 @@ class GpuModel {
         // table maps the original vertex index to a transform for this placement.
         std::vector<std::uint32_t> representatives;
         vk::DeviceAddress indices = 0;
+        // Present only for an authored skin with a different bind topology.
+        std::unique_ptr<GpuMesh> alternate_mesh;
     };
 
     SkinGroups const &skin_groups(std::size_t index) const { return skin_groups_[index]; }

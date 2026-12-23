@@ -53,7 +53,7 @@ struct SceneLight {
 
 // Ray queries and general snapshots need the complete set of casters, including
 // geometry behind the camera. Only a pure raster pass may omit invisible draws.
-enum class DrawScope { Full, RasterOnly };
+enum class DrawScope { Full, RasterOnly, RayQueries };
 
 // Persistent CPU presentation state, independent of any selected camera.
 // Owns placements, model poses/playback and light parameters, but never borrowed assets.
