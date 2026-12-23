@@ -80,10 +80,12 @@ class GpuMesh {
     // Current frame slot must be idle. A descriptor heap must be bound for push data.
     static void update_vertices(Device const &device, CommandBuffer &cmd,
                                 ShaderObject const &shader,
-                                std::span<MeshDeformation const> updates);
+                                std::span<MeshDeformation const> updates,
+                                AccelerationScratch &scratch);
     // Lazy static BLAS: record before its first ray consumer on the same queue.
     void ensure_acceleration_structure(Device const &device,
-                                       vk::raii::CommandBuffer const &commands) const;
+                                       vk::raii::CommandBuffer const &commands,
+                                       AccelerationScratch &scratch) const;
     bool has_tangents() const;
 
     // Local-space bounds of the uploaded vertices, retained without CPU geometry.

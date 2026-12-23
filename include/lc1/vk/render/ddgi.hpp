@@ -42,6 +42,8 @@ class Ddgi {
   public:
     explicit Ddgi(Device const &device);
     void reset_history() noexcept;
+    // Cross-frame history images can be released only after all submissions have drained.
+    void release_history() noexcept;
     void add_passes(RenderGraph &graph, FrameResources &resources, vk::Extent2D extent,
                     std::shared_ptr<FrameScene const> scene);
 

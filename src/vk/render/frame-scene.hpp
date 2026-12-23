@@ -6,6 +6,7 @@
 #include "lc1/vk/render/draw-item.hpp"
 #include "lc1/vk/render/graphics-settings.hpp"
 
+#include <memory>
 #include <vector>
 
 namespace lc1 {
@@ -21,7 +22,7 @@ struct FrameScene {
     // and both the clear colour and the cloud ambient read this one value.
     glm::vec3 sky_color;
     std::optional<scene::DistanceFog> fog;
-    std::vector<scene::Particle> particles;
+    std::shared_ptr<std::vector<scene::Particle> const> particles;
     GraphicsSettings graphics;
 };
 

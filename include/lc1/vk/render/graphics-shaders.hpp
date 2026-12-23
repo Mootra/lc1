@@ -12,16 +12,21 @@ class CommandBuffer;
 // An empty fragment entry selects a vertex-only depth pass.
 class GraphicsShaders {
   public:
+    enum class VertexKind { Regular, Flat, Skinned };
+
     GraphicsShaders(Device const &device, std::filesystem::path const &path,
                     std::string const &vertex_entry = "vertMain",
                     std::string const &fragment_entry = "fragMain",
-                    std::string const &flat_vertex_entry = {});
+                    std::string const &flat_vertex_entry = {},
+                    std::string const &skin_vertex_entry = {});
 
-    void bind_to_command_buffer(CommandBuffer &commands, bool flat_faces = false) const;
+    void bind_to_command_buffer(CommandBuffer &commands,
+                                VertexKind kind = VertexKind::Regular) const;
 
   private:
     ShaderObject vertex_;
     std::optional<ShaderObject> flat_vertex_;
+    std::optional<ShaderObject> skin_vertex_;
     std::optional<ShaderObject> fragment_;
 };
 

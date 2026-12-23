@@ -73,7 +73,7 @@ Renderer::Renderer(Device const &device, std::vector<vk::Format> const &color_at
       main_state_{.vertex_input = VertexInput::Mesh,
                   .samples = hdr_sample_count(device, depth_format_, samples),
                   .depth_test = true},
-      shaders_{device, "shaders/shader.spv", "vertMain", "fragMain", "flatVert"},
+      shaders_{device, "shaders/shader.spv", "vertMain", "fragMain", "flatVert", "skinVert"},
       skin_shader_(ShaderObject::load_from_file(device, "shaders/skin.spv", "skinMain",
                                                 vk::ShaderStageFlagBits::eCompute)),
       tone_map_shaders_{device, "shaders/tone-map.spv"},
@@ -98,6 +98,11 @@ void Renderer::apply_settings(GraphicsSettings const &settings)
                                            static_cast<vk::SampleCountFlagBits>(settings.msaa));
     particle_state_.samples = main_state_.samples;
     text_pass_.set_samples(main_state_.samples);
+    // apply_settings requires the queue to be idle, unlike an ordinary history reset.
+    if (!settings.shadows)
+        ray_query_shadows_.release_history();
+    if (!settings.ddgi)
+        ddgi_.release_history();
     reset_history();
 }
 
@@ -215,6 +220,12 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         input.draws(camera.view_projection_matrix(),
                     ray_queries ? scene::DrawScope::RayQueries : scene::DrawScope::RasterOnly);
     validate_draws(resources, target.extent, draws);
+    resources.ray_scene.begin_frame(ray_queries);
+    if (!ray_queries) {
+        resources.shadow.visibility.reset();
+        resources.shadow.depth.reset();
+        resources.scene_surface.reset();
+    }
     resources.skinned_geometry.resize(ray_queries ? input.draw_count() : 0);
     std::size_t transform_bytes = 0;
     for (auto &draw : draws) {
@@ -257,8 +268,7 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
         .diffuse_gi = settings_.ddgi ? input.diffuse_gi() : std::nullopt,
         .sky_color = input.sky() ? input.sky()->color : scene::Sky{}.color,
         .fog = input.fog(),
-        .particles =
-            std::vector<scene::Particle>{input.particles().begin(), input.particles().end()},
+        .particles = input.particle_snapshot(),
         .graphics = settings_,
     });
     graph.add_pass("Frame uniforms", {"frame.inputs"}, {"frame.uniforms"},
@@ -290,7 +300,8 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
             buffer->flush(0, bytes);
             if (ray_queries) {
                 cmd.bind_descriptor_heap(*resources.descriptor_heap);
-                GpuMesh::update_vertices(*device_, cmd, skin_shader_, updates);
+                GpuMesh::update_vertices(*device_, cmd, skin_shader_, updates,
+                                         resources.ray_scene.scratch());
                 for (auto const &draw : scene->draws)
                     if (draw.deformation_changed)
                         resources.skinned_geometry[draw.geometry_slot].pose = draw.skin_transforms;
@@ -330,6 +341,10 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
     if (clouds_enabled) {
         cloud_renderer_.add_passes(graph, resources, extent, cloud_settings_, scene);
     }
+    else {
+        resources.cloud_image.reset();
+        resources.hdr_cloud_image.reset();
+    }
     auto const [hdr_name, hdr_slot] = clouds_enabled
                                           ? std::pair{"hdr.cloud", &resources.hdr_cloud_index}
                                           : std::pair{"hdr.color", &resources.hdr_index};
@@ -340,6 +355,10 @@ void Renderer::add_passes(RenderGraph &graph, FrameResources &resources, RenderT
                            record_bloom(commands, resources, extent, hdr_slot->value());
                        });
         tone_map_inputs.emplace_back("bloom.color");
+    }
+    else {
+        for (auto &image : resources.bloom_images)
+            image.reset();
     }
     graph.add_in_place_pass("Tone mapping", std::move(tone_map_inputs), "output.target",
                             "output.color",
@@ -533,6 +552,7 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
         auto const &item = scene.draws[i];
         if (scene.draws[i].outside_view || scene.draws[i].view_index_count == 0)
             continue;
+        raster.apply(cmd, shaders_, item);
         FrameResources::PushData const push_data{
             .camera_index = resources.camera_index,
             .lights_index = resources.lights_index,
@@ -560,7 +580,6 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
             if (depth_bias)
                 command_buffer.setDepthBias(-1.25F, 0.0F, -1.75F);
         }
-        raster.apply(cmd, shaders_, item);
         item.mesh->draw(command_buffer, item.view_index_count);
     }
 
@@ -571,7 +590,8 @@ void Renderer::record_hdr(CommandBuffer &cmd, FrameResources &resources, vk::Ext
         text_pass_.draw_world(cmd, resources, *text.font, text.world,
                               scene.camera.view_projection_matrix());
 
-    record_particles(cmd, resources, scene.camera, scene.particles, scene.fog);
+    if (scene.particles)
+        record_particles(cmd, resources, scene.camera, *scene.particles, scene.fog);
     command_buffer.endRendering();
 }
 

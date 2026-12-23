@@ -3,7 +3,11 @@
 #include "lc1/vk/resources/command-buffer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <cmath>
+#include <cstring>
+#include <functional>
 
 namespace lc1 {
 void Renderer::record_particles(CommandBuffer &commands, FrameResources &resources,
@@ -13,14 +17,32 @@ void Renderer::record_particles(CommandBuffer &commands, FrameResources &resourc
 {
     if (particles.empty())
         return;
-    std::vector<scene::Particle const *> ordered;
+
+    struct SortKey {
+        float depth;
+        std::size_t index;
+    };
+
+    std::vector<SortKey> ordered;
     ordered.reserve(particles.size());
-    for (auto const &particle : particles)
-        ordered.push_back(&particle);
     auto const forward = camera.forward();
-    std::ranges::stable_sort(ordered, [&](auto const *a, auto const *b) {
-        return glm::dot(a->position, forward) > glm::dot(b->position, forward);
-    });
+    auto const transform = camera.view_projection_matrix();
+    auto const right = glm::abs(transform * glm::vec4{camera.right(), 0});
+    auto const up = glm::abs(transform * glm::vec4{camera.up(), 0});
+    for (std::size_t i = 0; i < particles.size(); ++i) {
+        auto const &particle = particles[i];
+        // A rotated unit quad reaches sqrt(2)/2 of the full width or height.
+        // Use the full dimensions as a conservative margin, including the W term.
+        auto const clip = transform * glm::vec4{particle.position, 1};
+        auto const margin = right * particle.size.x + up * particle.size.y;
+        if (std::abs(clip.x) > clip.w + margin.x + margin.w ||
+            std::abs(clip.y) > clip.w + margin.y + margin.w)
+            continue;
+        ordered.push_back({glm::dot(particle.position, forward), i});
+    }
+    if (ordered.empty())
+        return;
+    std::ranges::stable_sort(ordered, std::greater{}, &SortKey::depth);
 
     struct Instance {
         glm::vec4 center_width;
@@ -29,42 +51,59 @@ void Renderer::record_particles(CommandBuffer &commands, FrameResources &resourc
     };
 
     static_assert(sizeof(Instance) == 48);
-    std::vector<Instance> instances;
-    instances.reserve(ordered.size());
-    for (auto const *particle : ordered) {
-        auto radiance = particle->radiance;
+    auto const bytes = sizeof(Instance) * ordered.size();
+    auto &instances = resources.particle_instances;
+    if (!instances || instances->size() < bytes)
+        instances.emplace(*device_, std::bit_ceil(bytes), vk::BufferUsageFlagBits2::eVertexBuffer,
+                          vma::AllocationCreateFlagBits::eHostAccessSequentialWrite |
+                              vma::AllocationCreateFlagBits::eMapped);
+    auto *dst = static_cast<std::byte *>(instances->mapped_address());
+    for (auto const &key : ordered) {
+        auto const &particle = particles[key.index];
+        auto radiance = particle.radiance;
         if (fog) {
             float const amount = glm::smoothstep(
-                fog->start, fog->end, glm::distance(camera.position(), particle->position));
+                fog->start, fog->end, glm::distance(camera.position(), particle.position));
             radiance = glm::mix(radiance, fog->radiance, amount);
         }
-        instances.push_back(
-            {{particle->position, particle->size.x},
-             {radiance, particle->opacity},
-             {particle->spark ? -particle->size.y : particle->size.y, particle->rotation, 0, 0}});
+        Instance const instance{
+            {particle.position, particle.size.x},
+            {radiance, particle.opacity},
+            {particle.spark ? -particle.size.y : particle.size.y, particle.rotation, 0, 0}};
+        std::memcpy(dst, &instance, sizeof(instance));
+        dst += sizeof(instance);
     }
-    auto const bytes = std::as_bytes(std::span{instances});
-    if (!resources.particle_instances || resources.particle_instances->size() < bytes.size())
-        resources.particle_instances.emplace(
-            *device_, std::bit_ceil(bytes.size()), vk::BufferUsageFlagBits2::eShaderDeviceAddress,
-            vma::AllocationCreateFlagBits::eHostAccessSequentialWrite);
-    resources.particle_instances->upload(bytes);
+    instances->flush(0, bytes);
 
     struct PushData {
         glm::mat4 transform;
         glm::vec4 right;
         glm::vec4 up;
-        vk::DeviceAddress instances;
     };
 
-    static_assert(offsetof(PushData, instances) == 96 && sizeof(PushData) == 104);
-    PushData const data{camera.view_projection_matrix(),
-                        {camera.right(), 0},
-                        {camera.up(), 0},
-                        resources.particle_instances->device_address()};
+    static_assert(sizeof(PushData) == 96);
+    PushData const data{transform, {camera.right(), 0}, {camera.up(), 0}};
     particle_shaders_.bind_to_command_buffer(commands);
     set_graphics_state(commands.raii(), particle_state_);
+    // Let vertex fetch address one record per instance. The shader needs no raw pointer
+    // or manual float stride, including when the buffer grows between frame slots.
+    constexpr vk::VertexInputBindingDescription2EXT binding{.binding = 0,
+                                                            .stride = sizeof(Instance),
+                                                            .inputRate =
+                                                                vk::VertexInputRate::eInstance,
+                                                            .divisor = 1};
+    constexpr auto format = vk::Format::eR32G32B32A32Sfloat;
+    constexpr std::array<vk::VertexInputAttributeDescription2EXT, 3> attributes{{
+        {.location = 0, .binding = 0, .format = format, .offset = offsetof(Instance, center_width)},
+        {.location = 1, .binding = 0, .format = format, .offset = offsetof(Instance, color_alpha)},
+        {.location = 2,
+         .binding = 0,
+         .format = format,
+         .offset = offsetof(Instance, height_rotation)},
+    }};
+    commands.raii().setVertexInputEXT(binding, attributes);
+    commands.raii().bindVertexBuffers(0, *instances->raii(), vk::DeviceSize{0});
     commands.push_data(std::span{&data, 1});
-    commands.raii().draw(6, static_cast<std::uint32_t>(instances.size()), 0, 0);
+    commands.raii().draw(6, static_cast<std::uint32_t>(ordered.size()), 0, 0);
 }
 } // namespace lc1

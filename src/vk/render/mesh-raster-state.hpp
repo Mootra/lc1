@@ -15,8 +15,15 @@ class MeshRasterState {
     {
         auto const &commands = cmd.raii();
         bool const flat = item.mesh->flat_faces();
+        using Kind = GraphicsShaders::VertexKind;
+        auto const kind = flat                                        ? Kind::Flat
+                          : item.skin_transforms && !item.source_mesh ? Kind::Skinned
+                                                                      : Kind::Regular;
+        if (kind_ != kind) {
+            shaders.bind_to_command_buffer(cmd, kind);
+            kind_ = kind;
+        }
         if (flat_ != flat) {
-            shaders.bind_to_command_buffer(cmd, flat);
             auto binding = vertex_binding_description();
             constexpr auto attributes = vertex_attribute_descriptions();
             if (flat)
@@ -35,6 +42,7 @@ class MeshRasterState {
     }
 
   private:
+    std::optional<GraphicsShaders::VertexKind> kind_;
     std::optional<bool> flat_;
     std::optional<bool> reflected_;
 };

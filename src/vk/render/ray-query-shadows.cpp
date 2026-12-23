@@ -83,6 +83,13 @@ void RayQueryShadows::reset_history() noexcept
     previous_lights_.clear();
 }
 
+void RayQueryShadows::release_history() noexcept
+{
+    reset_history();
+    for (auto &frame : history_)
+        frame.reset();
+}
+
 void RayQueryShadows::add_passes(RenderGraph &graph, FrameResources &resources, vk::Extent2D extent,
                                  std::shared_ptr<FrameScene const> scene)
 {

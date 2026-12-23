@@ -40,6 +40,8 @@ class RayQueryShadows {
     RayQueryShadows(Device const &device, vk::Format depth_format);
 
     void reset_history() noexcept;
+    // Cross-frame history images can be released only after all submissions have drained.
+    void release_history() noexcept;
 
     // Adds shadow frame preparation, visibility, temporal resolve and spatial filtering.
     // Reads "frame.inputs", "frame.uniforms" and "ray.scene" and produces filtered visibility.

@@ -144,7 +144,8 @@ vk::AccelerationStructureGeometryKHR GpuMesh::acceleration_geometry() const
 }
 
 void GpuMesh::update_vertices(Device const &device, CommandBuffer &cmd, ShaderObject const &shader,
-                              std::span<MeshDeformation const> updates)
+                              std::span<MeshDeformation const> updates,
+                              AccelerationScratch &scratch)
 {
     if (updates.empty())
         return;
@@ -171,6 +172,7 @@ void GpuMesh::update_vertices(Device const &device, CommandBuffer &cmd, ShaderOb
     std::vector<vk::AccelerationStructureBuildGeometryInfoKHR> builds;
     std::vector<vk::AccelerationStructureBuildRangeInfoKHR> ranges(updates.size());
     std::vector<vk::AccelerationStructureBuildRangeInfoKHR const *> range_pointers;
+    vk::DeviceSize scratch_bytes = 0;
     builds.reserve(updates.size());
     range_pointers.reserve(updates.size());
     for (std::size_t i = 0; i < updates.size(); ++i) {
@@ -195,13 +197,15 @@ void GpuMesh::update_vertices(Device const &device, CommandBuffer &cmd, ShaderOb
                 mesh.index_count_ / 3,
                 vk::BuildAccelerationStructureFlagBitsKHR::ePreferFastBuild |
                     vk::BuildAccelerationStructureFlagBitsKHR::eAllowUpdate);
-        builds.push_back(mesh.acceleration_structure_->build_info(
-            geometries[i], mesh.acceleration_initialized_
-                               ? vk::BuildAccelerationStructureModeKHR::eUpdate
-                               : vk::BuildAccelerationStructureModeKHR::eBuild));
+        auto const mode = mesh.acceleration_initialized_
+                              ? vk::BuildAccelerationStructureModeKHR::eUpdate
+                              : vk::BuildAccelerationStructureModeKHR::eBuild;
+        // Store offsets until the final size of this independent batch is known.
+        builds.push_back(
+            mesh.acceleration_structure_->build_info(geometries[i], mode, scratch_bytes));
+        scratch_bytes += scratch.aligned(mesh.acceleration_structure_->scratch_size(mode));
         ranges[i].primitiveCount = mesh.index_count_ / 3;
         range_pointers.push_back(&ranges[i]);
-        mesh.acceleration_initialized_ = true;
     }
     vk::MemoryBarrier2 const skinned{
         .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
@@ -212,26 +216,25 @@ void GpuMesh::update_vertices(Device const &device, CommandBuffer &cmd, ShaderOb
         .dstAccessMask =
             vk::AccessFlagBits2::eVertexAttributeRead | vk::AccessFlagBits2::eShaderRead};
     commands.pipelineBarrier2(vk::DependencyInfo{}.setMemoryBarriers(skinned));
-    // Each mesh owns distinct BLAS storage and scratch, so these builds can run independently.
+    auto const base = scratch.reserve(scratch_bytes);
+    for (auto &build : builds)
+        build.scratchData.deviceAddress += base;
     commands.buildAccelerationStructuresKHR(builds, range_pointers);
-    vk::MemoryBarrier2 const built{
-        .srcStageMask = vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR,
-        .srcAccessMask = vk::AccessFlagBits2::eAccelerationStructureWriteKHR,
-        .dstStageMask = vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR |
-                        vk::PipelineStageFlagBits2::eFragmentShader,
-        .dstAccessMask = vk::AccessFlagBits2::eAccelerationStructureReadKHR};
-    commands.pipelineBarrier2(vk::DependencyInfo{}.setMemoryBarriers(built));
+    AccelerationStructure::finish_batch(commands);
+    for (auto const &update : updates)
+        update.mesh->acceleration_initialized_ = true;
 }
 
 void GpuMesh::ensure_acceleration_structure(Device const &device,
-                                            vk::raii::CommandBuffer const &commands) const
+                                            vk::raii::CommandBuffer const &commands,
+                                            AccelerationScratch &scratch) const
 {
     if (acceleration_initialized_)
         return;
     auto const geometry = acceleration_geometry();
     acceleration_structure_.emplace(device, vk::AccelerationStructureTypeKHR::eBottomLevel,
                                     geometry, index_count_ / 3);
-    acceleration_structure_->build(commands, geometry, index_count_ / 3);
+    acceleration_structure_->build(commands, geometry, index_count_ / 3, scratch);
     acceleration_initialized_ = true;
 }
 

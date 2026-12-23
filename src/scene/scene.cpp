@@ -182,12 +182,15 @@ void Scene::set_particles(std::vector<Particle> particles)
             particle.opacity < 0 || particle.opacity > 1 || !std::isfinite(particle.rotation))
             fail("particle size must be positive, opacity in [0, 1], and rotation finite");
     }
-    particles_ = std::move(particles);
+    if (particles.empty())
+        particles_.reset();
+    else
+        particles_ = std::make_shared<std::vector<Particle> const>(std::move(particles));
 }
 
 std::span<Particle const> Scene::particles() const
 {
-    return particles_;
+    return particles_ ? std::span<Particle const>{*particles_} : std::span<Particle const>{};
 }
 
 std::vector<Light> Scene::lights() const

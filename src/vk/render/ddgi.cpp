@@ -60,10 +60,25 @@ void Ddgi::reset_history() noexcept
     sequence_ = 0;
 }
 
+void Ddgi::release_history() noexcept
+{
+    reset_history();
+    for (auto &frame : history_)
+        frame.reset();
+}
+
 void Ddgi::add_passes(RenderGraph &graph, FrameResources &resources, vk::Extent2D extent,
                       std::shared_ptr<FrameScene const> scene)
 {
     if (!scene->diffuse_gi) {
+        // Keep the small uniform and geometry bindings registered with this slot's heap.
+        resources.ddgi_rays.reset();
+        resources.ddgi_emission.reset();
+        resources.ddgi_candidates.reset();
+        resources.ddgi_candidate_origins.reset();
+        resources.ddgi_candidate_emitters.clear();
+        resources.ddgi_resolved.reset();
+        resources.ddgi_emitters.reset();
         // An abandoned graph must leave the previously rendered frame's history intact.
         graph.add_pass("Invalidate DDGI history", {}, {},
                        [this](CommandBuffer &) { valid_ = false; });

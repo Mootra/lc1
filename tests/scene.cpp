@@ -38,8 +38,11 @@ void scene_lifetime_and_snapshots()
           "particles are separate from opaque mesh draws");
     rejects([&] { scene.set_particles({{.opacity = -1}}); });
     check(scene.particles().size() == 1, "invalid particles preserve the previous scene");
+    auto const snapshot = scene.particle_snapshot();
     scene.set_particles({});
     check(scene.particles().empty(), "particle emitters can be removed");
+    check(snapshot && snapshot->size() == 1 && snapshot->front().opacity == 0.5F,
+          "an earlier frame retains its particles when the emitter is removed");
     auto *sun = scene.add_light({.intensity = 3.0F});
     auto const lights = scene.lights();
     sun->parameters.intensity = 8.0F;

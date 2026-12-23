@@ -16,6 +16,11 @@ struct DrawItem;
 class RayQueryScene {
   public:
     RayQueryScene(Device const &device, std::uint32_t capacity);
+    // Call only after the slot fence, before any dynamic BLAS work.
+    void begin_frame(bool needed);
+
+    AccelerationScratch &scratch() { return scratch_; }
+
     void update(vk::raii::CommandBuffer const &commands, std::span<DrawItem const> draws);
 
     // Available after update(), including when the TLAS contains no instances.
@@ -39,6 +44,7 @@ class RayQueryScene {
 
     Device const *device_; // Non-owning and non-null. The device outlives the frame slot.
     std::uint32_t capacity_;
+    AccelerationScratch scratch_;
     std::optional<Storage> storage_;
     std::vector<vk::AccelerationStructureInstanceKHR> instances_;
 };

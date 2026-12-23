@@ -505,6 +505,10 @@ void exercise(lc1::Device const &device, vk::SampleCountFlagBits samples)
           "no ray consumers must skip TLAS population");
     check(!low_frame.scene_surface && !low_frame.shadow.visibility,
           "no ray consumers must skip surface and shadow attachments");
+    check(low_pixels == render(device, renderer, skin_frame, camera, lights, skinned) &&
+              skin_frame.skinned_geometry.empty() && !skin_frame.scene_surface &&
+              !skin_frame.shadow.visibility && skin_frame.ray_scene.draw_indices().empty(),
+          "disabling rays on a used slot releases ray-only resources and preserves raster pixels");
     skinned.front().state.set_local_transform(2, {.translation = {0.4F, 0, 0}});
     render(device, renderer, low_frame, camera, lights, skinned);
     renderer.apply_settings(high);

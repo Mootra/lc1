@@ -23,10 +23,17 @@ struct PushData {
 PushData frame_buffer;
 
 [shader("vertex")]
-VSOutput vertMain(VSInput input, uint vertex : SV_VertexID)
+VSOutput vertMain(VSInput input)
 {
-    if (frame_buffer.skin_groups != nullptr)
-        input = skin_vertex(input, frame_buffer.skin_transforms + 12u * frame_buffer.skin_groups[vertex]);
+    return mesh_vertex(input, frame_buffer.camera_index, frame_buffer.object_data_index);
+}
+
+// Only original skinned meshes provide these addresses. Static meshes and the
+// already deformed ray-query geometry use vertMain without any address loads.
+[shader("vertex")]
+VSOutput skinVert(VSInput input, uint vertex : SV_VertexID)
+{
+    input = skin_vertex(input, frame_buffer.skin_transforms + 12u * frame_buffer.skin_groups[vertex]);
     return mesh_vertex(input, frame_buffer.camera_index, frame_buffer.object_data_index);
 }
 

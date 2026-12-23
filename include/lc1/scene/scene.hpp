@@ -83,6 +83,9 @@ class Scene {
     void set_particles(std::vector<Particle> particles);
     std::span<Particle const> particles() const;
 
+    // Empty emitters have no snapshot. A recorded frame may outlive the next scene update.
+    std::shared_ptr<std::vector<Particle> const> particle_snapshot() const { return particles_; }
+
     // Value snapshots, with unspecified collection order.
     // Subsequent scene edits cannot change them.
     std::vector<Light> lights() const;
@@ -92,7 +95,7 @@ class Scene {
     std::size_t draw_count() const;
 
   private:
-    std::vector<Particle> particles_;
+    std::shared_ptr<std::vector<Particle> const> particles_;
     std::optional<DiffuseGi> diffuse_gi_;
     std::optional<Sky> sky_;
     std::optional<DistanceFog> fog_;
