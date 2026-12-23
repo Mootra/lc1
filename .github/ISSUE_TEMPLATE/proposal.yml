@@ -1,0 +1,29 @@
+name: 功能建议与工程改进
+description: 提出新玩法、系统能力、架构整理、构建/CI 优化或文档改进
+title: "[建议] "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 背景与问题
+      description: 说明希望解决的具体场景、当前实现的限制或痛点
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案与范围
+      description: 简述期望的行为、设计思路或改动边界
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 备选方案、验收思路或资源说明（可选）
+      description: 可补充取舍原因、验证方式，或新增外部资源的来源与许可
+    validations:
+      required: false

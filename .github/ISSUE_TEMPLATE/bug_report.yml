@@ -1,0 +1,33 @@
+name: 缺陷与性能反馈
+description: 报告崩溃、玩法或渲染异常、构建/测试失败，或帧率/性能问题
+title: "[缺陷] "
+labels:
+  - bug
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: 代码版本与环境
+      description: 提交哈希（git rev-parse --short HEAD）或分支、系统、编译器与构建类型；渲染或性能问题可补充 GPU、驱动与画质设置
+      placeholder: "例如：main @ 280cab6，Ubuntu 24.04，Clang 22 Debug，RTX 4060 / 570"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 现象与复现步骤
+      description: 简述场景、操作步骤以及预期与实际表现（区分实测事实与推测）；性能问题请注明测量方式（实玩或离屏基准），并尽量固定条件对照基线与目标提交
+      placeholder: |
+        1. 使用默认 runtime/client/config.yaml 与存档 01 启动
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 日志、验证层输出、基准数据或截图（可选）
+      description: 可粘贴报错信息、Vulkan validation 输出、帧时间/FPS 采样数据或截图
+    validations:
+      required: false

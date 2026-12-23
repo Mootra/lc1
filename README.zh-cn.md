@@ -12,3 +12,5 @@ lc1 希望让玩家以一个人的身份参与一个自主演变的社会。贸�
 [构建指南（BUILD.zh-cn.md）](BUILD.zh-cn.md)。
 
 架构、子系统、玩法设计与历史调查的入口见[文档导航](docs/README.md)。
+
+反馈问题、提交 PR 或参与文档协作，见[贡献指南（CONTRIBUTING.md）](CONTRIBUTING.md)。

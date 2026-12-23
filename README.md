@@ -15,3 +15,5 @@ See the [build guide](BUILD.md) for prerequisites, dependency installation,
 Linux / Windows builds, running the game, and testing.
 
 Chinese design and architecture documentation starts at the [documentation index](docs/README.md).
+
+See the [contributor guide](CONTRIBUTING.md) before reporting issues or opening pull requests.
