@@ -588,7 +588,14 @@ if(BUILD_TESTING)
     target_sources(lc1_pbr_tests PRIVATE "${IMGUI_FREETYPE_DIR}/imgui_freetype.cpp")
     target_include_directories(lc1_pbr_tests PRIVATE "${IMGUI_FREETYPE_DIR}")
     lc1_enable_warnings(lc1_pbr_tests)
-    add_dependencies(lc1_pbr_tests shaders copy_assets)
+    # Keep GPU fixtures independent of an edited runtime save and the build host's paths.
+    add_custom_target(copy_test_save
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/saves/01"
+            "${CMAKE_CURRENT_BINARY_DIR}/test-data/saves/01"
+        VERBATIM
+    )
+    add_dependencies(lc1_pbr_tests shaders copy_assets copy_test_save copy_dialogs)
     add_executable(lc1_cloud_tests EXCLUDE_FROM_ALL tests/clouds.cpp)
     target_link_libraries(lc1_cloud_tests PRIVATE lc1_engine)
     lc1_enable_warnings(lc1_cloud_tests)
@@ -597,7 +604,7 @@ if(BUILD_TESTING)
         tests/frame-benchmark.cpp app/graphics-settings.cpp)
     target_link_libraries(lc1_frame_benchmark PRIVATE lc1_game)
     lc1_enable_warnings(lc1_frame_benchmark)
-    add_dependencies(lc1_frame_benchmark shaders copy_assets copy_saves copy_dialogs)
+    add_dependencies(lc1_frame_benchmark shaders copy_assets copy_test_save copy_dialogs)
     if(MINGW)
         foreach(target lc1_descriptor_heap_tests lc1_descriptor_heap_bulk_tests
                 lc1_temporal_shadow_tests lc1_shadow_path_tests lc1_pbr_tests lc1_cloud_tests

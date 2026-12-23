@@ -144,7 +144,7 @@ void run(Options const &options)
     };
 
     auto const load_started = Clock::now();
-    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"test-data/saves/01"}, "runtime/dialogs/catalog.yaml"};
     auto const world_loaded = Clock::now();
     auto snapshot = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,

@@ -1055,8 +1055,7 @@ void save_capture(Capture const &result, char const *path)
 
 void xinyuehu_test(lc1::Device const &device)
 {
-    lc1::Save const data{std::filesystem::path{__FILE__}.parent_path().parent_path() /
-                         "runtime/saves/01"};
+    lc1::Save const data{"test-data/saves/01"};
     lc1::GameWorld world{data, "runtime/dialogs/catalog.yaml"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,
@@ -1120,8 +1119,7 @@ void xinyuehu_test(lc1::Device const &device)
 
 void giantess_test(lc1::Device const &device)
 {
-    lc1::Save const data{std::filesystem::path{__FILE__}.parent_path().parent_path() /
-                         "runtime/saves/01"};
+    lc1::Save const data{"test-data/saves/01"};
     lc1::GameWorld world{data, "runtime/dialogs/catalog.yaml"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device,
@@ -1396,8 +1394,7 @@ void giantess_test(lc1::Device const &device)
 
 void player_models_test(lc1::Device const &device)
 {
-    lc1::Save const data{std::filesystem::path{__FILE__}.parent_path().parent_path() /
-                         "runtime/saves/01"};
+    lc1::Save const data{"test-data/saves/01"};
     auto const &character = data.characters().at(data.player(lc1::PlayerId{1})).model.value();
     auto const weapon_id = data.characters().at(data.player(lc1::PlayerId{1})).main_hand;
     auto const &weapon_config = data.weapons().at(weapon_id).model.value();
@@ -1760,10 +1757,11 @@ void particle_render_test(lc1::Device const &device, vk::SampleCountFlagBits sam
     near(reordered.center().r, ordered.center().r,
          "particle sorting is independent of insertion order");
     // An opaque receiver in front must hide the particles even though particles do not write depth.
-    std::array const vertices{lc1::Vertex{.position = {-2, -2, 0.5F}, .normal = {0, 0, 1}},
-                              lc1::Vertex{.position = {2, -2, 0.5F}, .normal = {0, 0, 1}},
-                              lc1::Vertex{.position = {2, 2, 0.5F}, .normal = {0, 0, 1}},
-                              lc1::Vertex{.position = {-2, 2, 0.5F}, .normal = {0, 0, 1}}};
+    std::array const vertices{
+        lc1::Vertex{.position = {-2, -2, 0.5F}, .normal = {0, 0, 1}, .uv = {}},
+        lc1::Vertex{.position = {2, -2, 0.5F}, .normal = {0, 0, 1}, .uv = {}},
+        lc1::Vertex{.position = {2, 2, 0.5F}, .normal = {0, 0, 1}, .uv = {}},
+        lc1::Vertex{.position = {-2, 2, 0.5F}, .normal = {0, 0, 1}, .uv = {}}};
     std::array<std::uint32_t, 6> const indices{0, 1, 2, 0, 2, 3};
     lc1::scene::GpuModel blocker{lc1::GpuMesh{device, std::span<lc1::Vertex const>{vertices},
                                               std::span<std::uint32_t const>{indices}}};
@@ -1796,7 +1794,7 @@ void particle_render_test(lc1::Device const &device, vk::SampleCountFlagBits sam
 void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &loader,
                             lc1::Instance const &instance, lc1::Window const &window)
 {
-    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"test-data/saves/01"}, "runtime/dialogs/catalog.yaml"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
@@ -1913,7 +1911,7 @@ void inventory_preview_test(lc1::Device const &device, lc1::VulkanLoader const &
 
 void first_person_test(lc1::Device const &device)
 {
-    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"test-data/saves/01"}, "runtime/dialogs/catalog.yaml"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
@@ -1984,7 +1982,7 @@ void first_person_test(lc1::Device const &device)
 
 void torch_test(lc1::Device const &device)
 {
-    lc1::GameWorld world{lc1::Save{"runtime/saves/01"}, "runtime/dialogs/catalog.yaml"};
+    lc1::GameWorld world{lc1::Save{"test-data/saves/01"}, "runtime/dialogs/catalog.yaml"};
     auto state = lc1::capture_world(world);
     lc1::WorldPresentation presentation{device, "runtime/assets", world.continent(),        state,
                                         {},     lc1::PlayerId{1}, world.dialogs().catalog()};
@@ -2110,8 +2108,7 @@ void fog_test(lc1::Device const &device, vk::SampleCountFlagBits samples)
 
 void village_test(lc1::Device const &device)
 {
-    auto const save_template =
-        std::filesystem::path{__FILE__}.parent_path().parent_path() / "runtime/saves/01";
+    auto const save_template = "test-data/saves/01";
     lc1::GameWorld world{lc1::Save{save_template}, "runtime/dialogs/catalog.yaml"};
     auto state = lc1::capture_world(world);
     auto &player = state.characters.front();
