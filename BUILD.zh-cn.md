@@ -242,7 +242,7 @@ cmake --preset linux-x86_64-debug -Dlc1_enable_asan=ON
 
 ## CMake 约定
 
-通用规则见 [CMake conventions](docs/develop/cmake-conventions.md)。
+通用规则见 [CMake conventions](docs/technical-design/development/cmake-conventions.md)。
 Toolchain 检查和 compiler options 位于 [cmake/CompilerOptions.cmake](cmake/CompilerOptions.cmake)。
 
 - 根目录的 [CMakeLists.txt](CMakeLists.txt) 添加 [liblc1/](liblc1/CMakeLists.txt)

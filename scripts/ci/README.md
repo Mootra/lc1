@@ -27,6 +27,6 @@ python3 scripts/ci/check_repository.py                                          
 ## 常见处置与边界
 
 - **`.orig` / `.rej` 或 `git diff --check` 失败**：删掉误提交的残留文件或清理行尾空白/冲突标记后重新提交。
-- **LFS 指针或 `.gitattributes` 失败**：确认已执行 `git lfs install` 并核对 `.gitattributes`（见[资源版本管理](../../docs/resources.md#资源版本管理git-lfs)），在当前提交中按 LFS 重新跟踪并 `git add` 后提交，再将对应 LFS 对象 `git lfs push` 到你提交分支所用的远端。
+- **LFS 指针或 `.gitattributes` 失败**时，按[构建指南](../../BUILD.zh-cn.md#linux-快速开始)核对 Git LFS 安装和资源跟踪策略。重新跟踪并提交受影响的文件，再将对应 LFS 对象推送到提交分支所在的远端。
 - **链接、孤立页面或构建命令失败**：修正失效路径/锚点（历史归档引用旧源码可固定到对应历史提交链接），在 [文档导航](../../docs/README.md) 补齐入口，并保持中英文构建命令一致。
-- **边界**：不验证外部 `http(s)://` 链接；不编译 C++ / Slang、不推断 CPU 测试所需的资产清单，也不运行游戏或 GPU 测试（构建矩阵见 [CI 文档](../../docs/ci.md)）。
+- **检查范围**限于仓库内的文件。外部 `http(s)://` 链接、C++ 和 Slang 编译、CPU 测试的资源清单以及游戏和 GPU 运行结果均不在检查范围内。构建矩阵见[任务导航](../../docs/README.md#从任务进入)里的 CI 文档。

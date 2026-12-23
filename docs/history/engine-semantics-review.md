@@ -1,6 +1,7 @@
 # 引擎语义审查（2026-10-01）
 
 > 历史记录：正文保留当时的设计、结论与后续批注，不作为当前实现规范。
+> 源码链接指向仓库首次收录此文的版本 c36d0be，供对照当时的目录结构。
 > 当前文档入口见[文档导航](../README.md)，归档范围见[历史索引](README.md)。
 
 这次审查关注名称、职责、所有权与接口实际行为是否一致。基于当前工作区，包括正在搭建的
@@ -34,7 +35,7 @@ Scene、资源管理和角色代码；区分已经可以复现的问题与尚未
 
 ## 2. 优先处理：InputRouter 的 context 与 action 可能属于不同快照
 
-位置：[input.cpp](https://github.com/ShelpAm/lc1/blob/c36d0be3426fba4034daad5e33ddec5e1750332c/src/input.cpp) 中的 `push/pop/update` 和 [input.hpp](https://github.com/ShelpAm/lc1/blob/c36d0be3426fba4034daad5e33ddec5e1750332c/include/lc1/input.hpp)。
+位置：[input.cpp](https://github.com/ShelpAm/lc1/blob/c36d0be3426fba4034daad5e33ddec5e1750332c/src/input.cpp)，`push/pop/update`；[input.hpp](https://github.com/ShelpAm/lc1/blob/c36d0be3426fba4034daad5e33ddec5e1750332c/include/lc1/input.hpp)。
 
 `push/pop` 立即修改 `active_context()`，但 action 数组只在 `update()` 中重算。已用现有
 代码复现：

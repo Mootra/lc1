@@ -10,15 +10,13 @@ lc1 是 C++23 / Vulkan 1.4 的本地 RPG / 策略沙盒原型。已有可行走�
 
 | 想做什么 | 先读 | 再查 |
 |---|---|---|
-| 编译、运行、测试 | [构建指南](../BUILD.zh-cn.md) | [CI](ci.md)、[文档与资源检查](../scripts/ci/README.md)、[开发环境排障](development-environment.md) |
+| 编译、运行、测试 | [构建指南](../BUILD.zh-cn.md) | [CI](ci.md)、[开发环境排障](development-environment.md) |
 | 理解整体架构、决定代码放哪 | [代码边界](code-layout.md) | [模块依赖图](module-dependencies.md) |
-| 核对 C++ 与 CMake 编码约定 | [C++ 约定](develop/cpp-conventions.md)、[CMake 约定](develop/cmake-conventions.md) | [全局约定](../AGENTS.md) |
 | 跟踪待处理的代码结构问题 | [技术债务](design/technical-debt.md) | |
 | 核对尚待决定的 gameplay 规则 | [Gameplay 待确认项](design/gameplay-questions.md) | |
 | 修改外交、队伍敌对、决斗和通缉 | [势力关系与战斗 AI](character.md#势力关系与战斗-ai) | [关系与执法](save-data.md#关系与执法) |
 | 修改角色、移动、近战或视角 | [角色与坐标修正](character.md) | [大陆与相机设计](continent.md) |
 | 修改玩家身份、多玩家输入或观察者 | [玩家与多人模拟](players.md) | [代码边界](code-layout.md)、[存档](save-data.md) |
-| 了解网络同步设计草案 | [网络同步（设计草案）](design/network-sync.md) | [玩家与多人模拟](players.md) |
 | 修改设备输入、动作绑定或焦点行为 | [输入约定](input.md) | [会话时序](code-layout.md#每帧时序) |
 | 修改背包或打造 | [资源](design/resources/README.md)、[背包](design/背包物品.md) | [存档](save-data.md) |
 | 修改穿戴或手持工具 | [装备与手持物品](design/equipment.md) | [输入](input.md)、[存档](save-data.md) |
@@ -38,8 +36,10 @@ lc1 是 C++23 / Vulkan 1.4 的本地 RPG / 策略沙盒原型。已有可行走�
 | 修改字体和文字绘制 | [文字渲染](text-rendering.md) | [RenderGraph](render-graph.md) |
 | 排查工具链或驱动异常 | [外部缺陷记录](external-defects.md) | [开发环境排障](development-environment.md) |
 | 了解玩法与世界设定 | [核心玩法草案](content.md) | [世界观](mind.md)、[大陆设计](continent.md) |
-| 编写或整理设计文档 | [设计文档约定](design/AGENTS.md) | [文档职责](#文档职责) |
 | 查旧方案、实验和审查 | [历史索引](history/README.md) | 记录注明的环境与日期 |
+| 了解网络同步方案 | [网络同步草案](technical-design/simulation/network-sync.md) | |
+| 核对编码与构建约定 | [C++ 约定](technical-design/development/cpp-conventions.md)、[CMake 约定](technical-design/development/cmake-conventions.md) | [全局约定](../AGENTS.md) |
+| 排查文档或 Git LFS 检查失败 | [文档与资源检查](../scripts/ci/README.md) | [维护方式](#维护方式) |
 
 ## 文档职责
 

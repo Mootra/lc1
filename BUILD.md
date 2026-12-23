@@ -362,7 +362,7 @@ do not include launching the game or validating GPU rendering.
 
 ## CMake conventions
 
-See the [CMake conventions](docs/develop/cmake-conventions.md) for the shared
+See the [CMake conventions](docs/technical-design/development/cmake-conventions.md) for the shared
 rules. Toolchain checks and compiler options are in
 [cmake/CompilerOptions.cmake](cmake/CompilerOptions.cmake).
 
